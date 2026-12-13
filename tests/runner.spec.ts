@@ -39,7 +39,7 @@ test('form checks every answer (page and server); Age fills itself from the date
   await page.goto('/register');
   await page.getByTestId('register-submit').click();
   const errors = page.locator('.field-error');
-  await expect(errors).toHaveCount(7); // name, phone, date of birth, size, gender, emergency name + phone
+  await expect(errors).toHaveCount(5); // name, phone, date of birth, size, gender (emergency contact is off by default)
   await page.getByLabel('Phone number').fill('98ab40-012345678');
   await expect(page.getByLabel('Phone number')).toHaveValue('9840012345'); // digits only, 10 at most
   const dob = new Date(Date.now() - (30 * 365.25 + 20) * 86_400_000).toISOString().slice(0, 10);
@@ -65,10 +65,8 @@ test('form checks every answer (page and server); Age fills itself from the date
   await bad({ dob: '2001-02-30' }, /date of birth/);
   await bad({ tshirtSize: 'XS' }, /T-shirt size/);
   await bad({ gender: 'Something else' }, /gender/);
-  // register p first so its phone is in the database
+  // register p first so its phone is in the database (emergency contact is off by default: not required)
   await register(request, p);
-  await bad({ emergencyPhone: p.phone, phone: `9${String(Number(p.phone.slice(1)) + 1).padStart(9, '0')}` }, /already registered/);
-  await bad({ emergencyName: '' }, /emergency contact/);
   // +91 / 0 in front is fine (a fresh number — p is already registered above)
   const p2 = person();
   const ok = await request.post('/api/register', { data: { ...p2, phone: `+91 ${p2.phone}` } });
@@ -96,8 +94,6 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   await page.getByLabel('Date of birth').fill(d.dob);
   await page.getByRole('radio', { name: 'XL', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByLabel('Emergency contact name').fill(d.emergencyName);
-  await page.getByLabel('Emergency contact phone').fill(d.emergencyPhone);
   await page.getByTestId('register-submit').click();
   await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique barcode has been created for you – please log in to view it.');
   // credentials first (top), the registration message below them
@@ -120,7 +116,7 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   // admin sees the new answers, and the export carries them
   const admin = await adminReq(page.context().browser()!);
   const row = (await (await admin.get('/api/admin/participants')).json()).find((x: { username?: string }) => x.username === user);
-  expect(row).toMatchObject({ name: d.name, phone: d.phone, dob: d.dob, age: expect.any(Number), tshirtSize: 'XL', gender: 'Female', emergencyName: d.emergencyName, emergencyPhone: d.emergencyPhone });
+  expect(row).toMatchObject({ name: d.name, phone: d.phone, dob: d.dob, age: expect.any(Number), tshirtSize: 'XL', gender: 'Female', emergencyName: '', emergencyPhone: '' }); // emergency contact off by default
   expect(row.passwordHash).toBeUndefined(); // not even the hash leaves the server
   expect(JSON.stringify(row)).not.toContain(pass);
 });
@@ -540,7 +536,7 @@ test('Google Sheet backup: off until connected; then every registration is poste
     fail = false; // the Sheet is back – tried again by itself
     await expect.poll(() => rows.some((x) => x[1] === p.name), { timeout: 10_000 }).toBe(true);
     const row = rows.find((x) => x[1] === p.name)!;
-    expect(row.slice(1)).toEqual([p.name, p.phone, p.dob, expect.any(Number), 'M', p.gender, p.emergencyName, p.emergencyPhone, r.barcode, r.username]);
+    expect(row.slice(1)).toEqual([p.name, p.phone, p.dob, expect.any(Number), 'M', p.gender, '', '', r.barcode, r.username]); // emergency contact off by default
     const st = (await (await admin.get('/api/admin/runner-page')).json()).backup;
     expect(st.lastError).toBeUndefined();
     // a name starting with = can't become a formula in the Sheet

@@ -261,8 +261,9 @@ export const DEFAULT_FORM_QUESTIONS: RegQuestion[] = [
   { id: 'dob', key: 'dob', label: 'Date of birth', type: 'date', required: true, included: true, core: true, locked: true },
   { id: 'tshirtSize', key: 'tshirtSize', label: 'T-shirt size', type: 'choice', options: [...FORM_TSHIRT_SIZES], required: true, included: true, core: true },
   { id: 'gender', key: 'gender', label: 'Gender', type: 'choice', options: [...GENDER], required: true, included: true, core: true },
-  { id: 'emergencyName', key: 'emergencyName', label: 'Emergency contact name', type: 'text', required: true, included: true, core: true },
-  { id: 'emergencyPhone', key: 'emergencyPhone', label: 'Emergency contact phone', type: 'tel', required: true, included: true, core: true },
+  // Emergency contact is off by default (matches the Swadeshi form); re-include it in Admin → Reg form → Questions if needed.
+  { id: 'emergencyName', key: 'emergencyName', label: 'Emergency contact name', type: 'text', required: false, included: false, core: true },
+  { id: 'emergencyPhone', key: 'emergencyPhone', label: 'Emergency contact phone', type: 'tel', required: false, included: false, core: true },
 ];
 
 export type RegisterResult =

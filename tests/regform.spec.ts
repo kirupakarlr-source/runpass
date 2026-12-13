@@ -66,8 +66,6 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     await page.getByLabel('Phone number').fill(p.phone);
     await page.getByLabel('Date of birth').fill(p.dob);
     await page.getByRole('radio', { name: 'M', exact: true }).click();
-    await page.getByLabel('Emergency contact name').fill(p.emergencyName);
-    await page.getByLabel('Emergency contact phone').fill(p.emergencyPhone);
     await page.getByTestId('register-submit').click();
     await expect(page.getByText('Blood group is required')).toBeVisible();
     await page.getByRole('radio', { name: 'A+', exact: true }).click();

@@ -35,8 +35,6 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await page.getByLabel('Date of birth').fill(p.dob);
   await page.getByRole('radio', { name: 'L', exact: true }).click();
   await page.getByRole('radio', { name: p.gender }).click();
-  await page.getByLabel('Emergency contact name').fill(p.emergencyName);
-  await page.getByLabel('Emergency contact phone').fill(p.emergencyPhone);
   await page.getByTestId('register-submit').click();
 
   await expect(page.getByTestId('register-done')).toBeVisible();
@@ -74,7 +72,7 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   const cells = row.locator('td'); // first cell is the select tick box
   await expect(cells.nth(1)).toContainText(p.name);
   await expect(cells.nth(2).locator('div').first()).toHaveText(p.phone); // normalised digits
-  await expect(cells.nth(2)).toContainText(p.emergencyPhone); // emergency contact under it
+  await expect(cells.nth(2)).not.toContainText('SOS'); // emergency contact is off by default
   await expect(cells.nth(3).locator(`svg[data-barcode="${barcode}"]`)).toBeVisible();
   await expect(cells.nth(3).getByTestId('barcode-name')).toHaveText(p.name); // name on top of the barcode in the table too
   await expect(row.getByTestId('badge-t-shirt')).toHaveAttribute('data-on', 'false');
@@ -129,8 +127,6 @@ test('duplicate phone on the form → Already registered (log in / forgot passwo
   await page.getByLabel('Date of birth').fill('2001-02-03');
   await page.getByRole('radio', { name: 'M', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByLabel('Emergency contact name').fill('Someone');
-  await page.getByLabel('Emergency contact phone').fill(p.emergencyPhone);
   await page.getByTestId('register-submit').click();
   await expect(page.getByRole('heading', { name: 'Already registered' })).toBeVisible();
   await expect(page.getByTestId('credentials')).toHaveCount(0);
