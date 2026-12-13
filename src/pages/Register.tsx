@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { data } from '../data/index.ts';
+import { DEFAULT_FORM_QUESTIONS, NOTIFICATION_TEXT, type RegistrationInput, type RegQuestion } from '../../shared/types.ts';
+import { Button, FormattedText, MESSAGE_TEXT_SIZE_CLASS, Notice } from '../components/ui.tsx';
+import { AdvertisementBar } from '../components/AdvertisementBar.tsx';
+import { Badge, Credentials, RunnerShell, useRunnerManifest } from '../components/runner.tsx';
+import { useLanguage } from '../i18n.tsx';
+
+const EMPTY: RegistrationInput = { name: '', phone: '', dob: '', tshirtSize: '', gender: '', emergencyName: '', emergencyPhone: '' };
+const today = () => new Date().toISOString().slice(0, 10);
+/** Whole years from a YYYY-MM-DD date of birth to today ('' while not chosen). */
+export function ageFrom(dob: string): string {
+  const m = dob.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const now = new Date();
+  let age = now.getFullYear() - Number(m[1]);
+  if (now.getMonth() + 1 < Number(m[2]) || (now.getMonth() + 1 === Number(m[2]) && now.getDate() < Number(m[3]))) age--;
+  return age >= 0 && age < 1000 ? String(age) : '';
+}
+const digits = (v: string) => v.replace(/\D/g, '').slice(0, 10);
+
+/** The public registration form – opened from the link or its QR code. */
+export default function Register() {
+  useRunnerManifest();
+  const { lang } = useLanguage();
+  const [form, setForm] = useState<RegistrationInput>(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [tried, setTried] = useState(false);
+  const [result, setResult] = useState<{ username: string; password: string; message?: string; messageVariants?: { en?: string; ta?: string; hi?: string } } | 'duplicate' | null>(null);
+  const [heading, setHeading] = useState('');
+  const [descriptions, setDescriptions] = useState<string[]>([]);
+  const [msgTextSize, setMsgTextSize] = useState<string>('m');
+  const [questions, setQuestions] = useState<RegQuestion[]>(DEFAULT_FORM_QUESTIONS);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  useEffect(() => { data.getEvent().then((e) => {
+    setHeading(e.heading ?? '');
+    setDescriptions(e.descriptions ?? (e.description ? [e.description] : []));
+    if (e.messageTextSize) setMsgTextSize(e.messageTextSize);
+    if (e.form?.length) {
+      // the server sends only the included questions: merge over the defaults (a missing core question = excluded)
+      const merged = DEFAULT_FORM_QUESTIONS.map((d) => { const s = e.form!.find((q) => q.key === d.key); return s ? { ...d, ...s, core: true, locked: d.locked } : { ...d, included: false }; });
+      setQuestions([...merged, ...e.form.filter((q) => !q.core)]);
+    }
+  }, () => {}); }, []);
+  const byKey = new Map(questions.filter((q) => q.core && q.key).map((q) => [q.key!, q]));
+  const inc = (key: string) => byKey.get(key)?.included !== false;
+  const reqd = (key: string) => byKey.get(key)?.required !== false;
+  const coreQ = (key: string) => byKey.get(key);
+  const set = (k: keyof RegistrationInput, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const age = ageFrom(form.dob);
+
+  // What's still missing (shown after the first Submit, beside each field) – only for questions the form includes
+  const problems = useMemo(() => {
+    const p: Partial<Record<keyof RegistrationInput, string>> = {};
+    if (inc('name') && form.name.trim().length < 2) p.name = 'Please enter your full name';
+    if (inc('phone') && !/^[6-9]\d{9}$/.test(form.phone)) p.phone = '10-digit mobile number';
+    if (inc('dob')) {
+      if (!form.dob) p.dob = 'Choose your date of birth';
+      else if (!age || Number(age) < 1 || Number(age) > 120) p.dob = 'Please check the date of birth';
+    }
+    if (inc('tshirtSize') && reqd('tshirtSize') && !form.tshirtSize) p.tshirtSize = 'Choose a size';
+    if (inc('gender') && reqd('gender') && !form.gender) p.gender = 'Choose one';
+    if (inc('emergencyName') && reqd('emergencyName') && form.emergencyName.trim().length < 2) p.emergencyName = 'Name of someone we can call';
+    if (inc('emergencyPhone') && reqd('emergencyPhone') && !/^[6-9]\d{9}$/.test(form.emergencyPhone)) p.emergencyPhone = '10-digit mobile number';
+    return p;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, age, questions]);
+  const show = (k: keyof RegistrationInput) => (tried ? problems[k] : undefined);
+  const customProblems = useMemo(() => {
+    const p: Record<string, string> = {};
+    for (const q of questions) {
+      if (q.core || !q.included) continue;
+      const v = (answers[q.id] ?? '').trim();
+      if (q.required && !v) p[q.id] = `${q.label} is required`;
+      else if (v && q.type === 'tel' && !/^[6-9]\d{9}$/.test(v.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))) p[q.id] = '10-digit mobile number';
+      else if (v && q.type === 'number' && !/^-?\d+(\.\d+)?$/.test(v)) p[q.id] = 'Enter a number';
+      else if (v && q.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) p[q.id] = 'Choose a date';
+    }
+    return p;
+  }, [questions, answers]);
+  const showCustom = (id: string) => (tried ? customProblems[id] : undefined);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setTried(true);
+    setError('');
+    if (Object.keys(problems).length || Object.keys(customProblems).length) {
+      document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await data.register({ ...form, answers });
+      setResult(r.ok ? { username: r.username, password: r.password, message: r.message, messageVariants: r.messageVariants } : 'duplicate');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const choiceGroup = (q: RegQuestion, current: string, onPick: (v: string) => void) => (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={q.label}>
+      {(q.options ?? []).map((o) => (
+        <button key={o} type="button" role="radio" aria-checked={current === o} className="choice flex-1 basis-16" onClick={() => onPick(o)}>{o}</button>
+      ))}
+    </div>
+  );
+
+  const customField = (q: RegQuestion) => {
+    const err = showCustom(q.id);
+    const val = answers[q.id] ?? '';
+    const setAns = (v: string) => setAnswers((prev) => ({ ...prev, [q.id]: v }));
+    if (q.type === 'choice') return <Field key={q.id} label={q.label} error={err}>{choiceGroup(q, val, setAns)}</Field>;
+    return (
+      <Field key={q.id} label={q.label} error={err}>
+        <input className="field" aria-label={q.label} aria-invalid={!!err} value={val} onChange={(e) => setAns(e.target.value)}
+          type={q.type === 'date' ? 'date' : q.type === 'number' ? 'number' : q.type === 'tel' ? 'tel' : 'text'}
+          inputMode={q.type === 'number' ? 'decimal' : q.type === 'tel' ? 'tel' : undefined} maxLength={q.type === 'text' ? 500 : undefined} />
+      </Field>
+    );
+  };
+
+  if (result === 'duplicate') {
+    return (
+      <RunnerShell>
+        <section className="glass p-6 sm:p-8" data-testid="register-duplicate">
+          <Badge tone="amber">!</Badge>
+          <h1 className="text-2xl font-semibold">Already registered</h1>
+          <p className="mt-2 text-slate-600">This phone number is already registered. Log in with your username and password – or get them again with your phone number and date of birth.</p>
+          <div className="mt-6 grid gap-2.5">
+            <Link to="/login" className="btn btn-brand btn-lg btn-block">Log in</Link>
+            <Link to="/forgot" className="btn btn-glass btn-lg btn-block">Forgot password?</Link>
+          </div>
+        </section>
+      </RunnerShell>
+    );
+  }
+  if (result) {
+    const successMessage = result.messageVariants?.[lang] || result.messageVariants?.en || result.message;
+    return (
+      <RunnerShell>
+        <section className="glass p-6 sm:p-8" data-testid="register-done">
+          <Badge>✓</Badge>
+          <h1 className="text-2xl font-semibold">You're registered!</h1>
+          <p className="mb-3 mt-5 text-sm font-medium text-slate-700">Your login for your personal race page:</p>
+          <Credentials username={result.username} password={result.password} />
+          <div className="mt-3"><Notice tone="ok" data-testid="register-notification"><span><b className="font-semibold">{NOTIFICATION_TEXT.registered.title}.</b> <span className={`notranslate whitespace-pre-wrap ${MESSAGE_TEXT_SIZE_CLASS[msgTextSize] ?? MESSAGE_TEXT_SIZE_CLASS.m}`}>{successMessage ? <FormattedText text={successMessage} /> : NOTIFICATION_TEXT.registered.body}</span></span></Notice></div>
+          <div className="mt-4"><Notice tone="warn"><span><b className="font-semibold">Save these in your notes</b> – you will need them to log in. Tap <b>Copy both</b> and paste them into your Notes app.</span></Notice></div>
+          <Link to={`/login?u=${encodeURIComponent(result.username)}`} className="btn btn-brand btn-lg btn-block mt-6" data-testid="go-login">Log in to view my barcode</Link>
+        </section>
+      </RunnerShell>
+    );
+  }
+
+  return (
+    <RunnerShell>
+      <section className="glass p-6 sm:p-8">
+        <p className="eyebrow" data-testid="reg-heading">{heading ? `${heading} · Registration` : 'Swadeshi Run · Registration'}</p>
+        <h1 className="mt-1 text-2xl font-semibold">Register for the run</h1>
+        {descriptions.length > 0 && (
+          <p className="mt-2 flex flex-wrap gap-1.5" data-testid="reg-description">
+            {descriptions.map((d, i) => <span key={i} className="pill pill-on">{d}</span>)}
+          </p>
+        )}
+        <p className="mt-1 text-sm text-slate-500">Takes a minute. You'll get a personal barcode and a login right after you submit.</p>
+        <form onSubmit={submit} noValidate className="mt-6 space-y-5">
+          {inc('name') && (
+            <Field label={coreQ('name')?.label ?? 'Full name'} error={show('name')}>
+              <input className="field" autoComplete="name" value={form.name} maxLength={100} aria-invalid={!!show('name')} aria-label="Full name"
+                onChange={(e) => set('name', e.target.value)} placeholder="As you'd like it on the certificate" />
+            </Field>
+          )}
+          {inc('phone') && (
+            <Field label={coreQ('phone')?.label ?? 'Phone number'} error={show('phone')}>
+              <input className="field font-mono tracking-wide" type="tel" inputMode="numeric" autoComplete="tel-national" value={form.phone} aria-invalid={!!show('phone')} aria-label="Phone number"
+                onChange={(e) => set('phone', digits(e.target.value))} placeholder="98400 12345" />
+            </Field>
+          )}
+          {inc('dob') && (
+            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
+              <Field label={coreQ('dob')?.label ?? 'Date of birth'} error={show('dob')}>
+                <input className="field" type="date" min="1906-01-01" max={today()} value={form.dob} aria-invalid={!!show('dob')} aria-label="Date of birth"
+                  onChange={(e) => set('dob', e.target.value)} />
+              </Field>
+              <Field label="Age">
+                <input className="field text-center font-semibold tabular-nums" type="number" readOnly tabIndex={-1} value={age} max={999} aria-label="Age" placeholder="–" data-testid="age" />
+              </Field>
+            </div>
+          )}
+          {!inc('gender') && !inc('tshirtSize') && <AdvertisementBar />}
+          {inc('tshirtSize') && (
+            <Field label={coreQ('tshirtSize')?.label ?? 'T-shirt size'} error={show('tshirtSize')}>
+              {choiceGroup(coreQ('tshirtSize')!, form.tshirtSize, (v) => set('tshirtSize', v))}
+            </Field>
+          )}
+          {!inc('gender') && inc('tshirtSize') && <AdvertisementBar />}
+          {inc('gender') && (
+            <Field label={coreQ('gender')?.label ?? 'Gender'} error={show('gender')}>
+              {choiceGroup(coreQ('gender')!, form.gender, (v) => set('gender', v))}
+            </Field>
+          )}
+          {inc('gender') && <AdvertisementBar />}
+          {(inc('emergencyName') || inc('emergencyPhone')) && (
+            <fieldset className="glass-inset space-y-3 p-3.5">
+              <legend className="sr-only">Emergency contact</legend>
+              <p className="text-sm font-semibold text-slate-800">Emergency contact</p>
+              {inc('emergencyName') && (
+                <Field label={coreQ('emergencyName')?.label ?? 'Emergency contact name'} error={show('emergencyName')}>
+                  <input className="field" value={form.emergencyName} maxLength={100} aria-invalid={!!show('emergencyName')} aria-label="Emergency contact name"
+                    onChange={(e) => set('emergencyName', e.target.value)} placeholder="e.g. a parent or friend" />
+                </Field>
+              )}
+              {inc('emergencyPhone') && (
+                <Field label={coreQ('emergencyPhone')?.label ?? 'Emergency contact phone'} error={show('emergencyPhone')}>
+                  <input className="field font-mono tracking-wide" type="tel" inputMode="numeric" value={form.emergencyPhone} aria-invalid={!!show('emergencyPhone')} aria-label="Emergency contact phone"
+                    onChange={(e) => set('emergencyPhone', digits(e.target.value))} placeholder="98400 54321" />
+                </Field>
+              )}
+            </fieldset>
+          )}
+          {questions.filter((q) => !q.core && q.included).map((q) => customField(q))}
+          {error && <Notice tone="error" data-testid="register-error">{error}</Notice>}
+          <Button variant="brand" size="lg" block disabled={busy} data-testid="register-submit">{busy ? 'Submitting…' : 'Submit'}</Button>
+          <p className="text-center text-sm text-slate-500">Already registered? <Link to="/login" className="font-semibold text-brand-700 underline-offset-2 hover:underline">Log in</Link></p>
+        </form>
+      </section>
+    </RunnerShell>
+  );
+}
+
+function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <span className="field-label">{label}</span>
+      {children}
+      {error && <span className="field-error" role="alert">{error}</span>}
+    </div>
+  );
+}

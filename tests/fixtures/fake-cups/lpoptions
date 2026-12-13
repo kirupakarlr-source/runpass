@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fake CUPS "lpoptions" for tests: A4 paper is loaded in the tray.
+echo "PageSize/Media Size: 3x5 *A4 A5 A6 Letter Custom.WIDTHxHEIGHT"
+echo "InputSlot/Media Source: *auto manual tray-1"

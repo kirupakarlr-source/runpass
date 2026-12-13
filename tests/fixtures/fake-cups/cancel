@@ -1,0 +1,4 @@
+#!/bin/bash
+# Fake CUPS "cancel" for tests: marks the job cancelled.
+out="${FAKE_CUPS_DIR:-/tmp}"
+touch "$out/job-${1#Fake-}.cancelled"

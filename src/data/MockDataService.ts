@@ -1,0 +1,362 @@
+import type { DataService, Unsubscribe } from './DataService.ts';
+import type {
+  Advertisement, BatchScanItem, DuplicateLog, MessageTextSize, Participant, ProductOrder, PublicPass, RegisterResult, RegistrationInput, Role, ScanResult, ScratchCard, ScratchView, SessionUser, VolunteerUser, ShareStatus, AccountWarnings, BoxLabels, VendorOrderView,
+  RunnerCredentials, RunnerPageSettings, RunnerView, SheetBackupStatus,
+} from '../../shared/types.ts';
+import type { BarcodeWords, RegQuestion, ScanPoint, VolunteerActivity } from '../../shared/types.ts';
+import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate } from '../../shared/print.ts';
+import type { MessageTemplates } from '../../shared/messages.ts';
+import type { PrinterInput, PreviewBox, RunnerPageAdmin } from './DataService.ts';
+import { storedLanguage } from '../i18nRuntime.ts';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
+    super(message);
+  }
+}
+
+async function api<T>(path: string, init: RequestInit = {}, okStatuses: number[] = []): Promise<T> {
+  // Self-healing: a dropped connection or a server restarting (502/503/504) is retried by itself.
+  // Only for reads and saves that are safe to repeat (GET / PUT / DELETE) – never a POST, which could act twice.
+  const safe = !init.method || ['GET', 'PUT', 'DELETE'].includes(init.method.toUpperCase());
+  let res: Response | undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(path, {
+        credentials: 'include',
+        ...init,
+        headers: { 'Content-Type': 'application/json', 'x-runpass-lang': storedLanguage() ?? 'en', ...(init.headers ?? {}) },
+      });
+      if (!(safe && [502, 503, 504].includes(res.status) && attempt < 4)) break;
+    } catch (e) {
+      if (!safe || attempt >= 4) throw new ApiError(0, 'Can’t reach RunPass – check that it is running and you are online.');
+    }
+    await new Promise((r) => setTimeout(r, [300, 700, 1500, 3000][attempt]));
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok && !okStatuses.includes(res.status)) throw new ApiError(res.status, body?.error ?? `Request failed (${res.status})`, body);
+  return body as T;
+}
+const post = <T>(path: string, data?: unknown, ok: number[] = []) =>
+  api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) }, ok);
+
+const POLL_MS = 3000;
+function poll<T>(path: string, cb: (rows: T) => void, onError?: (e: Error) => void): Unsubscribe {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const tick = async () => {
+    try {
+      const rows = await api<T>(path);
+      if (!stopped) cb(rows);
+    } catch (e) {
+      if (!stopped) onError?.(e as Error);
+    }
+    if (!stopped) timer = setTimeout(tick, POLL_MS);
+  };
+  tick();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
+
+export class MockDataService implements DataService {
+  register(input: RegistrationInput) {
+    return post<RegisterResult>('/api/register', input, [409]);
+  }
+  // ---- Runners (registration form → login → personal page) ----
+  getEvent() {
+    return api<{ eventName: string }>('/api/event');
+  }
+  runnerLogin(username: string, password: string) {
+    return post<{ ok: true }>('/api/runner/login', { username, password });
+  }
+  async runnerLogout() {
+    await post('/api/runner/logout');
+  }
+  runnerForgot(phone: string, dob: string) {
+    return post<RunnerCredentials>('/api/runner/forgot', { phone, dob });
+  }
+  async runnerMe() {
+    try {
+      return await api<RunnerView>('/api/runner/me');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return null;
+      throw e;
+    }
+  }
+  async markNotificationsRead() {
+    await post('/api/runner/notifications/read');
+  }
+  async scratchCard(slot: 'first' | 'finish' = 'first') {
+    const r = await post<{ ok: boolean; scratch: ScratchView }>('/api/runner/scratch', { slot });
+    return r.scratch;
+  }
+  async savePushSubscription(subscription: PushSubscriptionJSON) {
+    await post('/api/runner/push', { subscription });
+  }
+  subscribeRunner(onChange: () => void): Unsubscribe {
+    const es = new EventSource('/api/runner/stream', { withCredentials: true });
+    es.addEventListener('update', onChange);
+    const slow = setInterval(onChange, 60_000); // in case the live line drops unnoticed
+    return () => { es.close(); clearInterval(slow); };
+  }
+  getRunnerPage() {
+    return api<RunnerPageAdmin>('/api/admin/runner-page');
+  }
+  saveRunnerPage(patch: Partial<RunnerPageSettings>) {
+    return api<RunnerPageAdmin>('/api/admin/runner-page', { method: 'PUT', body: JSON.stringify(patch) });
+  }
+  saveSheetBackup(patch: { enabled?: boolean; url?: string }) {
+    return api<SheetBackupStatus>('/api/admin/sheet-backup', { method: 'PUT', body: JSON.stringify(patch) });
+  }
+  runSheetBackup() {
+    return post<SheetBackupStatus>('/api/admin/sheet-backup/run');
+  }
+  resetRunnerLogin(participantId: string) {
+    return post<RunnerCredentials>(`/api/admin/participants/${participantId}/login`);
+  }
+  adminScan(participantId: string, point: string) {
+    return post<ScanResult>(`/api/admin/participants/${participantId}/scan/${encodeURIComponent(point)}`);
+  }
+  async getPass(barcode: string) {
+    try {
+      return await api<PublicPass>(`/api/pass/${encodeURIComponent(barcode)}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  }
+  login(username: string, password: string, portal: Role) {
+    return post<SessionUser>('/api/auth/login', { username, password, portal });
+  }
+  async logout() {
+    await post('/api/auth/logout');
+  }
+  async changePassword(current: string, next: string) {
+    await post('/api/auth/password', { current, next });
+  }
+  me() {
+    return api<SessionUser | null>('/api/auth/me');
+  }
+  issueTshirt(barcode: string) {
+    return post<ScanResult>('/api/scan/tshirt', { barcode });
+  }
+  scanAt(point: string, barcode: string) {
+    return post<ScanResult>(`/api/scan/${encodeURIComponent(point)}`, { barcode });
+  }
+  async scanBatch(point: string, barcodes: string[]) {
+    const r = await post<{ results: BatchScanItem[] }>('/api/scan/batch', { point, barcodes });
+    return r.results;
+  }
+  getScanPoints() {
+    return api<ScanPoint[]>('/api/scan-points');
+  }
+  saveScanPoints(points: (Partial<ScanPoint> & { ref?: string })[]) {
+    return api<ScanPoint[]>('/api/admin/scan-points', { method: 'PUT', body: JSON.stringify({ points }) });
+  }
+  issueCertificate(barcode: string) {
+    return post<ScanResult>('/api/scan/certificate', { barcode });
+  }
+  subscribeParticipants(cb: (rows: Participant[]) => void, onError?: (e: Error) => void) {
+    return poll('/api/admin/participants', cb, onError);
+  }
+  subscribeDuplicates(cb: (rows: DuplicateLog[]) => void, onError?: (e: Error) => void) {
+    return poll('/api/admin/duplicates', cb, onError);
+  }
+  listVolunteers() {
+    return api<VolunteerUser[]>('/api/admin/volunteers');
+  }
+  getVolunteerActivity() {
+    return api<VolunteerActivity>('/api/admin/volunteer-activity');
+  }
+  clearVolunteerActivity(undo = false) {
+    return post<VolunteerActivity>('/api/admin/volunteer-activity/clear', { undo });
+  }
+  createVolunteer(username: string, password: string) {
+    return post<VolunteerUser>('/api/admin/volunteers', { username, password });
+  }
+  async setVolunteerDisabled(id: string, disabled: boolean) {
+    await api(`/api/admin/volunteers/${id}`, { method: 'PATCH', body: JSON.stringify({ disabled }) });
+  }
+  async removeVolunteer(id: string) {
+    await api(`/api/admin/volunteers/${id}`, { method: 'DELETE' });
+  }
+  listVendors() {
+    return api<VolunteerUser[]>('/api/admin/vendors');
+  }
+  createVendor(username: string, password: string) {
+    return post<VolunteerUser>('/api/admin/vendors', { username, password });
+  }
+  async setVendorDisabled(id: string, disabled: boolean) {
+    await api(`/api/admin/vendors/${id}`, { method: 'PATCH', body: JSON.stringify({ disabled }) });
+  }
+  async removeVendor(id: string) {
+    await api(`/api/admin/vendors/${id}`, { method: 'DELETE' });
+  }
+  getVendorOrders() {
+    return api<{ orders: VendorOrderView[] }>('/api/vendor/orders');
+  }
+  placeOrder(input: { cardId: string; product: number }) {
+    return post<{ ok: true; order: ProductOrder; already?: boolean }>('/api/runner/order', input);
+  }
+  listAdmins() {
+    return api<VolunteerUser[]>('/api/admin/admins');
+  }
+  createAdmin(username: string, password: string) {
+    return post<VolunteerUser>('/api/admin/admins', { username, password });
+  }
+  async setAdminDisabled(id: string, disabled: boolean) {
+    await api(`/api/admin/admins/${id}`, { method: 'PATCH', body: JSON.stringify({ disabled }) });
+  }
+  async removeAdmin(id: string) {
+    await api(`/api/admin/admins/${id}`, { method: 'DELETE' });
+  }
+  getBoxLabels() {
+    return api<BoxLabels>('/api/admin/labels');
+  }
+  setBoxLabels(labels: Partial<BoxLabels>) {
+    return api<BoxLabels>('/api/admin/labels', { method: 'PUT', body: JSON.stringify(labels) });
+  }
+  getShare() {
+    return api<ShareStatus & { warnings: AccountWarnings }>('/api/admin/share');
+  }
+  startShare() {
+    return post<ShareStatus & { warnings: AccountWarnings }>('/api/admin/share/start');
+  }
+  stopShare() {
+    return post<ShareStatus & { warnings: AccountWarnings }>('/api/admin/share/stop');
+  }
+  extendShare() {
+    return post<ShareStatus & { warnings: AccountWarnings }>('/api/admin/share/extend', {});
+  }
+  saveShareConfig(c: { permanent?: { token?: string; hostname: string } | null }) {
+    return api<ShareStatus & { warnings: AccountWarnings }>('/api/admin/share/config', { method: 'PUT', body: JSON.stringify(c) });
+  }
+  getAds() {
+    return api<Advertisement[]>('/api/admin/ads/all');
+  }
+  getPublicAds() {
+    return api<Advertisement[]>('/api/ads');
+  }
+  saveAd(ad: Partial<Advertisement> & { id?: string }) {
+    if (ad.id) {
+      return api<Advertisement>(`/api/admin/ads/${ad.id}`, { method: 'PATCH', body: JSON.stringify(ad) });
+    }
+    return post<Advertisement>('/api/admin/ads', ad);
+  }
+  removeAd(id: string) {
+    return api<{ ok: boolean }>(`/api/admin/ads/${id}`, { method: 'DELETE' }).then(() => undefined);
+  }
+  getScratchAdmin() {
+    return api<{ cards: ScratchCard[] }>('/api/admin/scratch');
+  }
+  saveScratchAdmin(cards: ScratchCard[]) {
+    return api<{ cards: ScratchCard[] }>('/api/admin/scratch', { method: 'PUT', body: JSON.stringify({ cards }) });
+  }
+  getFormQuestions() {
+    return api<{ questions: RegQuestion[] }>('/api/admin/reg-form/questions');
+  }
+  saveFormQuestions(questions: RegQuestion[]) {
+    return api<{ questions: RegQuestion[] }>('/api/admin/reg-form/questions', { method: 'PUT', body: JSON.stringify({ questions }) });
+  }
+  getMessages() {
+    return api<{ templates: MessageTemplates; defaults: MessageTemplates; textSize: MessageTextSize }>('/api/admin/messages');
+  }
+  saveMessages(templates: MessageTemplates, textSize?: MessageTextSize) {
+    return api<{ templates: MessageTemplates; defaults: MessageTemplates; textSize: MessageTextSize }>('/api/admin/messages', { method: 'PUT', body: JSON.stringify(textSize ? { ...templates, textSize } : templates) });
+  }
+  getCensusCategories() {
+    return api<{ categories: string[] }>('/api/admin/census-categories');
+  }
+  setCensusCategories(categories: string[]) {
+    return api<{ categories: string[] }>('/api/admin/census-categories', { method: 'PUT', body: JSON.stringify({ categories }) });
+  }
+  getBarcodePrefix() {
+    return api<BarcodeWords>('/api/admin/barcode-prefix');
+  }
+  setBarcodePrefix(prefix: string, suffix?: string) {
+    return api<BarcodeWords>('/api/admin/barcode-prefix', { method: 'PUT', body: JSON.stringify({ prefix, suffix }) });
+  }
+  blockParticipants(ids: string[], blocked: boolean) {
+    return post<{ updated: number }>('/api/admin/participants/block', { ids, blocked });
+  }
+  removeDuplicates(ids: string[]) {
+    return post<{ removed: number }>('/api/admin/duplicates/remove', { ids });
+  }
+  removeParticipants(ids: string[]) {
+    return post<{ removed: number }>('/api/admin/participants/remove', { ids });
+  }
+  getPrint() {
+    return api<PrintOverview>('/api/admin/print');
+  }
+  savePrintSettings(patch: Partial<Omit<PrintSettings, 'layout' | 'numbering' | 'exitLayout'>> & { layout?: Partial<PaperLayout>; exitLayout?: Partial<PaperLayout> | null; numbering?: Partial<PrintSettings['numbering']> }) {
+    return api<PrintOverview>('/api/admin/print/settings', { method: 'PUT', body: JSON.stringify(patch) });
+  }
+  addPrinter(p: PrinterInput) {
+    return post<PrintOverview>('/api/admin/print/printers', p);
+  }
+  updatePrinter(id: string, p: Partial<PrinterInput>) {
+    return api<PrintOverview>(`/api/admin/print/printers/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(p) });
+  }
+  printerAction(id: string, action: 'disconnect' | 'reconnect') {
+    return post<PrintOverview>(`/api/admin/print/printers/${encodeURIComponent(id)}/${action}`);
+  }
+  removePrinter(id: string) {
+    return api<PrintOverview>(`/api/admin/print/printers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+  testPrint(template: 'entry' | 'exit' | 'calibration', printerId?: string) {
+    return post<PrintOverview>('/api/admin/print/test', { template, printerId });
+  }
+  releasePrintJobs(ids?: string[]) {
+    return post<PrintOverview & { released: number }>('/api/admin/print/jobs/release', ids ? { ids } : {});
+  }
+  printJobAction(id: string, action: 'retry' | 'reprint' | 'cancel' | 'print') {
+    return post<PrintOverview>(`/api/admin/print/jobs/${encodeURIComponent(id)}/${action}`);
+  }
+  renumber() {
+    return post<PrintOverview>('/api/admin/print/numbering/renumber');
+  }
+  removePrintJobs(ids: string[]) {
+    return post<PrintOverview & { removed: number; kept: number }>('/api/admin/print/jobs/remove', { ids });
+  }
+  retryFailedPrints() {
+    return post<PrintOverview>('/api/admin/print/retry-failed');
+  }
+  getAgentKey() {
+    return api<{ key: string }>('/api/admin/print/agent-key');
+  }
+  regenerateAgentKey() {
+    return post<{ key: string }>('/api/admin/print/agent-key');
+  }
+  printPreviewUrl(template: 'entry' | 'exit' | 'calibration', layout: PaperLayout, withRegistrationId: boolean, tpl?: PrintTemplate) {
+    const t = tpl ? `&shift=1&tpl=${encodeURIComponent(JSON.stringify({ ...tpl, image: undefined, exitImage: undefined }))}` : '';
+    return `/api/admin/print/preview?template=${template}&reg=${withRegistrationId ? 1 : 0}&layout=${encodeURIComponent(JSON.stringify(layout))}${t}`;
+  }
+  printPreviewBoxes(template: 'entry' | 'exit', layout: PaperLayout, withRegistrationId: boolean, tpl: PrintTemplate) {
+    return api<{ boxes: PreviewBox[] }>(this.printPreviewUrl(template, layout, withRegistrationId, tpl) + '&boxes=1');
+  }
+  saveTemplate(t: Partial<PrintTemplate>) {
+    return api<PrintOverview>('/api/admin/print/template', { method: 'PUT', body: JSON.stringify({ ...t, image: undefined, exitImage: undefined }) });
+  }
+  async uploadTemplateImage(file: File, forExit = false) {
+    const res = await fetch(`/api/admin/print/template/image${forExit ? '?for=exit' : ''}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name) },
+      body: file,
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? (res.status === 413 ? 'Image is too big – up to 30 MB' : `Upload failed (${res.status})`), body);
+    return body as PrintOverview;
+  }
+  removeTemplateImage(forExit = false) {
+    return api<PrintOverview>(`/api/admin/print/template/image${forExit ? '?for=exit' : ''}`, { method: 'DELETE' });
+  }
+  templateImageUrl(file: string, forExit = false) {
+    return `/api/admin/print/template/image?${forExit ? 'for=exit&' : ''}v=${encodeURIComponent(file)}`;
+  }
+  quickSetup(opts: { bibPaper?: string; certificatePaper?: string }) {
+    return post<PrintOverview>('/api/admin/print/quick-setup', opts);
+  }
+}

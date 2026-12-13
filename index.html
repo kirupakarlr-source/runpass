@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="RunPass — register for the run, get your personal barcode, bib number and finisher certificate." />
+    <meta name="theme-color" id="theme-color" content="#eef2f7" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Follow the phone's own Light/Dark setting before first paint (no flash). There is no in-app theme option;
+      // any preference saved by an older version is discarded.
+      try { localStorage.removeItem('runpass-theme'); } catch (e) { /* ignore */ }
+      try {
+        var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        var meta = document.getElementById('theme-color');
+        if (meta) meta.content = dark ? '#020617' : '#eef2f7';
+      } catch (e) { /* default light */ }
+    </script>
+    <script>
+      // Language boot (like Dhooro): mark the saved language before first paint and hide the page
+      // until its dictionary is applied by the app (max 1.5 s), so nobody sees a flash of English.
+      try{var l=localStorage.getItem('runpass-lang');if(l&&l!=='en'){var h=document.documentElement;h.lang=l;h.classList.add('i18n-pending');setTimeout(function(){h.classList.remove('i18n-pending')},1500)}}catch(e){}
+    </script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RunPass" />
+    <title>RunPass</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

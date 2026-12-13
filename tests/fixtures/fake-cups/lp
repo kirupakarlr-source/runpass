@@ -1,0 +1,7 @@
+#!/bin/bash
+# Fake CUPS "lp" for tests: saves the job (args + data) instead of printing.
+out="${FAKE_CUPS_DIR:-/tmp}"
+n="$(date +%s)-$$-$RANDOM"
+printf '%s\n' "$@" > "$out/job-$n.args"
+cat > "$out/job-$n.data"
+echo "request id is Fake-$n (1 file(s))"

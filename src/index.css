@@ -1,0 +1,445 @@
+@import "tailwindcss";
+
+/* ───────────────────────── RunPass design system ─────────────────────────
+   "Liquid glass": translucent, blurred surfaces over a soft colour field.
+   Sizes follow a 4 px grid. Controls: 32 (sm) / 40 (md) / 48 (lg) px tall,
+   fields 44 px. Radii: 10 / 14 / 24 px. Body text 14–15 px, line-height 1.45. */
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --color-brand-50: #ecfdf3;
+  --color-brand-100: #d1fadf;
+  --color-brand-500: #12b76a;
+  --color-brand-600: #039855;
+  --color-brand-700: #027a48;
+  --radius-control: 0.75rem;
+  --radius-panel: 1.5rem;
+}
+
+/* While the saved language's dictionary loads (index.html boot script), keep the page hidden – no English flash. */
+html.i18n-pending { visibility: hidden; }
+
+/* Adaptive theme tokens: light by default, flipped by <html data-theme="dark"> (set pre-paint in index.html,
+   kept in sync by src/theme.tsx). Component classes and the dark utility-remap layer at the bottom use these. */
+:root {
+  color-scheme: light;
+  --bg-app: #eef2f7;
+  --surface: rgb(255 255 255 / 0.6);
+  --surface-strong: rgb(255 255 255 / 0.78);
+  --surface-inset: rgb(255 255 255 / 0.5);
+  --surface-field: rgb(255 255 255 / 0.75);
+  --surface-field-focus: #ffffff;
+  --glass-dark-bg: rgb(255 255 255 / 0.45);
+  --text-strong: #0f172a;
+  --text: #1e293b;
+  --text-muted: #475569;
+  --text-faint: #64748b;
+  --border-soft: rgb(255 255 255 / 0.7);
+  --border-line: rgb(15 23 42 / 0.07);
+  --border-input: rgb(15 23 42 / 0.1);
+  --hover-wash: rgb(15 23 42 / 0.05);
+  --brand-text: #027a48;
+  --brand-soft-bg: rgb(236 253 243 / 0.8);
+  --btn-primary-bg: #0f172a;
+  --btn-primary-text: #ffffff;
+  --btn-primary-bg-hover: #1e293b;
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -12px rgb(15 23 42 / 0.18);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 8px 24px -12px rgb(15 23 42 / 0.18);
+  --glass-hi: rgb(255 255 255 / 0.28);
+  --glass-lo: rgb(255 255 255 / 0.1);
+  --glass-hi-2: rgb(255 255 255 / 0.18);
+  --notice-error-bg: rgb(254 242 242 / 0.8); --notice-error-text: #b91c1c;
+  --notice-warn-bg: rgb(255 251 235 / 0.8); --notice-warn-text: #b45309;
+  --notice-ok-bg: rgb(236 253 243 / 0.8); --notice-ok-text: #027a48;
+  --notice-info-bg: rgb(240 249 255 / 0.8); --notice-info-text: #0369a1;
+  --danger-text: #dc2626;
+  --vol-glow-a: rgb(16 185 129 / 0.2);
+  --vol-glow-b: rgb(56 189 248 / 0.2);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #020617;
+  --surface: rgb(15 23 42 / 0.55);
+  --surface-strong: rgb(30 41 59 / 0.72);
+  --surface-inset: rgb(255 255 255 / 0.08);
+  --surface-field: rgb(255 255 255 / 0.08);
+  --surface-field-focus: rgb(15 23 42 / 0.9);
+  --glass-dark-bg: rgb(255 255 255 / 0.1);
+  --text-strong: #f1f5f9;
+  --text: #e2e8f0;
+  --text-muted: #a8b6c8;
+  --text-faint: #8fa1b8;
+  --border-soft: rgb(255 255 255 / 0.14);
+  --border-line: rgb(255 255 255 / 0.09);
+  --border-input: rgb(255 255 255 / 0.16);
+  --hover-wash: rgb(255 255 255 / 0.1);
+  --brand-text: #3ecf8e;
+  --brand-soft-bg: rgb(6 78 59 / 0.38);
+  --btn-primary-bg: #f1f5f9;
+  --btn-primary-text: #0f172a;
+  --btn-primary-bg-hover: #e2e8f0;
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px -12px rgb(0 0 0 / 0.55);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --glass-hi: rgb(255 255 255 / 0.12);
+  --glass-lo: rgb(255 255 255 / 0.04);
+  --glass-hi-2: rgb(255 255 255 / 0.08);
+  --notice-error-bg: rgb(127 29 29 / 0.35); --notice-error-text: #fca5a5;
+  --notice-warn-bg: rgb(120 53 15 / 0.35); --notice-warn-text: #fcd34d;
+  --notice-ok-bg: rgb(6 78 59 / 0.35); --notice-ok-text: #6ee7b7;
+  --notice-info-bg: rgb(12 74 110 / 0.35); --notice-info-text: #7dd3fc;
+  --danger-text: #f87171;
+  --vol-glow-a: rgb(16 185 129 / 0.16);
+  --vol-glow-b: rgb(56 189 248 / 0.16);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    color-scheme: light;
+    /* no page-level horizontal scrolling at any width (clip keeps position:sticky working) */
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+  body {
+    @apply min-h-dvh font-sans text-[15px] leading-[1.45] text-slate-900 antialiased;
+    background-color: var(--bg-app);
+    background-image:
+      radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.22), transparent 60%),
+      radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.22), transparent 60%),
+      radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.18), transparent 60%);
+    background-attachment: fixed;
+    overflow-x: hidden;
+    overflow-x: clip;
+    transition: background-color 0.3s ease;
+  }
+  ::selection { background: rgb(18 183 106 / 0.25); }
+  /* visible keyboard focus everywhere (component rings add on top where defined) */
+  :focus-visible { outline: 3px solid rgb(18 183 106 / 0.55); outline-offset: 2px; }
+  h1, h2, h3 { @apply tracking-tight; }
+  code { @apply rounded-md px-1.5 py-0.5 font-mono text-[0.9em]; background-color: var(--hover-wash); }
+}
+
+/* Dark backdrop: the resolved theme attribute, with the OS media query as the no-JS fallback. */
+[data-theme="dark"] body {
+  color: var(--text-strong);
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.16), transparent 60%),
+    radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.14), transparent 60%),
+    radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.12), transparent 60%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; }
+  :root:not([data-theme="light"]) body {
+    color: #f1f5f9;
+    background-color: #020617;
+    background-image:
+      radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.16), transparent 60%),
+      radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.14), transparent 60%),
+      radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.12), transparent 60%);
+  }
+}
+
+@layer components {
+  /* Surfaces: one liquid-glass recipe everywhere – translucent fill, diagonal sheen, soft edge light */
+  .glass {
+    @apply rounded-[var(--radius-panel)] backdrop-blur-2xl backdrop-saturate-[1.8];
+    border: 1px solid var(--border-soft);
+    background-color: var(--surface);
+    background-image: linear-gradient(135deg, var(--glass-hi) 0%, transparent 42%, var(--glass-hi-2) 100%);
+    box-shadow: var(--shadow-card);
+  }
+  .glass-inset {
+    @apply rounded-[var(--radius-control)];
+    border: 1px solid var(--border-soft);
+    background-color: var(--surface-inset);
+    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.05);
+  }
+  .glass-dark {
+    @apply rounded-[var(--radius-panel)] backdrop-blur-2xl backdrop-saturate-150;
+    border: 1px solid var(--border-soft);
+    background-color: var(--glass-dark-bg);
+    background-image: linear-gradient(135deg, var(--glass-hi) 0%, transparent 45%, var(--glass-hi-2) 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 12px 32px -12px rgb(0 0 0 / 0.5);
+  }
+  /* Shared page header bar (logo left, actions right) and the sticky save bar pinned in admin editors */
+  .app-header { @apply flex flex-wrap items-center gap-2.5 px-4 py-3 sm:gap-3 sm:px-5; }
+  .sticky-save-bar {
+    @apply sticky bottom-4 z-20 flex flex-wrap items-center gap-3 px-4 py-3;
+    border-radius: var(--radius-panel);
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  .divider { border-color: var(--border-line); }
+
+  /* Buttons */
+  .btn {
+    @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] px-4 text-sm font-semibold transition
+      focus-visible:ring-4 focus-visible:ring-brand-500/25 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+  }
+  .btn-sm { @apply h-8 gap-1.5 rounded-[0.625rem] px-3 text-[13px]; }
+  .btn-lg { @apply h-12 px-6 text-base; }
+  .btn-block { @apply w-full; }
+  .btn-primary { @apply shadow-[0_1px_2px_rgb(15_23_42/0.2),inset_0_1px_0_rgb(255_255_255/0.12)]; background-color: var(--btn-primary-bg); color: var(--btn-primary-text); }
+  .btn-primary:hover { background-color: var(--btn-primary-bg-hover); }
+  .btn-brand { @apply bg-brand-700 text-white shadow-[0_1px_2px_rgb(3_152_85/0.3),inset_0_1px_0_rgb(255_255_255/0.18)] hover:bg-[#065f46]; }
+  .btn-danger { @apply bg-red-600 text-white shadow-[0_1px_2px_rgb(220_38_38/0.3),inset_0_1px_0_rgb(255_255_255/0.15)] hover:bg-red-700; }
+  .btn-glass { @apply border backdrop-blur-xl shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_1px_0_rgb(255_255_255/0.9)]; border-color: var(--border-soft); background-color: var(--surface-strong); background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%); color: var(--text); }
+  .btn-glass:hover { background-color: var(--surface-field-focus); }
+  .btn-ghost { color: var(--text-muted); }
+  .btn-ghost:hover { background-color: var(--hover-wash); color: var(--text-strong); }
+  .btn-soft-brand { @apply border border-brand-500/25; background-color: var(--brand-soft-bg); color: var(--brand-text); }
+  .btn-soft-brand:hover { filter: brightness(1.06); }
+
+  /* Fields */
+  .field-label { @apply mb-1.5 block text-[13px] font-medium; color: var(--text-muted); }
+  .field {
+    /* 16px base font: stops iOS Safari auto-zooming the page when a field is focused */
+    @apply block h-11 w-full min-w-0 rounded-[var(--radius-control)] border px-3.5 text-base
+      shadow-[inset_0_1px_2px_rgb(15_23_42/0.05)] backdrop-blur-xl transition;
+    border-color: var(--border-input);
+    background-color: var(--surface-field);
+    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
+    color: var(--text-strong);
+  }
+  .field::placeholder { color: var(--text-faint); }
+  .field:focus { border-color: rgb(18 183 106 / 0.6); background-color: var(--surface-field-focus); outline: none; box-shadow: 0 0 0 4px rgb(18 183 106 / 0.25); }
+  textarea.field { @apply h-auto py-3 leading-relaxed; }
+  select.field { @apply appearance-none pr-10; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; }
+
+  /* Tabs (segmented) */
+  .segmented {
+    @apply inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 backdrop-blur-2xl backdrop-saturate-[1.8];
+    border: 1px solid var(--border-soft);
+    background-color: var(--surface);
+    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
+    box-shadow: var(--shadow-pop);
+    scrollbar-width: none;
+  }
+  .segmented::-webkit-scrollbar { display: none; }
+  .segment { @apply inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium capitalize transition; color: var(--text-muted); }
+  .segment:hover { color: var(--text-strong); }
+  .segment[aria-current="page"] { background-color: var(--surface-strong); color: var(--text-strong); box-shadow: var(--shadow-pop); }
+
+  /* Liquid glass chips – WhatsApp Send / Send all for each scan point */
+  .liquid {
+    @apply inline-flex h-7 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold
+      backdrop-blur-2xl backdrop-saturate-[1.8] transition duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.97]
+      focus-visible:ring-4 focus-visible:ring-brand-500/25 disabled:pointer-events-none disabled:opacity-45;
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+    background: linear-gradient(180deg, var(--surface-strong) 0%, var(--surface-inset) 55%), linear-gradient(180deg, var(--surface-strong), var(--surface-inset));
+    box-shadow: var(--shadow-pop), 0 1px 2px rgb(15 23 42 / 0.06);
+  }
+  /* hover lift only where a real hover exists (no sticky hover states on touch) */
+  @media (hover: hover) {
+    .liquid:hover { box-shadow: inset 0 1px 0 rgb(255 255 255), inset 0 -1px 0 rgb(15 23 42 / 0.05), 0 2px 4px rgb(15 23 42 / 0.08), 0 10px 22px -10px rgb(15 23 42 / 0.4); }
+    .liquid-brand:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 4px rgb(3 152 85 / 0.35), 0 12px 24px -10px rgb(3 152 85 / 0.75); }
+  }
+  .liquid-brand {
+    @apply border-white/40 text-white;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0) 55%), linear-gradient(180deg, rgb(22 196 117 / 0.95), rgb(3 152 85 / 0.95));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -1px 0 rgb(0 0 0 / 0.08), 0 1px 2px rgb(3 152 85 / 0.35), 0 8px 18px -8px rgb(3 152 85 / 0.65);
+  }
+  .liquid-done {
+    @apply border-brand-500/25;
+    color: var(--brand-text);
+    background-color: var(--brand-soft-bg);
+  }
+  .liquid-count { @apply -mr-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_1px_2px_rgb(3_152_85/0.25)]; background-color: var(--surface-strong); color: var(--brand-text); }
+  .liquid-tray {
+    @apply inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl p-1.5 backdrop-blur-2xl backdrop-saturate-[1.8];
+    border: 1px solid var(--border-soft);
+    background-color: var(--surface-inset);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Advertisement poster change: covered crossfade — the outgoing poster stays in place and fades
+     out underneath while the incoming one drifts in above it, so the banner is never blank/white. */
+  .ad-enter { animation: ad-enter-crossfade 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .ad-exit { animation: ad-exit-crossfade 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  @media (prefers-reduced-motion: reduce) { .ad-enter, .ad-exit { animation: none; } }
+
+  /* Pills & status */
+  .pill { @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5; }
+  .pill-on { background-color: var(--brand-soft-bg); color: var(--brand-text); }
+  .pill-off { background-color: var(--hover-wash); color: var(--text-muted); }
+  .dot { @apply inline-block h-2.5 w-2.5 shrink-0 rounded-full; }
+
+  /* Tables */
+  .table { @apply w-full border-separate border-spacing-0 text-left text-sm; }
+  .table th { @apply sticky top-0 z-10 whitespace-nowrap border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide backdrop-blur-xl; border-color: var(--border-line); background-color: var(--surface-strong); color: var(--text-muted); }
+  .table td { @apply border-b px-4 py-3 align-middle; border-color: var(--border-line); }
+  .table tbody tr { @apply transition-colors; }
+  .table tbody tr:hover { background-color: var(--hover-wash); }
+  .table tbody tr:last-child td { @apply border-b-0; }
+
+  /* Notices */
+  .notice { @apply flex items-start gap-2 rounded-[var(--radius-control)] px-3.5 py-2.5 text-sm leading-snug; }
+  .notice-error { @apply border border-red-500/20; background-color: var(--notice-error-bg); color: var(--notice-error-text); }
+  .notice-warn { @apply border border-amber-500/25; background-color: var(--notice-warn-bg); color: var(--notice-warn-text); }
+  .notice-ok { @apply border border-brand-500/20; background-color: var(--notice-ok-bg); color: var(--notice-ok-text); }
+  .notice-info { @apply border border-sky-500/20; background-color: var(--notice-info-bg); color: var(--notice-info-text); }
+
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-wider; color: var(--text-muted); }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff !important; }
+  .glass { backdrop-filter: none !important; box-shadow: none !important; background: #fff !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* Touch devices: primary controls meet the 44px target guideline */
+@media (pointer: coarse) {
+  .btn:not(.btn-sm) { min-height: 2.75rem; }
+  .segment { min-height: 2.75rem; }
+}
+
+/* RTL: keep the dropdown arrow on the trailing (left) edge */
+[dir="rtl"] select.field { padding-left: 2.5rem; padding-right: 0.875rem; background-position: left 1rem center; }
+
+/* scan results sliding in at the top of the camera */
+@keyframes slidein {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* advertisement posters crossfading (both oversized/covering at every moment: no white gap) */
+@keyframes ad-enter-crossfade {
+  from { opacity: 0; transform: translateX(2.5%) scale(1.05); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+@keyframes ad-exit-crossfade {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.02); }
+}
+
+@layer components {
+  /* Runner pages: one-tap choices (T-shirt size, running experience) */
+  .choice {
+    @apply flex h-12 min-w-0 select-none items-center justify-center rounded-[var(--radius-control)] border px-2 text-sm font-semibold transition
+      focus-visible:ring-4 focus-visible:ring-brand-500/25 active:scale-[0.98];
+    border-color: var(--border-input);
+    background-color: var(--surface-field);
+    color: var(--text);
+  }
+  .choice:hover { background-color: var(--surface-strong); }
+  .choice[aria-checked="true"] {
+    @apply border-transparent text-white;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.3) 0%, rgb(255 255 255 / 0) 55%), linear-gradient(180deg, rgb(16 185 129), rgb(2 122 72));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 1px 2px rgb(3 152 85 / 0.35), 0 8px 18px -8px rgb(3 152 85 / 0.6);
+  }
+  .field[readonly] { @apply cursor-default; background-color: var(--surface-inset); color: var(--text-muted); }
+  .field-error { @apply mt-1.5 block text-xs font-medium; color: var(--danger-text); }
+  /* a credential with its Copy button */
+  .cred {
+    @apply flex items-center gap-2 rounded-2xl p-1.5 pl-4;
+    border: 1px solid var(--border-soft);
+    background-color: var(--surface-strong);
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Skip link: hidden off-screen until keyboard-focused, then pinned top-left */
+  .skip-link {
+    @apply fixed z-[100] rounded-[var(--radius-control)] px-4 py-2.5 text-sm font-semibold no-underline;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-text);
+    left: calc(1rem + env(safe-area-inset-left, 0px));
+    top: -5rem;
+    transition: top 0.15s ease-out;
+  }
+  .skip-link:focus-visible { top: calc(1rem + env(safe-area-inset-top, 0px)); }
+}
+
+/* ── Smooth theme switches (the global reduced-motion rule above still disables these) ── */
+body, .glass, .glass-inset, .glass-dark, .segmented, .segment, .liquid, .choice, .cred, .table th, .table td {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+
+/* ── Dark-mode remap for inline Tailwind utilities used across screens ──
+   Unlayered on purpose: it beats the utilities layer. Plain bg-white is deliberately NOT remapped –
+   barcode boxes, QR codes and paper previews must stay white in both themes so they scan/print correctly. */
+[data-theme="dark"] [class~="text-slate-900"] { color: var(--text-strong); }
+[data-theme="dark"] [class~="text-slate-800"] { color: var(--text); }
+[data-theme="dark"] [class~="text-slate-700"] { color: #cbd5e1; }
+[data-theme="dark"] [class~="text-slate-600"] { color: var(--text-muted); }
+[data-theme="dark"] [class~="text-slate-500"] { color: var(--text-faint); }
+[data-theme="dark"] [class~="text-slate-400"] { color: var(--text-faint); }
+[data-theme="dark"] [class~="text-brand-700"] { color: var(--brand-text); }
+[data-theme="dark"] [class~="text-brand-600"] { color: var(--brand-text); }
+[data-theme="dark"] [class~="text-red-600"] { color: var(--danger-text); }
+[data-theme="dark"] [class~="text-red-700"] { color: #fca5a5; }
+[data-theme="dark"] [class~="text-amber-700"] { color: #fbbf24; }
+[data-theme="dark"] [class~="text-amber-800"] { color: #fcd34d; }
+[data-theme="dark"] [class~="text-sky-800"] { color: #7dd3fc; }
+[data-theme="dark"] [class~="bg-white/50"], [data-theme="dark"] [class~="bg-white/55"],
+[data-theme="dark"] [class~="bg-white/60"], [data-theme="dark"] [class~="bg-white/70"],
+[data-theme="dark"] [class~="bg-white/75"], [data-theme="dark"] [class~="bg-white/80"],
+[data-theme="dark"] [class~="bg-white/90"] { background-color: var(--surface-strong); }
+[data-theme="dark"] [class~="hover:bg-white/80"]:hover, [data-theme="dark"] [class~="hover:bg-white/90"]:hover { background-color: var(--surface-field-focus); }
+[data-theme="dark"] [class~="bg-brand-50"], [data-theme="dark"] [class~="bg-brand-50/60"],
+[data-theme="dark"] [class~="bg-brand-50/70"], [data-theme="dark"] [class~="bg-brand-50/80"],
+[data-theme="dark"] [class~="bg-brand-100"], [data-theme="dark"] [class~="bg-brand-100/80"] { background-color: var(--brand-soft-bg); }
+[data-theme="dark"] [class~="bg-red-50"], [data-theme="dark"] [class~="bg-red-50/80"] { background-color: rgb(127 29 29 / 0.3); }
+[data-theme="dark"] [class~="border-slate-900/10"], [data-theme="dark"] [class~="border-slate-900/15"],
+[data-theme="dark"] [class~="border-slate-900/[0.07]"], [data-theme="dark"] [class~="border-slate-900/[0.05]"] { border-color: rgb(255 255 255 / 0.12); }
+[data-theme="dark"] [class~="border-slate-300"] { border-color: rgb(255 255 255 / 0.2); }
+[data-theme="dark"] [class~="placeholder:text-slate-400"]::placeholder { color: var(--text-faint); }
+[data-theme="dark"] .field-label { color: var(--text-muted); }
+
+/* ── Volunteer screens ──
+   They follow the same theme (light glass on the light field, dark glass on dark). The camera viewfinder
+   area itself stays dark-on-video like native camera apps: .vol-on-dark elements keep light text there. */
+.vol-bg {
+  background-color: var(--bg-app);
+  background-image:
+    radial-gradient(40rem 30rem at 10% -10%, var(--vol-glow-a), transparent 60%),
+    radial-gradient(36rem 28rem at 110% 110%, var(--vol-glow-b), transparent 60%);
+}
+.vol-root { color: var(--text-strong); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-white"] { color: var(--text-strong); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-white/70"] { color: var(--text-muted); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-slate-200"] { color: var(--text); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-slate-300"] { color: var(--text-muted); }
+:root:not([data-theme="dark"]) .vol-root [class~="border-white/10"],
+:root:not([data-theme="dark"]) .vol-root [class~="border-white/15"],
+:root:not([data-theme="dark"]) .vol-root [class~="border-white/20"],
+:root:not([data-theme="dark"]) .vol-root [class~="border-white/25"] { border-color: rgb(15 23 42 / 0.14); }
+:root:not([data-theme="dark"]) .vol-root [class*="bg-white/"] { background-color: rgb(15 23 42 / 0.05); }
+:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/40"]::placeholder,
+:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/50"]::placeholder,
+:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/35"]::placeholder { color: var(--text-faint); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-slate-100"] { color: var(--text); }
+:root:not([data-theme="dark"]) .vol-root [class~="text-emerald-300"] { color: #047857; }
+:root:not([data-theme="dark"]) .vol-root [class~="text-amber-300"] { color: #b45309; }
+:root:not([data-theme="dark"]) .vol-root [class~="text-red-300"] { color: #dc2626; }
+/* exceptions: text sitting on the camera video stays light in both themes */
+:root:not([data-theme="dark"]) .vol-root .vol-camera .vol-on-dark { color: rgb(255 255 255 / 0.75); }
+
+/* ── Print stays light whatever the screen theme ── */
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff !important; }
+  .glass, .glass-inset, .glass-dark, .segmented, .liquid-tray, .cred { background: #fff !important; backdrop-filter: none !important; }
+  .field, .btn-glass, .segment[aria-current="page"] { background: #fff !important; }
+  .notice-error, .notice-warn, .notice-ok, .notice-info { background: #fff !important; }
+  [data-theme="dark"] [class~="text-slate-900"] { color: #0f172a !important; }
+  [data-theme="dark"] [class~="text-slate-800"] { color: #1e293b !important; }
+  [data-theme="dark"] [class~="text-slate-700"] { color: #334155 !important; }
+  [data-theme="dark"] [class~="text-slate-600"] { color: #475569 !important; }
+  [data-theme="dark"] [class~="text-slate-500"], [data-theme="dark"] [class~="text-slate-400"] { color: #64748b !important; }
+  [data-theme="dark"] [class~="text-brand-700"], [data-theme="dark"] [class~="text-brand-600"] { color: #027a48 !important; }
+  [data-theme="dark"] [class~="text-red-600"] { color: #dc2626 !important; }
+  [data-theme="dark"] [class~="text-red-700"] { color: #b91c1c !important; }
+  [data-theme="dark"] [class~="text-amber-700"] { color: #b45309 !important; }
+  [data-theme="dark"] [class~="bg-white/50"], [data-theme="dark"] [class~="bg-white/55"],
+  [data-theme="dark"] [class~="bg-white/60"], [data-theme="dark"] [class~="bg-white/70"],
+  [data-theme="dark"] [class~="bg-white/75"], [data-theme="dark"] [class~="bg-white/80"],
+  [data-theme="dark"] [class~="bg-white/90"] { background-color: #fff !important; }
+}

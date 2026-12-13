@@ -1,0 +1,21 @@
+#!/bin/bash
+# Fake CUPS "lpstat" for tests: one office printer called Office_A4.
+#   FAKE_CUPS_ALERT=media-empty   the printer reports a problem
+#   FAKE_CUPS_STUCK=1             pages never finish (they stay in the queue until cancelled)
+out="${FAKE_CUPS_DIR:-/tmp}"
+queue() {
+  [ -n "$FAKE_CUPS_STUCK" ] || return 0
+  for f in "$out"/job-*.args; do
+    [ -e "$f" ] || continue
+    n="${f##*/job-}"; n="${n%.args}"
+    [ -e "$out/job-$n.cancelled" ] && continue
+    echo "Fake-$n tester 1024 $(date -r "$f" "+%a %b %e %H:%M:%S %Y")"
+  done
+}
+case "$1" in
+  -v) echo "device for Office_A4: usb://Fake/OfficeA4?serial=1" ;;
+  -l) printf 'printer Office_A4 is idle.  enabled since today\n\tForm mounted:\n\tDescription: Office A4 Laser\n\tAlerts: %s\n' "${FAKE_CUPS_ALERT:-none}" ;;
+  -p) if [ "$2" = "Office_A4" ]; then echo "printer Office_A4 is idle.  enabled since today"; else echo "lpstat: Invalid destination name in list \"$2\"." >&2; exit 1; fi ;;
+  -o) queue ;;
+  -W) queue ;;
+esac
