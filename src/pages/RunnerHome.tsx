@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import type { RunnerView } from '../../shared/types.ts';
-import { Barcode } from '../components/Barcode.tsx';
+import { QrCode } from '../components/QrCode.tsx';
 import { FormattedText, Logo, MESSAGE_TEXT_SIZE_CLASS, Notice, fmtDateTime } from '../components/ui.tsx';
 import { ScratchCardView } from '../components/ScratchCardView.tsx';
 import { AdvertisementBar } from '../components/AdvertisementBar.tsx';
@@ -11,7 +11,7 @@ import { LanguageButton, useLanguage } from '../i18n.tsx';
 
 type Note = RunnerView['notifications'][number];
 
-/** The runner's personal page: barcode → bib number (after check-in) → certificate (after check-out). Updates live. */
+/** The runner's personal page: QR code → bib number (after check-in) → certificate (after check-out). Updates live. */
 export default function RunnerHome() {
   useRunnerManifest();
   const nav = useNavigate();
@@ -52,7 +52,7 @@ export default function RunnerHome() {
   if (!me) {
     return <main className="grid min-h-dvh place-items-center px-4">{err ? <Notice tone="error">{err}</Notice> : <p className="text-slate-500">Loading…</p>}</main>;
   }
-  /** Each milestone message is displayed only below its item: registration below the barcode,
+  /** Each milestone message is displayed only below its item: registration below the QR code,
       check-in below the bib number, check-out below the certificate (see MessagePanel placements below).
       The Messages list therefore only carries duplicate-entry messages. */
   const visibleNotes = me.notifications.filter((n) => n.kind === 'duplicate');
@@ -166,13 +166,13 @@ export default function RunnerHome() {
         <section className="glass overflow-hidden text-center" data-testid="my-barcode">
           <div className="px-6 pb-4 pt-6">
             <p className="eyebrow">Race pass</p>
-            <p className="mt-1 text-sm text-slate-600">{me.checkedInAt ? 'Show this barcode again at the finish to get your certificate.' : 'Show this barcode at check-in to get your bib number.'}</p>
+            <p className="mt-1 text-sm text-slate-600">{me.checkedInAt ? 'Show this QR code again at the finish to get your certificate.' : 'Show this QR code at check-in to get your bib number.'}</p>
           </div>
           <div className="px-4 pb-6">
             <div className="mx-auto flex max-w-full justify-center overflow-hidden rounded-2xl bg-white p-4 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)] [&_svg]:h-auto [&_svg]:max-w-full">
-              <Barcode value={me.barcode} name={me.name} height={110} width={2.4} fontSize={18} />
+              <QrCode value={me.barcode} name={me.name} height={110} width={2.4} fontSize={18} />
             </div>
-            <a className="btn btn-glass btn-block mt-3" href="/api/runner/barcode.png?download=1" download data-testid="save-barcode-picture">Save barcode picture</a>
+            <a className="btn btn-glass btn-block mt-3" href="/api/runner/qr.png?download=1" download data-testid="save-qr-picture">Save QR picture</a>
             {regNote && <MessagePanel note={regNote} label="Registration message" testid="below-barcode-message" className="mt-3" textClass={msgTextClass} />}
             <p className="mt-3 text-xs text-slate-500">Tip: turn your screen brightness up for a quick scan.</p>
           </div>
@@ -274,7 +274,7 @@ function CertificateView({ v }: { v: string }) {
   );
 }
 
-/** A milestone message shown below the item it belongs to (barcode / bib number / certificate), liquid glass. */
+/** A milestone message shown below the item it belongs to (QR code / bib number / certificate), liquid glass. */
 function MessagePanel({ note, label, testid, className = '', textClass = 'text-sm leading-relaxed' }: { note: Note; label: string; testid: string; className?: string; textClass?: string }) {
   return (
     <div className={`relative overflow-hidden rounded-2xl border border-white/60 bg-white/40 p-3.5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_20px_-12px_rgba(15,23,42,0.25)] backdrop-blur-xl backdrop-saturate-150 ${className}`} data-testid={testid}>

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import type { PublicPass } from '../../shared/types.ts';
-import { Barcode, downloadBarcodePng } from '../components/Barcode.tsx';
+import { QrCode, downloadQrPng } from '../components/QrCode.tsx';
 import { Button, Logo } from '../components/ui.tsx';
 import { LanguageButton } from '../i18n.tsx';
 
@@ -38,10 +38,10 @@ export default function Pass() {
             </div>
             <div className="px-6 py-6">
               <div className="mx-auto flex max-w-full justify-center overflow-hidden rounded-2xl bg-white p-3 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)] [&_svg]:h-auto [&_svg]:max-w-full">
-                <Barcode value={pass.barcode} name={pass.name} height={90} />
+                <QrCode value={pass.barcode} name={pass.name} height={90} />
               </div>
-              <p className="mt-4 text-sm text-slate-600">Show this barcode at the T-shirt desk and the certificate desk.</p>
-              <Button variant="primary" size="lg" block className="mt-5" onClick={() => downloadBarcodePng(pass.barcode, pass.name)}>Download PNG</Button>
+              <p className="mt-4 text-sm text-slate-600">Show this QR code at the T-shirt desk and the certificate desk.</p>
+              <Button variant="primary" size="lg" block className="mt-5" onClick={() => downloadQrPng(pass.barcode, pass.name)}>Download PNG</Button>
             </div>
           </section>
         )}

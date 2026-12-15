@@ -95,7 +95,7 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   await page.getByRole('radio', { name: 'XL', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
   await page.getByTestId('register-submit').click();
-  await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique barcode has been created for you – please log in to view it.');
+  await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique QR code has been created for you – please log in to view it.');
   // credentials first (top), the registration message below them
   const credBox = (await page.getByTestId('credentials').boundingBox())!;
   const noteBox = (await page.getByTestId('register-notification').boundingBox())!;
@@ -137,11 +137,11 @@ test('login → personal page with the barcode; 5 wrong passwords lock the accou
   await expect(page).toHaveURL(/\/me$/);
   await expect(page.locator(`svg[data-barcode="${r.barcode}"]`)).toBeVisible();
   await expect(page.getByTestId('steps').locator('li[data-done="true"]')).toHaveCount(1);
-  // the registration message is displayed only below the barcode (no Messages section before check-in),
-  // and the Save barcode picture button sits just below the barcode itself, above that message
-  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique barcode has been created for you');
+  // the registration message is displayed only below the QR code (no Messages section before check-in),
+  // and the Save QR picture button sits just below the QR code itself, above that message
+  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique QR code has been created for you');
   await expect(page.getByTestId('messages')).toHaveCount(0);
-  const saveBox = (await page.getByTestId('save-barcode-picture').boundingBox())!;
+  const saveBox = (await page.getByTestId('save-qr-picture').boundingBox())!;
   const barcodeSvgBox = (await page.locator('svg[data-barcode]').boundingBox())!;
   const belowMsgBox = (await page.getByTestId('below-barcode-message').boundingBox())!;
   expect(saveBox.y).toBeGreaterThanOrEqual(barcodeSvgBox.y + barcodeSvgBox.height - 1);
@@ -203,9 +203,9 @@ test('check-in by any volunteer → bib number + bib picture appear live; check-
   await page.getByLabel('Password').fill(r.password);
   await page.getByTestId('runner-login').click();
   await expect(page.getByTestId('my-barcode')).toBeVisible();
-  // the registration message sits below the barcode; the "Show this barcode…" instruction stays above it
-  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique barcode has been created for you');
-  await expect(page.getByTestId('my-barcode')).toContainText('Show this barcode at check-in');
+  // the registration message sits below the QR code; the "Show this QR code…" instruction stays above it
+  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique QR code has been created for you');
+  await expect(page.getByTestId('my-barcode')).toContainText('Show this QR code at check-in');
   const rpMsgBox = (await page.getByTestId('below-barcode-message').boundingBox())!;
   const bcSvgBox = (await page.getByTestId('my-barcode').locator('svg[data-barcode]').boundingBox())!;
   expect(rpMsgBox.y).toBeGreaterThanOrEqual(bcSvgBox.y + bcSvgBox.height - 1);
@@ -222,7 +222,7 @@ test('check-in by any volunteer → bib number + bib picture appear live; check-
   expect(bib).toBeGreaterThanOrEqual(1001);
   await expect(page.getByTestId('bib-image')).toBeVisible();
   // after check-in: registration message stays below the barcode; the check-in message is only below the bib number
-  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique barcode has been created for you');
+  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique QR code has been created for you');
   await expect(page.getByTestId('below-bib-message')).toContainText('You have been checked in. Your BIB NUMBER is ready');
   const bbMsgBox = (await page.getByTestId('below-bib-message').boundingBox())!;
   const bibCardBox = (await page.getByTestId('bib-card').boundingBox())!;
@@ -491,7 +491,7 @@ test('older runners with no messages get their milestone messages backfilled whe
   expect((await runner.post('/api/runner/login', { data: { username, password } })).status()).toBe(200);
   const me = await (await runner.get('/api/runner/me')).json();
   expect(me.notifications.map((n: { kind: string }) => n.kind)).toEqual(['checkout', 'checkin', 'registered']);
-  expect(me.notifications[2].body).toContain('A unique barcode has been created for you');
+  expect(me.notifications[2].body).toContain('A unique QR code has been created for you');
   const again = await (await runner.get('/api/runner/me')).json();
   expect(again.notifications).toHaveLength(3); // persisted once — no duplicates on later visits
 
@@ -502,7 +502,7 @@ test('older runners with no messages get their milestone messages backfilled whe
   await page.getByTestId('runner-login').click();
   await expect(page.getByTestId('below-certificate-message')).toContainText('CERTIFICATE is ready');
   await expect(page.getByTestId('below-bib-message')).toContainText('You have been checked in');
-  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique barcode has been created for you');
+  await expect(page.getByTestId('below-barcode-message')).toContainText('A unique QR code has been created for you');
   await expect(page.getByTestId('messages')).toHaveCount(0);
 });
 

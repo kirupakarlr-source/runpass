@@ -218,9 +218,9 @@ function AutoSwitches({ o, run }: { o: PrintOverview; run: Run }) {
         <Toggle testid="print-askfirst" on={!!s.askFirst} disabled={!s.auto} onChange={(v) => set({ askFirst: v })} label={`Ask before printing ${s.askFirst ? 'on' : 'off'}`}
           sub={s.askFirst ? 'Labels wait in the queue – nothing prints until you press Print' : 'Off: labels print straight away after each scan'} />
         <div className="ml-4 border-l divider pl-3">
-          <Toggle testid="print-entry" on={s.entry} disabled={!s.auto} onChange={(v) => set({ entry: v })} label="Entry label" sub="Issue T-Shirt scan: name + barcode" />
+          <Toggle testid="print-entry" on={s.entry} disabled={!s.auto} onChange={(v) => set({ entry: v })} label="Entry label" sub="Issue T-Shirt scan: name + QR code" />
           <Toggle testid="print-exit" on={s.exit} disabled={!s.auto} onChange={(v) => set({ exit: v })} label="Exit label" sub="Issue Certificate scan: name only" />
-          <Toggle testid="print-regid" on={s.includeRegistrationId} onChange={(v) => set({ includeRegistrationId: v })} label="Registration ID on entry label" sub="Adds “Reg ID: XXXXXXXX” under the barcode" />
+          <Toggle testid="print-regid" on={s.includeRegistrationId} onChange={(v) => set({ includeRegistrationId: v })} label="Registration ID on entry label" sub="Adds “Reg ID: XXXXXXXX” under the QR code" />
         </div>
       </div>
       <p className="mt-3 text-xs leading-relaxed text-slate-500">Amber (already done) and red (invalid) scans never print. Each scan prints once – use Reprint in the queue for another copy.</p>
@@ -229,11 +229,16 @@ function AutoSwitches({ o, run }: { o: PrintOverview; run: Run }) {
 }
 
 // ---------------- print numbers ----------------
-/** A little drawn barcode for the examples (not scannable – just shows "a barcode goes here"). */
-const FakeBars = ({ label }: { label: string }) => (
+/** A little drawn QR code for the examples (not scannable – just shows "a QR code goes here"). */
+const FakeQr = ({ label }: { label: string }) => (
   <span className="inline-flex flex-col items-center">
-    <span className="flex h-7 items-end gap-[2px]" aria-hidden>
-      {[3, 1, 2, 1, 3, 2, 1, 1, 3, 1, 2, 2, 1, 3, 1, 2, 1, 3].map((w, i) => <span key={i} className="h-full bg-slate-900" style={{ width: w }} />)}
+    <span className="grid h-8 w-8 grid-cols-7 gap-px" aria-hidden>
+      {Array.from({ length: 49 }, (_, i) => {
+        const x = i % 7, y = Math.floor(i / 7);
+        const finder = (x < 3 && y < 3) || (x > 3 && y < 3) || (x < 3 && y > 3);
+        const on = finder ? (x % 3 !== 1 || y % 3 !== 1) : (x * 3 + y * 5 + x * y) % 3 !== 0;
+        return <span key={i} className={on ? 'bg-slate-900' : 'bg-transparent'} />;
+      })}
     </span>
     <span className="mt-0.5 font-mono text-[11px] leading-none text-slate-700">{label}</span>
   </span>
@@ -324,11 +329,11 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
           <div>
             {step(2, 'At check-in, the label shows…', 'Printed when the volunteer scans at Issue T-Shirt.')}
             <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Check-in label">
-              <Choice testid="entry-code-number" on={n.entryCode === 'number'} onClick={() => save({ entryCode: 'number' })} title="Number barcode" sub={`Easy to read: ${example}`}>
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeBars label={example} /></span>
+              <Choice testid="entry-code-number" on={n.entryCode === 'number'} onClick={() => save({ entryCode: 'number' })} title="Number QR code" sub={`Easy to read: ${example}`}>
+                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label={example} /></span>
               </Choice>
-              <Choice testid="entry-code-barcode" on={n.entryCode === 'barcode'} onClick={() => save({ entryCode: 'barcode' })} title="Long code barcode" sub="Same as the runner's pass">
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeBars label="RUN-5N8TMQQQ" /></span>
+              <Choice testid="entry-code-barcode" on={n.entryCode === 'barcode'} onClick={() => save({ entryCode: 'barcode' })} title="QR code" sub="Same as the runner's pass">
+                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label="RUN-5N8TMQQQ" /></span>
               </Choice>
             </div>
           </div>
@@ -341,8 +346,8 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
               <Choice testid="exit-shows-name-number" on={n.exitShows === 'name-number'} onClick={() => save({ exitShows: 'name-number' })} title="Name + number" sub="Number as text">
                 <span className="flex flex-col items-center leading-tight"><b className="text-[13px]">{name}</b><span className="text-[13px] font-semibold text-slate-700">No. {example}</span></span>
               </Choice>
-              <Choice testid="exit-shows-name-number-barcode" on={n.exitShows === 'name-number-barcode'} onClick={() => save({ exitShows: 'name-number-barcode' })} title="Name + number barcode" sub="Can be scanned again">
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeBars label={example} /></span>
+              <Choice testid="exit-shows-name-number-barcode" on={n.exitShows === 'name-number-barcode'} onClick={() => save({ exitShows: 'name-number-barcode' })} title="Name + number QR" sub="Can be scanned again">
+                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label={example} /></span>
               </Choice>
             </div>
           </div>
@@ -676,10 +681,10 @@ const NUM_FIELDS: FieldDef[][] = [
     { k: 'marginBottomMm', label: 'Bottom margin', len: true },
   ],
   [
-    { k: 'barcodeWidthMm', label: 'Barcode width', len: true },
-    { k: 'barcodeHeightMm', label: 'Barcode height', len: true },
+    { k: 'barcodeWidthMm', label: 'QR width', len: true },
+    { k: 'barcodeHeightMm', label: 'QR height', len: true },
     { k: 'nameFontPt', label: 'Name font size', unit: 'pt', step: 1 },
-    { k: 'barcodeTextPt', label: 'Number under barcode (0 = auto)', unit: 'pt', step: 1 },
+    { k: 'barcodeTextPt', label: 'Number under QR code (0 = auto)', unit: 'pt', step: 1 },
     { k: 'gapMm', label: 'Line spacing', len: true },
   ],
   [
@@ -859,7 +864,7 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
               <select className={sel} data-testid="layout-vAlign" value={draft.vAlign} onChange={(e) => set('vAlign', e.target.value as PaperLayout['vAlign'])}>
                 <option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option>
               </select></label>
-            <label className="block min-w-0"><span className="field-label">Barcode position</span>
+            <label className="block min-w-0"><span className="field-label">QR position</span>
               <select className={sel} data-testid="layout-barcodePosition" value={draft.barcodePosition} onChange={(e) => set('barcodePosition', e.target.value as PaperLayout['barcodePosition'])}>
                 <option value="below-name">Below name</option><option value="above-name">Above name</option>
               </select></label>

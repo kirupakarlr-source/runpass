@@ -58,10 +58,10 @@ export type NotificationKind = 'registered' | 'checkin' | 'checkout' | 'duplicat
 export interface TplSnapshot { name?: string; barcode?: string; bib?: string | number; size?: string; checkinAt?: string; checkoutAt?: string; item?: number; placedAt?: string; phone?: string }
 export interface RunnerNotification { id: string; kind: NotificationKind; at: string; read?: boolean; text?: string /* rendered Admin → Messages template, frozen at send time */; tpl?: TplSnapshot }
 export const NOTIFICATION_TEXT: Record<NotificationKind, { title: string; body: string }> = {
-  registered: { title: 'Registration confirmed', body: 'Your registration is confirmed. A unique barcode has been created for you – please log in to view it.' },
+  registered: { title: 'Registration confirmed', body: 'Your registration is confirmed. A unique QR code has been created for you – please log in to view it.' },
   checkin: { title: 'Your BIB NUMBER is ready', body: 'You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter.' },
   checkout: { title: 'Your CERTIFICATE is ready', body: 'Congratulations on completing the run! Your CERTIFICATE is ready – please download and keep it as a memento of your achievement.' },
-  duplicate: { title: 'Already registered', body: 'You are already registered for this event – please log in to see your barcode.' },
+  duplicate: { title: 'Already registered', body: 'You are already registered for this event – please log in to see your QR code.' },
 };
 export interface PushSub { endpoint: string; keys: { p256dh: string; auth: string }; at: string }
 

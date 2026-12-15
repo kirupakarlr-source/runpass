@@ -8,7 +8,7 @@ import { ValidationError } from './logic.ts';
  * so RunPass never holds a Google password or key. Off until the admin pastes the web app address and turns it on.
  * A failed copy is tried again every minute; it never holds up a registration.
  */
-export const BACKUP_COLUMNS = ['Registered at', 'Name', 'Phone', 'Date of birth', 'Age', 'T-shirt size', 'Gender', 'Emergency contact', 'Emergency phone', 'Barcode', 'Username'];
+export const BACKUP_COLUMNS = ['Registered at', 'Name', 'Phone', 'Date of birth', 'Age', 'T-shirt size', 'Gender', 'Emergency contact', 'Emergency phone', 'QR code', 'Username'];
 /** A cell the Sheet won't read as a formula (=, +, -, @ at the start). */
 const cell = (v: string | number) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v);
 const row = (p: Participant) => [p.submittedAt, p.name, p.phone, p.dob ?? '', p.age ?? '', p.tshirtSize, p.gender ?? '', p.emergencyName ?? '', p.emergencyPhone ?? '', p.barcode, p.username ?? ''].map(cell);

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import { useSession } from '../useSession.ts';
 import type { Participant } from '../../shared/types.ts';
-import { Barcode } from '../components/Barcode.tsx';
+import { QrCode } from '../components/QrCode.tsx';
 import { Button } from '../components/ui.tsx';
 
 export default function AdminPrint() {
@@ -25,13 +25,13 @@ export default function AdminPrint() {
   return (
     <div className="p-4">
       <div className="no-print mb-4 flex items-center gap-3">
-        <h1 className="mr-auto text-xl font-bold">All barcodes ({rows.length})</h1>
+        <h1 className="mr-auto text-xl font-bold">All QR codes ({rows.length})</h1>
         <Button onClick={() => window.print()}>Print</Button>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 print:grid-cols-3">
         {rows.map((r) => (
           <div key={r.id} className="break-inside-avoid rounded-lg border border-slate-300 p-2 text-center">
-            <div className="flex justify-center"><Barcode value={r.barcode} name={r.name} height={45} width={1.5} fontSize={12} /></div>
+            <div className="flex justify-center"><QrCode value={r.barcode} name={r.name} height={45} width={1.5} fontSize={12} /></div>
             <p className="font-mono text-xs text-slate-600">{r.phone || '—'}</p>
           </div>
         ))}

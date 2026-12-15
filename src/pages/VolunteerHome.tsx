@@ -9,7 +9,7 @@ import { pointPath, pointTitle, useScanPoints } from '../scanPoints.ts';
 
 const TINTS = ['from-sky-400/35 to-sky-600/20', 'from-emerald-400/35 to-emerald-600/20', 'from-violet-400/35 to-violet-600/20', 'from-amber-400/35 to-amber-600/20', 'from-rose-400/35 to-rose-600/20', 'from-teal-400/35 to-teal-600/20'];
 const BUILT_IN_LOOK: Record<string, { sub: string; icon: string }> = {
-  tshirt: { sub: 'Check-in · scan the runner’s barcode', icon: '👕' },
+  tshirt: { sub: 'Check-in · scan the runner’s QR code', icon: '👕' },
   certificate: { sub: 'Finish · after the 5 km run', icon: '🏅' },
 };
 

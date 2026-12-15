@@ -5,20 +5,21 @@ import { resolve } from 'node:path';
 import bwipjs from 'bwip-js/node';
 import { Resvg } from '@resvg/resvg-js';
 
-// The camera scanner, fed a fake camera video of a printed barcode held at awkward angles.
+// The camera scanner, fed a fake camera video of a printed QR code held at awkward angles.
 const W = 640, H = 480;
 
-/** A Y4M video (what Chrome's fake camera plays) of the barcode turned `angle` degrees. */
+/** A Y4M video (what Chrome's fake camera plays) of the QR code turned `angle` degrees. */
 function cameraVideo(code: string | string[], angle: number, file: string) {
   const codes = Array.isArray(code) ? code : [code];
   let passes = '';
   codes.forEach((c, i) => {
-    const bar = bwipjs.toSVG({ bcid: 'code128', text: c, scale: 2, height: 12, includetext: true }) as string;
+    const bar = bwipjs.toSVG({ bcid: 'qrcode', text: c, scale: 2, includetext: true }) as string;
     const inner = bar.replace(/^[\s\S]*?<svg[^>]*>/, '<g>').replace(/<\/svg>\s*$/, '</g>');
     const [, , bw, bh] = (bar.match(/viewBox="([^"]+)"/)![1]).split(/\s+/).map(Number);
-    const s = (codes.length > 1 ? 420 : 400) / bw;
-    const cy = codes.length > 1 ? (H / (codes.length + 1)) * (i + 1) : H / 2; // passes held one above the other
-    passes += `<g transform="translate(${W / 2} ${cy}) rotate(${angle}) scale(${s}) translate(${-bw / 2} ${-bh / 2})">
+    const s = (codes.length > 1 ? 180 : 230) / bw; // QRs are square: keep the rotated code inside the frame
+    const cx = codes.length > 1 ? (W / codes.length) * (i + 0.5) : W / 2; // passes held side by side
+    const cy = H / 2;
+    passes += `<g transform="translate(${cx} ${cy}) rotate(${angle}) scale(${s}) translate(${-bw / 2} ${-bh / 2})">
       <rect x="-10" y="-10" width="${bw + 20}" height="${bh + 20}" fill="#fff"/>${inner}</g>`;
   });
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#9a8f80"/>${passes}</svg>`;
@@ -39,7 +40,7 @@ function cameraVideo(code: string | string[], angle: number, file: string) {
 }
 
 for (const [angle, engine] of [[35, 'zxing'], [180, 'zxing'], [-60, 'zxing'], [-12, 'zxing'], [100, 'zxing'], [90, 'auto']] as const) {
-  test(`camera reads a barcode turned ${angle}° (${engine})`, async ({ request }) => {
+  test(`camera reads a QR code turned ${angle}° (${engine})`, async ({ request }) => {
     const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const reg = await request.post('/api/register', { data: { name: `Cam ${id}`, phone: `8${id.slice(-9)}`, tshirtSize: 'M', ...formFields(`8${id.slice(-9)}`) } });
     const { barcode } = (await reg.json()).participant ?? (await reg.json());
@@ -108,10 +109,10 @@ function gridVideo(codes: string[], file: string, w = 1920, h = 1080, cols = 3) 
   const rows = Math.ceil(codes.length / cols);
   let passes = '';
   codes.forEach((c, i) => {
-    const bar = bwipjs.toSVG({ bcid: 'code128', text: c, scale: 2, height: 10, includetext: true }) as string;
+    const bar = bwipjs.toSVG({ bcid: 'qrcode', text: c, scale: 2, includetext: true }) as string;
     const inner = bar.replace(/^[\s\S]*?<svg[^>]*>/, '<g>').replace(/<\/svg>\s*$/, '</g>');
     const [, , bw, bh] = (bar.match(/viewBox="([^"]+)"/)![1]).split(/\s+/).map(Number);
-    const s = (w / cols - 60) / (bw + 48); // with the white margin a printed pass has beside its bars
+    const s = (Math.min(w / cols, h / rows) - 60) / (bw + 48); // QRs are square: fit the cell both ways, with margin
     const cx = (w / cols) * ((i % cols) + 0.5), cy = (h / rows) * (Math.floor(i / cols) + 0.5);
     passes += `<g transform="translate(${cx} ${cy}) scale(${s}) translate(${-bw / 2} ${-bh / 2})"><rect x="-24" y="-6" width="${bw + 48}" height="${bh + 12}" fill="#fff"/>${inner}</g>`;
   });

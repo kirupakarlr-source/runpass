@@ -14,7 +14,7 @@ export const localeForLang = (lang: string): string => (lang === 'ta' ? 'ta-IN' 
 
 export const PLACEHOLDERS = [
   ['{name}', 'Participant name'],
-  ['{barcode}', 'Their barcode, e.g. RUN-5N8TMQQQ'],
+  ['{barcode}', 'Their QR code, e.g. RUN-5N8TMQQQ'],
   ['{bib}', 'Their bib number, e.g. 1001'],
   ['{size}', 'T-shirt size'],
   ['{checkinTime}', 'Time of the T-shirt scan'],
@@ -27,9 +27,9 @@ export const PLACEHOLDERS = [
 
 export const DEFAULT_TEMPLATES: MessageTemplates = {
   barcode: {
-    en: 'Your registration is confirmed. A unique barcode has been created for you – please log in to view it.',
-    ta: 'உங்கள் பதிவு உறுதி செய்யப்பட்டது. உங்களுக்கென ஒரு தனித்துவமான பார்கோடு உருவாக்கப்பட்டது – காண உள்நுழையவும்.',
-    hi: 'आपका पंजीकरण पक्का हो गया है। आपके लिए एक अनोखा बारकोड बनाया गया है – देखने के लिए लॉग इन करें।',
+    en: 'Your registration is confirmed. A unique QR code has been created for you – please log in to view it.',
+    ta: 'உங்கள் பதிவு உறுதி செய்யப்பட்டது. உங்களுக்கென ஒரு தனித்துவமான QR குறியீடு உருவாக்கப்பட்டது – காண உள்நுழையவும்.',
+    hi: 'आपका पंजीकरण पक्का हो गया है। आपके लिए एक अनोखा QR कोड बनाया गया है – देखने के लिए लॉग इन करें।',
   },
   checkin: {
     en: 'You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter.',
@@ -42,9 +42,9 @@ export const DEFAULT_TEMPLATES: MessageTemplates = {
     hi: 'दौड़ पूरी करने पर बधाई! आपका प्रमाणपत्र तैयार है – डाउनलोड करके याद के रूप में रखें।',
   },
   duplicate: {
-    en: 'Hi {name}! You are already registered for this event – here is your barcode again: *{barcode}*',
-    ta: 'வணக்கம் {name}! நீங்கள் ஏற்கனவே பதிவு செய்துள்ளீர்கள் – உங்கள் பார்கோடு மீண்டும்: *{barcode}*',
-    hi: 'नमस्ते {name}! आप पहले से पंजीकृत हैं – आपका बारकोड फिर से: *{barcode}*',
+    en: 'Hi {name}! You are already registered for this event – here is your QR code again: *{barcode}*',
+    ta: 'வணக்கம் {name}! நீங்கள் ஏற்கனவே பதிவு செய்துள்ளீர்கள் – உங்கள் QR குறியீடு மீண்டும்: *{barcode}*',
+    hi: 'नमस्ते {name}! आप पहले से पंजीकृत हैं – आपका QR कोड फिर से: *{barcode}*',
   },
   vendor: {
     en: 'Hi {name}! About your Cash on Delivery order on RunPass (item {item}, placed {placedTime}).\n{image}',

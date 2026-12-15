@@ -41,7 +41,7 @@ export function LoginForm({ portal, title, onDone, footer }: { portal: Role; tit
         <section className="glass p-6 sm:p-8">
           <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
           <p className="mt-1 text-sm text-slate-500">
-            {portal === 'volunteer' ? 'Sign in to scan barcodes at the desk.' : portal === 'vendor' ? 'Sign in to see your Cash on Delivery orders.' : 'Sign in to manage registrations.'}
+            {portal === 'volunteer' ? 'Sign in to scan QR codes at the desk.' : portal === 'vendor' ? 'Sign in to see your Cash on Delivery orders.' : 'Sign in to manage registrations.'}
           </p>
           <form onSubmit={submit} className="mt-6 space-y-4">
             <Input label="Username" autoCapitalize="none" autoCorrect="off" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />

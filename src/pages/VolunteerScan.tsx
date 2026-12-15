@@ -25,7 +25,7 @@ function toFlash(mode: Mode, r: ScanResult, title: string): Flash {
     if (r.reason === 'blocked') return { color: 'red', lines: ['Blocked', 'Do not admit – see the organiser'] };
     if (r.reason === 'needs') return { color: 'red', lines: [`${r.needs} not done yet`, `Scan at ${r.needs} first`] };
     if (r.reason === 'removed') return { color: 'red', lines: ['Scan point removed', 'Go back and choose another'] };
-    return { color: 'red', lines: [r.reason === 'entry-not-made' ? 'Entry Not Made' : 'Invalid barcode'] };
+    return { color: 'red', lines: [r.reason === 'entry-not-made' ? 'Entry Not Made' : 'Invalid QR code'] };
   }
   if (r.color === 'amber')
     return { color: 'amber', lines: [mode === 'tshirt' ? `Already issued at ${fmtTime(r.time)}` : mode === 'certificate' ? `Certificate already issued at ${fmtTime(r.time)}` : `Already scanned here at ${fmtTime(r.time)}`] };
@@ -168,7 +168,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
 
   async function runBulk() {
     const codes = [...new Set(bulkText.toUpperCase().split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
-    if (!codes.length) { setBulkMsg('Paste or upload barcodes first — one per line.'); return; }
+    if (!codes.length) { setBulkMsg('Paste or upload codes first — one per line.'); return; }
     bulkStop.current = false;
     setBulkBusy(true); setBulkMsg(''); setBulkFails([]);
     setBulkProg({ total: codes.length, done: 0, ok: 0, amber: 0, red: 0 });
@@ -182,7 +182,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
           done++;
           if (result.color === 'green') ok++;
           else if (result.color === 'amber') amber++;
-          else { red++; fails.push(`${barcode} — ${result.color === 'red' ? (result.reason === 'blocked' ? 'Blocked' : result.reason === 'needs' ? `Needs ${result.needs} first` : result.reason === 'invalid' ? 'Invalid barcode' : result.reason === 'entry-not-made' ? 'Entry not made' : 'Removed') : ''}`); }
+          else { red++; fails.push(`${barcode} — ${result.color === 'red' ? (result.reason === 'blocked' ? 'Blocked' : result.reason === 'needs' ? `Needs ${result.needs} first` : result.reason === 'invalid' ? 'Invalid QR code' : result.reason === 'entry-not-made' ? 'Entry not made' : 'Removed') : ''}`); }
         }
         if (fails.length) setBulkFails((all) => [...all, ...fails].slice(-100));
         setBulkProg({ total: codes.length, done, ok, amber, red });
@@ -239,25 +239,25 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
                 </div>
               ))}
             </div>
-            {!shown.length && <div className="vol-on-dark pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-white/70">Point the camera at the barcodes – several at once is fine</div>}
+            {!shown.length && <div className="vol-on-dark pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-white/70">Point the camera at the QR codes – several at once is fine</div>}
           </main>
           <form onSubmit={submitManual} className="glass-dark mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2 rounded-2xl p-2">
-            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Type a barcode"
-              autoCapitalize="characters" autoCorrect="off" aria-label="Manual barcode"
+            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Type a code"
+              autoCapitalize="characters" autoCorrect="off" aria-label="Manual code"
               className="h-12 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/10 px-4 font-mono text-base text-white placeholder:text-white/40 focus:border-emerald-400/60 focus:outline-none focus:ring-4 focus:ring-emerald-400/20" />
             <button className="btn btn-brand h-12 px-5 text-base">Submit</button>
           </form>
         </>
       ) : (
         <main className="glass-dark m-3 flex flex-1 flex-col gap-3 overflow-hidden rounded-[1.75rem] p-3">
-          <label className="sr-only" htmlFor="bulk-text">Barcodes, one per line</label>
+          <label className="sr-only" htmlFor="bulk-text">Codes, one per line</label>
           <textarea id="bulk-text" value={bulkText} onChange={(e) => setBulkText(e.target.value)} data-testid="bulk-text"
-            placeholder={'Paste barcodes here — one per line (up to 100,000)\nRUN-XXXXXXXX\nRUN-YYYYYYYY\n…'}
+            placeholder={'Paste codes here — one per line (up to 100,000)\nRUN-XXXXXXXX\nRUN-YYYYYYYY\n…'}
             className="min-h-[120px] w-full flex-1 resize-none rounded-xl border border-white/10 bg-white/10 px-4 py-3 font-mono text-base text-white placeholder:text-white/35 focus:border-emerald-400/60 focus:outline-none focus:ring-4 focus:ring-emerald-400/20" />
           <div className="flex flex-wrap items-center gap-2">
             <label className="btn btn-glass cursor-pointer">
               Upload .txt / .csv
-              <input type="file" accept=".txt,.csv,text/plain,text/csv" className="sr-only" onChange={onBulkFile} data-testid="bulk-file" aria-label="Upload barcode list file" />
+              <input type="file" accept=".txt,.csv,text/plain,text/csv" className="sr-only" onChange={onBulkFile} data-testid="bulk-file" aria-label="Upload code list file" />
             </label>
             {bulkBusy ? (
               <button type="button" className="btn btn-danger min-h-11 flex-1" onClick={() => { bulkStop.current = true; }} data-testid="bulk-stop">Stop</button>
@@ -269,7 +269,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
             <div className="h-full rounded-full bg-emerald-400 transition-all duration-300" style={{ width: `${bulkProg.total ? Math.round((bulkProg.done / bulkProg.total) * 100) : 0}%` }} />
           </div>
           <p className="text-sm text-slate-200" aria-live="polite" data-testid="bulk-summary">
-            {bulkProg.total ? <>Processed <b className="tabular-nums">{bulkProg.done}</b> of <b className="tabular-nums">{bulkProg.total}</b> · <span className="text-emerald-300">✓ {bulkProg.ok}</span> · <span className="text-amber-300">! {bulkProg.amber} already done</span> · <span className="text-red-300">✕ {bulkProg.red} problems</span></> : 'No barcodes yet.'}
+            {bulkProg.total ? <>Processed <b className="tabular-nums">{bulkProg.done}</b> of <b className="tabular-nums">{bulkProg.total}</b> · <span className="text-emerald-300">✓ {bulkProg.ok}</span> · <span className="text-amber-300">! {bulkProg.amber} already done</span> · <span className="text-red-300">✕ {bulkProg.red} problems</span></> : 'No codes yet.'}
           </p>
           {bulkMsg && <p className="text-sm font-medium text-slate-100" role="status">{bulkMsg}</p>}
           {bulkFails.length > 0 && (

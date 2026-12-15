@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { Resvg, renderAsync } from '@resvg/resvg-js';
 import { latinWidthEm } from './barcodeImage.ts';
-import bwipjs from 'bwip-js/node';
+import QRCode from 'qrcode';
 import { PNG } from 'pngjs';
 import { EXIT_FIELDS, type PaperLayout, type PrintJob, type PrintTemplate, type TemplateElement } from '../shared/print.ts';
 
@@ -94,39 +94,48 @@ function textItem(text: string, sizeMm: number, bold: boolean, family: string, m
   };
 }
 
-function barcodeItem(code: string, l: PaperLayout, maxW: number, size: { widthMm?: number; heightMm?: number; showText?: boolean; textPt?: number; showBars?: boolean } = {}): Item {
+/** A QR code item: square modules snapped to whole printer dots (incl. the 2-module quiet zone). */
+function qrItem(code: string, l: PaperLayout, maxW: number, size: { widthMm?: number; heightMm?: number; showText?: boolean; textPt?: number; showBars?: boolean } = {}): Item {
   const showBars = size.showBars !== false;
-  const barW = size.widthMm ?? l.barcodeWidthMm;
-  const barH = size.heightMm ?? l.barcodeHeightMm;
+  const wantW = size.widthMm ?? l.barcodeWidthMm;
+  const wantH = size.heightMm ?? l.barcodeHeightMm;
   const showText = size.showText ?? l.barcodeText;
-  const sbs: number[] = (bwipjs as unknown as { raw: (b: string, t: string, o: object) => { sbs: number[] }[] }).raw('code128', code, {})[0].sbs;
-  const modules = sbs.reduce((a, b) => a + b, 0);
-  // Snap each module to whole printer dots so every bar prints crisp.
+  const { modules } = QRCode.create(code, { errorCorrectionLevel: 'M' });
+  const n = modules.size;
+  const total = n + 4; // + 2-module quiet zone each side
+  // A QR is square: take the smaller of the requested width and a height-derived cap (the old
+  // barcode height setting was for wide-short bars; a QR needs height ≈ width to scan reliably).
+  const sideWant = Math.min(Math.min(wantW, maxW), Math.max(wantH * 1.8, 16));
   const dpm = dotsPerMm(l);
-  const moduleDots = Math.max(1, Math.floor((Math.min(barW, maxW) * dpm) / modules));
+  const moduleDots = Math.max(1, Math.floor((sideWant * dpm) / total));
   const mod = moduleDots / dpm;
-  const w = modules * mod;
+  const side = total * mod;
+  const w = side;
   const textPt = size.textPt ?? l.barcodeTextPt ?? 0;
-  const textMm = textPt > 0 ? textPt * PT_TO_MM : Math.max(2.4, Math.min(8, w / 16)); // set by the admin, or scales with the barcode
-  const h = (showBars ? barH : 0) + (showText ? textMm * 1.3 + (showBars ? 0.6 : 0) : 0);
+  const textMm = textPt > 0 ? textPt * PT_TO_MM : Math.max(2.4, Math.min(8, w / 16)); // set by the admin, or scales with the code
+  const h = (showBars ? side : 0) + (showText ? textMm * 1.3 + (showBars ? 0.6 : 0) : 0);
+  // One path for all dark modules, offset by the quiet zone.
+  let d = '';
+  if (showBars) {
+    for (let yy = 0; yy < n; yy++) for (let xx = 0; xx < n; xx++) {
+      if (modules.data[yy * n + xx]) d += `M${r3((xx + 2) * mod)} ${r3((yy + 2) * mod)}h${r3(mod)}v${r3(mod)}h${r3(-mod)}z`;
+    }
+  }
   return {
     h,
     w,
     draw: (x0, y) => {
       const x = Math.round(x0 * dpm) / dpm;
-      let cx = x;
-      let bars = '';
-      sbs.forEach((n, i) => {
-        if (showBars && i % 2 === 0) bars += `<rect x="${r3(cx)}" y="${r3(y)}" width="${r3(n * mod)}" height="${r3(barH)}"/>`;
-        cx += n * mod;
-      });
+      const qr = showBars ? `<g transform="translate(${r3(x)} ${r3(y)})"><path d="${d}"/></g>` : '';
       const txt = showText
-        ? `<text x="${r3(x + w / 2)}" y="${r3(y + (showBars ? barH + 0.6 : 0) + textMm)}" text-anchor="middle" font-family="${FONT.mono}" font-size="${r3(textMm)}">${esc(code)}</text>`
+        ? `<text x="${r3(x + w / 2)}" y="${r3(y + (showBars ? side + 0.6 : 0) + textMm)}" text-anchor="middle" font-family="${FONT.mono}" font-size="${r3(textMm)}">${esc(code)}</text>`
         : '';
-      return bars + txt;
+      return qr + txt;
     },
   };
 }
+/** Backwards-compatible internal name (print settings/layout keys still say “barcode”). */
+const barcodeItem = qrItem;
 
 type Layer = 'all' | 'background' | 'foreground';
 /** A label template to use: the saved settings plus its image as a data: URL. */

@@ -1,6 +1,6 @@
 # RunPass
 
-Registration + barcode check-in for a 5 km run. Runs locally on your Mac with **seeded data**
+Registration + QR-code check-in for a 5 km run. Runs locally on your Mac with **seeded data**
 (Express + JSON file). Firebase is **not connected yet** – see the last section.
 
 ## One command: `runpass`
@@ -81,8 +81,8 @@ prints the links, e.g.:
 
 ## Test the full flow by hand
 
-1. `/register` → fill the form → copy the username and password → **Log in** → the barcode shows on `/me`.
-2. Second device/window: `/admin` (admin/admin123) → the new row shows **Name | Ph. Number | Barcode**.
+1. `/register` → fill the form → copy the username and password → **Log in** → the QR code shows on `/me`.
+2. Second device/window: `/admin` (admin/admin123) → the new row shows **Name | Ph. Number | QR code**.
 3. Phone: `/volunteer/login` (volunteer1) → **Issue T-Shirt** → scan the pass (or type the code) →
    GREEN *Entry Made | time | name | T-Shirt: size*. Scan again → AMBER.
 4. **Issue Certificate** → scan a pass with no T-shirt → RED *Entry Not Made*; scan the one from
@@ -97,7 +97,7 @@ prints the links, e.g.:
 **QR poster**). Fields: name, 10-digit Indian mobile (unique), date of birth (calendar; age fills
 itself and can't be typed), T-shirt size S–XXL, running experience (< 1 year / 1-3 years / More than
 3 years), and an emergency contact name + phone (must differ from the runner's phone). Every entry
-goes into the same Registrations list with the same barcode as before, and the CSV / Excel export
+goes into the same Registrations list with the same QR code as before, and the CSV / Excel export
 has all the new columns.
 
 **Logins** – right after Submit the runner sees their **username** and **password**, each with
@@ -113,7 +113,7 @@ Copy, plus **Copy both** and a "Save these in your notes" reminder.
   password for that runner (e.g. people registered before this form, who have no date of birth).
 
 **Personal page** (`/me`) – updates live (no reload):
-- before check-in: the barcode (name above, code below);
+- before check-in: the QR code (name above, code below);
 - after check-in (Issue T-Shirt): the **bib number** picture. Bib numbers go in check-in order,
   starting from the number set in Admin → Reg form → *Runner page* (default 1001);
 - after check-out (Issue Certificate): their **certificate** (4K, longest side 3840 px) to download as
@@ -125,7 +125,7 @@ Copy, plus **Copy both** and a "Save these in your notes" reminder.
 runner taps **Turn on notifications**. On iPhone this needs iOS 16.4 or later and the page added to the
 Home Screen (Share → Add to Home Screen); the page explains this. Push needs HTTPS (the Share link
 or a proper domain). Messages:
-- Registration: "Your registration is confirmed. A unique barcode has been created for you – please log in to view it."
+- Registration: "Your registration is confirmed. A unique QR code has been created for you – please log in to view it."
 - Check-in: "You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter."
 - Check-out: "Congratulations on completing the run! Your CERTIFICATE is ready – please download and keep it as a memento of your achievement."
 
@@ -145,7 +145,7 @@ Admin → **Printer**. After every **successful (green)** scan RunPass prints a 
 
 | Scan | Label |
 |---|---|
-| Issue T-Shirt (entry) | participant name + barcode (+ “Reg ID” if switched on) |
+| Issue T-Shirt (entry) | participant name + QR code (+ “Reg ID” if switched on) |
 | Issue Certificate (exit) | participant name **only** |
 
 Amber (already done) and red (invalid / entry not made) scans never print.
@@ -159,7 +159,7 @@ Amber (already done) and red (invalid / entry not made) scans never print.
 - **Paper & alignment** (millimetres, saved in the database):
   - paper size and print-head width
   - the four margins and horizontal / vertical alignment
-  - barcode width, height and position
+  - QR width, height and position
   - name font size, font and bold
   - print density and paper feed after printing; cut (printers with a cutter)
   - calibration X / Y offset for your printer
@@ -219,7 +219,7 @@ Tests use their own data file (`data/e2e.json`), ports (4100/5180), a fake Googl
   check on every protected route, rate limits on registration, runner login and scans.
 - Every rule (dedupe, T-shirt before certificate, no double issue) is enforced in `server/logic.ts`.
   The check and the update run in one synchronous step, so two volunteers scanning at once can't both issue.
-- Barcodes are random (`RUN-` + 8 characters), Code 128.
+- QR codes encode a random code (`RUN-` + 8 characters).
 - Volunteer scan responses only contain what the flash message needs; volunteers get 403 on all `/api/admin/*`.
 
 ## Big crowds – event day with 100 000 runners at once
@@ -247,7 +247,7 @@ What made the difference:
   every few seconds while scans pour in; volunteer counts likewise.
 - **Saving:** a registration or check-in appends one short line to `data/db.json.journal.N`; the full file is saved in the
   background in small pieces, and the journal is replayed after a crash.
-- **Look-ups** by id, bib, phone, barcode and username are instant (in-memory indexes) – also the public ticket page.
+- **Look-ups** by id, bib, phone, QR code and username are instant (in-memory indexes) – also the public ticket page.
 - **Passwords:** runner passwords use Node's native scrypt (light setting, `RUNNER_HASH_N`); staff bcrypt runs on worker threads.
 - Phones keep their connection open between requests; live updates are capped (`RUNNER_STREAM_MAX`).
 

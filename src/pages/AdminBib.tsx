@@ -8,7 +8,7 @@ import { LAYOUT_LIMITS, PAPER_PRESETS, TEMPLATE_MAX_BYTES, applyPreset, fromUnit
 type Run = (fn: () => Promise<PrintOverview>) => Promise<boolean>;
 
 /**
- * The simple way: CHECK-IN prints the runner's BIB (big number + a barcode of that number, so the bib
+ * The simple way: CHECK-IN prints the runner's BIB (big number + a QR code of that number, so the bib
  * itself can be scanned), CHECK-OUT prints their CERTIFICATE (your design, with their name on it).
  * Everything else (exact positions, fonts, colours) is under "Fine-tune" below.
  */
@@ -34,7 +34,7 @@ export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: 
           <div className="min-w-0 flex-1 basis-80">
             <h2 className="text-[19px] font-semibold tracking-tight text-slate-900">Bib & certificate</h2>
             <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              <b className="text-slate-700">Check-in</b> prints the runner's <b className="text-slate-700">bib</b> – a big number with a barcode of it, so the bib can be scanned later.{' '}
+              <b className="text-slate-700">Check-in</b> prints the runner's <b className="text-slate-700">bib</b> – a big number with a QR code of it, so the bib can be scanned later.{' '}
               <b className="text-slate-700">Check-out</b> prints their <b className="text-slate-700">certificate</b> on your design, with their name on it.
             </p>
           </div>
@@ -54,7 +54,7 @@ export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: 
             <PaperSelect label="Certificate paper" value={certPaper} onChange={setCertPaper} testid="setup-cert-paper" />
             <Button variant="brand" size="lg" data-testid="bib-setup-go" onClick={setup}>Set up bib & certificate</Button>
             <p className="w-full text-xs text-slate-500">
-              Turns on: bib numbers ({n.from} onwards), a scannable number barcode, automatic printing at check-in and check-out. You can change everything afterwards.
+              Turns on: bib numbers ({n.from} onwards), a scannable number QR code, automatic printing at check-in and check-out. You can change everything afterwards.
             </p>
           </div>
         )}
@@ -68,7 +68,7 @@ export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: 
           switches={[
             { kind: 'name', label: 'Name' },
             { kind: 'number', label: 'Bib number (big)' },
-            { kind: 'barcode', label: 'Barcode of the number (scannable)' },
+            { kind: 'barcode', label: 'QR code of the number (scannable)' },
           ]}
           designLabel="Bib design (optional)"
           onFineTune={() => onFineTune('entry')}
@@ -227,7 +227,7 @@ function Switch({ on, onChange, label, testid }: { on: boolean; onChange: () => 
   );
 }
 
-const LABELS: Record<string, string> = { name: 'Name', number: 'Bib number', barcode: 'Barcode', time: 'Finish time', text: 'Text', regId: 'Reg ID', size: 'T-shirt size', phone: 'Phone', email: 'Email' };
+const LABELS: Record<string, string> = { name: 'Name', number: 'Bib number', barcode: 'QR code', time: 'Finish time', text: 'Text', regId: 'Reg ID', size: 'T-shirt size', phone: 'Phone', email: 'Email' };
 type Drag = { id: string; mode: 'move' | 'size'; px: number; py: number; dx: number; dy: number; scale: number; mmPerPx: number; box: PreviewBox };
 
 /**

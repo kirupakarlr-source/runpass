@@ -35,7 +35,7 @@ export default function RunnerLogin() {
       <section className="glass p-6 sm:p-8">
         <p className="eyebrow">Swadeshi Run · Runners</p>
         <h1 className="mt-1 text-2xl font-semibold">Log in</h1>
-        <p className="mt-1 text-sm text-slate-500">See your barcode, your bib number after check-in and your certificate after the run.</p>
+        <p className="mt-1 text-sm text-slate-500">See your QR code, your bib number after check-in and your certificate after the run.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block">
             <span className="field-label">Username</span>

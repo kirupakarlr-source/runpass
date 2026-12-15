@@ -19,7 +19,7 @@ export default function VolunteerLogin() {
               Login as Participant
               <span aria-hidden>→</span>
             </Link>
-            <p className="mt-2.5 text-center text-xs text-slate-500">View your barcode, bib number and certificate</p>
+            <p className="mt-2.5 text-center text-xs text-slate-500">View your QR code, bib number and certificate</p>
             <Link to="/vendor/login" data-testid="login-as-vendor"
               className="btn btn-glass mt-3 min-h-12 w-full !text-[15px]">
               Login as Vendor

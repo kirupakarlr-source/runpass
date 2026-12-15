@@ -32,7 +32,7 @@ export default function Poster() {
         </div>
         <p className="mt-6 break-all font-mono text-lg font-semibold text-slate-800" data-testid="poster-url">{url}</p>
         <ol className="mt-10 grid w-full grid-cols-3 gap-4 text-left">
-          {['Scan the code and fill in the form', 'Save your username and password', 'Log in to see your barcode'].map((t, i) => (
+          {['Scan the code and fill in the form', 'Save your username and password', 'Log in to see your QR code'].map((t, i) => (
             <li key={i} className="glass-inset flex items-start gap-3 p-4 print:border print:border-slate-300">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-white">{i + 1}</span>
               <span className="text-[15px] font-medium leading-snug text-slate-800">{t}</span>

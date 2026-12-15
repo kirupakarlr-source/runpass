@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { decode, drawView, geometry, type Point, type View } from './scanDecode.ts';
 
 /**
- * Full-size rear-camera scanner (Code 128 + QR), built to be quick and forgiving:
+ * Full-size rear-camera scanner (QR codes; legacy Code 128 passes still read), built to be quick and forgiving:
  * – zxing-cpp (WebAssembly) in several background readers at the same time (one per spare CPU core), ~20 ms a look
- * – the phone's own barcode reader (Android Chrome) runs alongside; whichever reads first wins
+ * – the phone's own QR reader (Android Chrome) runs alongside; whichever reads first wins
  * – a yellow outline appears on every code the moment it is read, like the phone's camera app
  * – reads the whole picture at full camera detail, no box to aim at; many passes in one picture are all read
  * – any angle: frames are also tried turned in 15° steps; a zoomed-in look at the middle for far-away codes

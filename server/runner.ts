@@ -252,11 +252,11 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     const o = { bib: p.printNumber, name: p.name, eventName: s.eventName, subHeading: s.subHeading };
     await sendPicture(req, res, pictureKey('bib', 2, o), 'png', () => bibPicture(o));
   }));
-  app.get('/api/runner/barcode.png', h(async (req, res) => {
+  app.get(['/api/runner/qr.png', '/api/runner/barcode.png'], h(async (req, res) => {
     const p = needRunner(req, res);
     if (!p) return;
     if (req.query.download === '1') res.attachment(`runpass-${p.barcode}.png`);
-    await sendPicture(req, res, pictureKey('barcode', p.barcode, p.name), 'png', () => barcodePicture(p.barcode, p.name));
+    await sendPicture(req, res, pictureKey('qr', p.barcode, p.name), 'png', () => barcodePicture(p.barcode, p.name));
   }));
   /** The certificate designed in Printer → Bib & certificate: the uploaded picture, each field where it was placed. */
   const certKey = (p: Participant, variant: string) => pictureKey('certificate', variant, designVersion('exit'), p.name, p.printNumber, p.certificateIssuedAt);

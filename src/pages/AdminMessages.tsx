@@ -3,12 +3,12 @@ import { flushSync } from 'react-dom';
 import { data } from '../data/index.ts';
 import { PLACEHOLDERS, TEMPLATE_LANGS, renderTemplate, type MessageTemplates, type TemplateLang } from '../../shared/messages.ts';
 import type { MessageTextSize } from '../../shared/types.ts';
-import { Barcode } from '../components/Barcode.tsx';
+import { QrCode } from '../components/QrCode.tsx';
 import { Button, Card, FormattedText, MESSAGE_TEXT_SIZE_CLASS, Notice } from '../components/ui.tsx';
 
 type Kind = keyof MessageTemplates;
 const SECTIONS: { kind: Kind; title: string; when: string; canBeEmpty: boolean; tokens?: string[]; emptyNote?: string }[] = [
-  { kind: 'barcode', title: 'Registration message', when: 'Sent to the runner right after they register – shown on the confirmation screen and below the barcode on their Race Pass.', canBeEmpty: false, tokens: ['{name}', '{barcode}', '{size}'] },
+  { kind: 'barcode', title: 'Registration message', when: 'Sent to the runner right after they register – shown on the confirmation screen and below the QR code on their Race Pass.', canBeEmpty: false, tokens: ['{name}', '{barcode}', '{size}'] },
   { kind: 'checkin', title: 'Check-in message', when: 'Sent automatically when volunteers scan the runner at the T-shirt point (green scan) – shown only below their bib number. Leave empty to send nothing.', canBeEmpty: true, tokens: ['{name}', '{bib}', '{size}', '{checkinTime}'] },
   { kind: 'checkout', title: 'Check-out message', when: 'Sent automatically when volunteers scan the runner at the certificate point (green scan) – shown only below their certificate. Leave empty to send nothing.', canBeEmpty: true, tokens: ['{name}', '{bib}', '{checkoutTime}'] },
   {
@@ -135,7 +135,7 @@ export default function AdminMessages() {
                 <div className="relative max-w-[320px] rounded-2xl rounded-tl-md bg-white p-2.5 text-[14px] leading-snug shadow-[0_1px_1px_rgb(0_0_0/0.08)]" data-testid={`preview-${kind}`}>
                   {kind === 'barcode' || kind === 'duplicate' ? (
                     <div className="mb-2 flex justify-center rounded-xl bg-white py-1 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)]" data-testid={`preview-image-${kind}`}>
-                      <Barcode value={SAMPLE.barcode} name={SAMPLE.name} height={44} width={1.4} fontSize={12} />
+                      <QrCode value={SAMPLE.barcode} name={SAMPLE.name} height={44} width={1.4} fontSize={12} />
                     </div>
                   ) : null}
                   <div className={`whitespace-pre-wrap break-words px-0.5 ${MESSAGE_TEXT_SIZE_CLASS[textSize]}`}>

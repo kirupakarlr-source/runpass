@@ -17,7 +17,7 @@ const FIT = [
 
 /**
  * Admin → Printer → Label template: upload one design (PNG / JPEG, up to 4K / 8K), pick portrait or
- * landscape, and switch on the fields to print on it – {name}, the barcode, registration ID, size, phone,
+ * landscape, and switch on the fields to print on it – {name}, the QR code, registration ID, size, phone,
  * email, scan time, or your own words – each at its own position, size and colour.
  */
 export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverview; run: Run; initialView?: 'entry' | 'exit' }) {
@@ -318,9 +318,9 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
     <li className={`glass-inset px-2.5 py-2 ${e.enabled ? '' : 'opacity-70'}`} data-testid="template-field" data-kind={e.kind} data-id={e.id}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         {e.kind === 'barcode' ? (
-          // Barcode: the bars and the number under them are switched on / off separately
+          // QR code: the QR and the number under it are switched on / off separately
           <span className="flex w-[9.5rem] shrink-0 flex-col gap-1">
-            <MiniSwitch on={e.enabled && e.showBars !== false} testid="field-bars" label="Barcode (bars)"
+            <MiniSwitch on={e.enabled && e.showBars !== false} testid="field-bars" label="QR code"
               onChange={(v) => onChange({ showBars: v, enabled: v || (e.enabled && e.showText) })} />
             <MiniSwitch on={e.enabled && e.showText} testid="field-number" label="Number"
               onChange={(v) => onChange({ showText: v, enabled: v || (e.enabled && e.showBars !== false) })} />

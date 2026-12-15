@@ -1,5 +1,7 @@
-// The barcode engine: zxing-cpp (github.com/zxing-cpp/zxing-cpp) compiled to WebAssembly (the zxing-wasm package,
+// The QR engine: zxing-cpp (github.com/zxing-cpp/zxing-cpp) compiled to WebAssembly (the zxing-wasm package,
 // built from zxing-cpp v3.2.0). Bundled with RunPass, so it works with no internet at the venue.
+// Reads RunPass QR codes (payload = the runner's RUN-… code); Code128 stays enabled only so
+// already-printed legacy barcode passes still scan during the changeover.
 //
 // Speed: a normal look uses only "try harder" (≈20 ms for a full-HD frame with many codes on a laptop); turning the
 // picture is done by the scanner itself (views 15° apart), and every few looks a deep look switches on everything.

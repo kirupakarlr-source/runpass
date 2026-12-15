@@ -14,7 +14,7 @@ const AdminMessages = lazy(() => import('./AdminMessages.tsx'));
 import { pointDoneAt } from '../scanPoints.ts';
 import { RegForm } from './AdminRegForm.tsx';
 const Credentials = lazy(() => import('../components/runner.tsx').then((m) => ({ default: m.Credentials })));
-import { Barcode } from '../components/Barcode.tsx';
+import { QrCode } from '../components/QrCode.tsx';
 import { Button, Card, Input, Logo, Notice, SectionTitle, fmtDateTime } from '../components/ui.tsx';
 
 /** 'all' = everyone; otherwise a scan point's id – the people scanned there ('tshirt', 'certificate', or an added point). */
@@ -247,7 +247,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
   }
   async function handScan(r: Participant, point: 'tshirt' | 'certificate') {
     const what = point === 'tshirt' ? labels.tshirts : labels.certificates;
-    if (!confirm(`Mark ${r.name || r.barcode} as ${what} now?\n\nSame as a volunteer scanning their barcode${point === 'tshirt' ? ' – they get their bib number' : ' – they get their certificate'}.`)) return;
+    if (!confirm(`Mark ${r.name || r.barcode} as ${what} now?\n\nSame as a volunteer scanning their QR code${point === 'tshirt' ? ' – they get their bib number' : ' – they get their certificate'}.`)) return;
     setActErr('');
     try {
       const res = await data.adminScan(r.id, point);
@@ -277,12 +277,12 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
   function confirmRemove(ids: string[]) {
     const one = ids.length === 1 ? rows.find((r) => r.id === ids[0]) : null;
     const everyone = ids.length > 1 && ids.length === rows.length;
-    const warn = 'Their barcodes stop working and they leave every list. This cannot be undone.';
+    const warn = 'Their QR codes stop working and they leave every list. This cannot be undone.';
     if (everyone) {
       const typed = prompt(`Remove ALL ${ids.length} participants?\n\n${warn}\n\nType REMOVE to confirm.`);
       if (typed?.trim().toUpperCase() !== 'REMOVE') return;
     } else if (!confirm(one
-      ? `Remove ${one.name || one.barcode}?\n\nTheir barcode stops working and they leave every list. This cannot be undone.`
+      ? `Remove ${one.name || one.barcode}?\n\nTheir QR code stops working and they leave every list. This cannot be undone.`
       : `Remove ${ids.length} participants?\n\n${warn}`)) return;
     act(ids, 'remove');
   }
@@ -321,7 +321,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
           <input placeholder="Search name, phone, username or bib…" value={q} onChange={(e) => setQ(e.target.value)} className="field pl-10" aria-label="Search registrations" />
         </div>
         <Button variant="glass" onClick={() => exportCsv(filter === 'all' ? rows : filtered, extra)} data-testid="export-csv">Export Excel / CSV</Button>
-        <Button variant="primary" onClick={() => window.open('/admin/print', '_blank')}>Print all barcodes</Button>
+        <Button variant="primary" onClick={() => window.open('/admin/print', '_blank')}>Print all QR codes</Button>
       </div>
       {actErr && <div className="border-b divider px-4 py-2.5"><Notice tone="error">{actErr}</Notice></div>}
       {selected.size > 0 && (
@@ -345,7 +345,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
               </th>
               <th>Name</th>
               <th>Ph. Number</th>
-              <th>Barcode</th>
+              <th>QR code</th>
               <th>Runner login</th>
               <th>Status</th>
             </tr>
@@ -381,7 +381,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
                 </td>
                 <td>
                   <div className="inline-flex rounded-lg bg-white px-1.5 py-1 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)] [&_svg]:block [&_svg]:h-[58px] [&_svg]:w-auto [&_svg]:max-w-[196px]">
-                    <Barcode value={r.barcode} name={r.name} height={40} width={1.4} fontSize={12} />
+                    <QrCode value={r.barcode} name={r.name} height={40} width={1.4} fontSize={12} />
                   </div>
                 </td>
                 <td data-testid="runner-login-cell">

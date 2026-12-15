@@ -10,7 +10,7 @@ import { Census } from './AdminCensus.tsx';
 const RegFormQuestions = lazy(() => import('./AdminRegFormQuestions.tsx'));
 
 /**
- * Admin → Reg form: the runner page's bib and certificate, the Google Sheet backup, the barcode prefix and the census.
+ * Admin → Reg form: the runner page's bib and certificate, the Google Sheet backup, the QR code prefix and the census.
  * (The public registration link + QR live in the Share link tab.)
  */
 export function RegForm({ rows }: { rows: Participant[] }) {
@@ -200,7 +200,7 @@ function SheetBackup({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (b: Runn
   );
 }
 
-/** The word in front of every new barcode (RUN-7K3QX9MP, EXPO-7K3QX9MP …, 1–5 letters / digits),
+/** The word in front of every new QR code (RUN-7K3QX9MP, EXPO-7K3QX9MP …, 1–5 letters / digits),
  *  and an optional word after it (RUN-7K3QX9MP-CHENNAI25, up to 10 letters / digits). */
 function BarcodePrefix() {
   const [saved, setSaved] = useState<{ prefix: string; suffix: string } | null>(null);
@@ -223,7 +223,7 @@ function BarcodePrefix() {
       setSaved(r);
       setValue(r.prefix);
       setSuffix(r.suffix);
-      setMsg({ ok: true, text: `Saved. New registrations get ${example(r.prefix, r.suffix).replace('7K3QX9MP', '…')} barcodes.` });
+      setMsg({ ok: true, text: `Saved. New registrations get ${example(r.prefix, r.suffix).replace('7K3QX9MP', '…')} QR codes.` });
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
@@ -235,11 +235,11 @@ function BarcodePrefix() {
     <Card>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-72">
-          <h2 className="text-[17px] font-semibold leading-6 text-slate-900">Barcode prefix &amp; suffix</h2>
+          <h2 className="text-[17px] font-semibold leading-6 text-slate-900">QR code prefix &amp; suffix</h2>
           <p className="mt-0.5 text-sm text-slate-500">
-            The word in front of every new barcode (up to 5 letters or digits – e.g. RUN, EXPO) and an optional word after it
+            The word in front of every new QR code (up to 5 letters or digits – e.g. RUN, EXPO) and an optional word after it
             (up to 10 – e.g. 2026, CHENNAI25; leave empty for none).
-            Barcodes already given out keep theirs, so passes people already have still scan.
+            QR codes already given out keep theirs, so passes people already have still scan.
           </p>
         </div>
         <label className="block w-28 shrink-0">
@@ -255,7 +255,7 @@ function BarcodePrefix() {
             onChange={(e) => { setSuffix(clean(e.target.value, 10)); setMsg(null); }} onKeyDown={onKey} />
         </label>
         <div className="shrink-0">
-          <span className="field-label">New barcodes look like</span>
+          <span className="field-label">New QR codes look like</span>
           <code className="!inline-flex h-11 items-center !rounded-[var(--radius-control)] !px-3.5 !text-[15px]" data-testid="barcode-prefix-example">{example(valid ? value : saved.prefix, suffix)}</code>
         </div>
         <Button variant="brand" className="!h-11" data-testid="barcode-prefix-save" disabled={busy || !valid || !dirty} onClick={save}>Save</Button>

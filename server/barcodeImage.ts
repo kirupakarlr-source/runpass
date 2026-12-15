@@ -156,18 +156,18 @@ function shapedBody(name: string, width: number, pad: number): string | null {
 }
 
 const BAR_OPTS = {
-  bcid: 'code128', scale: 4, height: 22, // mm
-  includetext: true, textxalign: 'center', textsize: 12, textyoffset: -4, // gap between bars and text
+  bcid: 'qrcode', scale: 4,
+  includetext: true, textxalign: 'center', textsize: 12,
   backgroundcolor: 'FFFFFF', paddingwidth: 24, paddingheight: 18,
 } as const;
-const CUT = 36; // px of the white space above the bars dropped, so the name sits close to them
+const CUT = 0; // a QR code needs its full quiet zone on every side – nothing is cropped
 
 /**
- * Code 128 barcode as a white-background PNG (the runner's "Save barcode picture"), with the runner's name above the bars.
+ * QR code as a white-background PNG (the runner's "Save QR picture"), with the runner's name above it.
+ * The QR encodes the runner's code string (e.g. RUN-7K3QX9MP), exactly what the scanner resolves.
  *
- * Built as one SVG – bars and code from bwip-js, the name as glyph outlines from HarfBuzz – and turned into a
+ * Built as one SVG – the QR and code text from bwip-js, the name as glyph outlines from HarfBuzz – and turned into a
  * PNG by resvg on a background thread, so drawing it never holds up check-in scans (~10 ms of main-thread work).
- * The bars and the code below them are exactly as bwip-js draws them, so scanning is unchanged.
  */
 export async function barcodePicture(barcode: string, name = ''): Promise<Buffer> {
   const bars = bwipjs.toSVG({ ...BAR_OPTS, text: barcode } as Parameters<typeof bwipjs.toSVG>[0]);

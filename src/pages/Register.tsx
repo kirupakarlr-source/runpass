@@ -150,7 +150,7 @@ export default function Register() {
           <Credentials username={result.username} password={result.password} />
           <div className="mt-3"><Notice tone="ok" data-testid="register-notification"><span><b className="font-semibold">{NOTIFICATION_TEXT.registered.title}.</b> <span className={`notranslate whitespace-pre-wrap ${MESSAGE_TEXT_SIZE_CLASS[msgTextSize] ?? MESSAGE_TEXT_SIZE_CLASS.m}`}>{successMessage ? <FormattedText text={successMessage} /> : NOTIFICATION_TEXT.registered.body}</span></span></Notice></div>
           <div className="mt-4"><Notice tone="warn"><span><b className="font-semibold">Save these in your notes</b> – you will need them to log in. Tap <b>Copy both</b> and paste them into your Notes app.</span></Notice></div>
-          <Link to={`/login?u=${encodeURIComponent(result.username)}`} className="btn btn-brand btn-lg btn-block mt-6" data-testid="go-login">Log in to view my barcode</Link>
+          <Link to={`/login?u=${encodeURIComponent(result.username)}`} className="btn btn-brand btn-lg btn-block mt-6" data-testid="go-login">Log in to view my QR code</Link>
         </section>
       </RunnerShell>
     );
@@ -166,7 +166,7 @@ export default function Register() {
             {descriptions.map((d, i) => <span key={i} className="pill pill-on">{d}</span>)}
           </p>
         )}
-        <p className="mt-1 text-sm text-slate-500">Takes a minute. You'll get a personal barcode and a login right after you submit.</p>
+        <p className="mt-1 text-sm text-slate-500">Takes a minute. You'll get a personal QR code and a login right after you submit.</p>
         <form onSubmit={submit} noValidate className="mt-6 space-y-5">
           {inc('name') && (
             <Field label={coreQ('name')?.label ?? 'Full name'} error={show('name')}>

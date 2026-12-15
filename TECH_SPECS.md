@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 13 Dec 2026.
+> Last updated: 15 Dec 2026.
 
 ---
 
@@ -11,9 +11,9 @@
 
 An event-day registration and runner-tracking app (built for the SWADESHI RUN, Salem):
 
-- Public registration form → runner gets a barcode + username + 5-digit password
-- Runner personal page (`/me`): Race Pass barcode, bib number after check-in, certificate after check-out
-- Volunteers scan barcodes (camera, multi-read, or bulk list) at scan points; results are live
+- Public registration form → runner gets a QR code + username + 5-digit password
+- Runner personal page (`/me`): Race Pass QR code, bib number after check-in, certificate after check-out
+- Volunteers scan QR codes (camera, multi-read, or bulk list) at scan points; results are live
 - Admin console: registrations, reg-form builder, messages, ads, scratch cards, vendors/volunteers,
   scan points, share link, printing (bib labels + certificates), census, CSV/Sheet backup
 - Scratch cards on the runner page with product images and Cash-on-Delivery orders to linked vendors
@@ -105,7 +105,7 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   └── index.css            Liquid-glass design tokens/components, dark remap layer
 ├── server/                  Express 5 API (TypeScript, run with tsx)
 │   ├── index.ts             App wiring, public/auth/scan routes, admin router, static dist
-│   ├── runner.ts            Runner auth + /me, bib/barcode/certificate images, push, SSE
+│   ├── runner.ts            Runner auth + /me, bib/QR/certificate images, push, SSE
 │   ├── vendor.ts            Vendor orders (wa.me reply text)
 │   ├── logic.ts             Validation, registration, scan, scratch, messages, backfill
 │   ├── db.ts                JSON file DB + journal (see §7)
@@ -113,7 +113,7 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   ├── share.ts             Cloudflare Tunnel management (see §8)
 │   ├── translate.ts         Auto-translation (MyMemory → Google fallback)
 │   ├── print.ts / printLayout.ts / pictureCache.ts   Print jobs, label/certificate rendering
-│   ├── runnerImages.ts / barcodeImage.ts             Bib/certificate/barcode pictures
+│   ├── runnerImages.ts / barcodeImage.ts             Bib/certificate/QR pictures
 │   ├── hashPool.ts / webpush.ts / sheetBackup.ts     Password hashing (worker threads), Web Push, Sheet webhook
 │   └── fonts/               Noto Sans subset TTFs (bib/certificate rendering, SIL OFL)
 ├── shared/                  Code shared by frontend+backend: types.ts, messages.ts, print.ts
@@ -140,7 +140,11 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   the chosen language and re-fetched on switch (see §9).
 - **Theme:** follows the phone OS Light/Dark automatically (pre-paint boot script + CSS variables);
   there is intentionally no in-app theme toggle. Poster/print output is forced light.
-- **Scanner:** official `zxing-wasm` (zxing-cpp) in a Web Worker — Code128 + QR, multi-read per
+- **QR codes:** every runner code is generated and printed as a **QR code** encoding the same
+  `RUN-…` code string as before (DB field/API/`{barcode}` placeholder names are retained for
+  compatibility; manual typing and bulk-paste of the code string still work).
+- **Scanner:** official `zxing-wasm` (zxing-cpp) in a Web Worker — QRCode primary (legacy Code128
+  passes still read during the changeover), multi-read per
   frame, works on iOS Safari (canvas-pixel fallback for its `createImageBitmap` bug). Results go to
   `POST /api/scan/:point` or batched `POST /api/scan/batch` (cap 100,000, sequential order).
   Camera access requires a secure context: localhost, the LAN HTTPS phone link, or the tunnel.
@@ -158,9 +162,9 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   `runpass_session` cookie (12 h, `JWT_SECRET` env). `requireRole(...)` guards routes.
 - **Scanning (volunteer):** `POST /api/scan/:point`, `POST /api/scan/batch`, `GET /api/scan-points`.
   Scans are never rate-limited; everything else is (`RATE_LIMIT_FORM`, login limits).
-- **Runner:** `POST /api/runner/login|logout|forgot`, `GET /api/runner/me` (barcode/bib/certificate
+- **Runner:** `POST /api/runner/login|logout|forgot`, `GET /api/runner/me` (QR/bib/certificate
   state, notifications re-rendered in the viewer’s language, scratch assignment, ad slot),
-  bib/barcode/certificate picture endpoints, scratch reveal + product orders, push subscribe,
+  bib/QR/certificate picture endpoints (`/api/runner/qr.png`, legacy alias `/api/runner/barcode.png`), scratch reveal + product orders, push subscribe,
   SSE stream for live updates. Runner login uses its own JWT cookie + per-runner `sessionVersion`.
 - **Vendor:** `GET /api/vendor/orders` — orders for their linked items, oldest first, with a
   server-rendered WhatsApp reply text (`wa.me` link; no WhatsApp API sending).
@@ -229,7 +233,7 @@ Same-Wi-Fi phone access does **not** use Cloudflare: `scripts/phone.mjs` runs Vi
   `RUNPASS_MT_EMAIL` override the provider (tests use a local fake).
 - Message text size (Admin → Messages) is stored in `settings.messagesTextSize` and applied to
   message bodies on `/me` and the registration success screen.
-- Display placement: registration message below the barcode, check-in below the bib card,
+- Display placement: registration message below the QR code, check-in below the bib card,
   check-out below the certificate; duplicate messages appear in the Messages list. Live toast +
   Web Push remain (push body is plain text).
 
@@ -241,6 +245,9 @@ Same-Wi-Fi phone access does **not** use Cloudflare: `scripts/phone.mjs` runs Vi
 - `print-agent/agent.mjs` (runs on this Mac via the supervisor, or standalone on a printer PC)
   long-polls the server with a shared key (`data/agent.key`), claims jobs, renders raster server-side,
   and prints via CUPS (`lp`), raw USB, or serial printers. The server is the source of truth for jobs.
+- Label codes (entry label code, optional exit-label code, template QR field) are drawn as **QR codes**
+  snapped to printer dots (`server/printLayout.ts`); settings keys still say “barcode” for compatibility
+  with saved settings/templates.
 
 ## 11. External services summary
 

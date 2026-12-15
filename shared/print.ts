@@ -102,7 +102,7 @@ export interface NumberingSettings {
   enabled: boolean;
   from: number;
   to: number;
-  entryCode: 'number' | 'barcode'; // what the barcode on the ENTRY label holds
+  entryCode: 'number' | 'barcode'; // what the QR code on the ENTRY label holds
   exitShows: 'name' | 'name-number' | 'name-number-barcode'; // the EXIT label
 }
 export const DEFAULT_NUMBERING: NumberingSettings = { enabled: false, from: 1001, to: 9999, entryCode: 'number', exitShows: 'name' };
@@ -311,7 +311,7 @@ export interface PrintTemplate {
 
 export const TEMPLATE_FIELDS: { kind: TemplateFieldKind; label: string; token: string }[] = [
   { kind: 'name', label: 'Name', token: '{name}' },
-  { kind: 'barcode', label: 'Barcode', token: '{barcode}' },
+  { kind: 'barcode', label: 'QR code', token: '{barcode}' },
   { kind: 'registrationId', label: 'Registration ID', token: '{regId}' },
   { kind: 'size', label: 'T-shirt size', token: '{size}' },
   { kind: 'phone', label: 'Phone', token: '{phone}' },
