@@ -121,6 +121,10 @@ export async function openPostgresDb() {
     connectionTimeoutMillis: 10_000,
   });
   pool.on('error', (e) => console.error('[postgres] pool error (kept running):', e));
+  try {
+    const u = new URL(url.replace(/^postgres(ql)?:\/\//, 'http://'));
+    console.log(`[postgres] target host=${u.hostname} port=${u.port || 5432} ssl=${isLocal ? 'off' : strictTls ? 'strict' : 'pooler-accept'}`);
+  } catch { console.log('[postgres] target host=(unparsable URL)'); }
   await pool.query(TABLE_DDL);
 
   const load = async (): Promise<{ state: Schema; version: number }> => {
