@@ -210,7 +210,7 @@ html.i18n-pending { visibility: hidden; }
 
   /* Tabs (segmented) */
   .segmented {
-    @apply inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1 backdrop-blur-2xl backdrop-saturate-[1.8];
+    @apply inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl p-1 backdrop-blur-2xl backdrop-saturate-[1.8];
     border: 1px solid var(--border-soft);
     background-color: var(--surface);
     background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);

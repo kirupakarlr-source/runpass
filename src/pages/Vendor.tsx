@@ -28,8 +28,11 @@ export default function Vendor() {
 
   useEffect(() => {
     if (user?.role !== 'vendor') return;
-    // Live: new Cash-on-Delivery orders appear immediately (revision feed; language re-renders texts).
-    return data.subscribeVendorOrders((o) => { setOrders(o); setErr(''); }, (e) => setErr(e.message));
+    // Live: revision feed (instant locally, ~1.5 s polling hosted) + a 10 s safety poll so a
+    // missed feed tick on serverless can never hide a new order for long.
+    const off = data.subscribeVendorOrders((o) => { setOrders(o); setErr(''); }, (e) => setErr(e.message));
+    const t = setInterval(() => { data.getVendorOrders().then((r) => { setOrders(r.orders); setErr(''); }).catch(() => {}); }, 10_000);
+    return () => { off(); clearInterval(t); };
   }, [user, lang]); // lang: the WhatsApp reply texts are rendered by the server in the chosen language
 
 

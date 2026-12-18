@@ -6,6 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { assignedScratchCard, backfillNotifications, findById, findByPhone, findByUsername, ensureNotificationTranslations, formatTplValues, indianMobile, issueLogin, localizedTemplateText, normEmail, onDuplicate, onRegistered, onScan, renderedMessage, scanAt, scanPoints, scratchFor, templateSnapshotFor, templateVariant, ValidationError } from './logic.ts';
 import { renderTemplate } from '../shared/messages.ts';
+import { cookieOpts } from './auth.ts';
 import { bibPicture, isJpeg, pdfFromPng } from './runnerImages.ts';
 import { designVersion, hasUploadedDesign, labelLayers, labelPicture, paperOf, samplePicture } from './print.ts';
 import { picture, pictureKey, sendPicture } from './pictureCache.ts';
@@ -48,7 +49,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   // ---------- session ----------
   const sign = (res: Response, p: Participant) => {
     const token = jwt.sign({ sub: p.id, v: p.sessionVersion ?? 0 }, SECRET, { expiresIn: '60d' });
-    res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: false, maxAge: 60 * 24 * 3600 * 1000, path: '/' });
+    res.cookie(COOKIE, token, { ...cookieOpts(), maxAge: 60 * 24 * 3600 * 1000 });
   };
   /** The signed-in runner (a new password signs out older sign-ins). */
   const runnerOf = (req: Request): Participant | undefined => {
@@ -113,7 +114,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     sign(res, p!);
     res.json({ ok: true });
   }));
-  app.post('/api/runner/logout', (_req, res) => { res.clearCookie(COOKIE, { path: '/' }); res.json({ ok: true }); });
+  app.post('/api/runner/logout', (_req, res) => { res.clearCookie(COOKIE, cookieOpts()); res.json({ ok: true }); });
 
   /** Forgot password: phone + date of birth → the username and a NEW password (the old one stops working). */
   app.post('/api/runner/forgot', loginLimit, h(async (req, res) => {

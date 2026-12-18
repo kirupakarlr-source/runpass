@@ -70,7 +70,7 @@ export function AdvertisementBar() {
         WebkitBackdropFilter: 'blur(14px) saturate(1.6)',
         boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5), inset 0 -1px 0 rgba(15,23,42,0.04), 0 10px 28px -14px rgba(15,23,42,0.22), 0 4px 14px -6px rgba(3,152,85,0.15)',
       }}>
-      <a href={current.linkUrl} target="_blank" rel="noreferrer" className="relative block h-[324px] w-full overflow-hidden rounded-[1.35rem] sm:h-[356px]" data-testid="ad-link">
+      <a href={current.linkUrl.startsWith('http') ? current.linkUrl : `https://${current.linkUrl}`} target="_blank" rel="noreferrer" className="relative block h-[324px] w-full overflow-hidden rounded-[1.35rem] sm:h-[356px]" data-testid="ad-link">
         {prev && prev.id !== current.id && <img src={prev.imageUrl} alt="" aria-hidden draggable={false} className="ad-exit absolute inset-0 h-full w-full object-cover will-change-transform [backface-visibility:hidden]" data-testid="ad-prev-img" />}
         <img key={current.id} src={current.imageUrl} alt="Advertisement" draggable={false} decoding="async" className={`${prev && prev.id !== current.id ? 'ad-enter ' : ''}absolute inset-0 h-full w-full object-cover will-change-transform [backface-visibility:hidden]`} data-testid="ad-current-img" />
         {/* liquid-glass light (no border): specular top, diagonal sheen, soft refraction edge-light */}

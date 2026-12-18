@@ -119,9 +119,18 @@ app.get('/api/event', (_req, res) => {
     Poster images are served as separate cacheable files (below), not inline base64 — the list
     stays a few hundred bytes and browsers cache each poster after first load. */
 const adVersion = assetVersion;
+/** Ad links stored without a scheme ("www.google.com") would resolve against this origin
+ *  (vercel.app/www.google.com!) — always serve/store an absolute http(s) URL. */
+const absolutizeAdLink = (raw: string): string => {
+  const v = String(raw ?? '').trim();
+  if (!v) return v;
+  if (/^https?:\/\//i.test(v)) return v;
+  if (v.startsWith('//')) return `https:${v}`;
+  return `https://${v}`;
+};
 app.get('/api/ads', (req, res) => {
   const ads = (db.data.advertisements ?? []).filter((a) => a.active);
-  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl, duration, active: true })));
+  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl: absolutizeAdLink(linkUrl), duration, active: true })));
   const etag = `"ads-${adVersion(body)}"`;
   res.set({ etag, 'cache-control': 'private, no-cache' });
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
@@ -496,7 +505,7 @@ const AD_IMAGE_MAX = 3_000_000; // chars ≈ 2.25 MB of image – plenty after c
 const validAdImage = (v: unknown) => typeof v === 'string' && AD_IMAGE_RE.test(v) && v.length <= AD_IMAGE_MAX;
 admin.get('/ads', (_req, res) => {
   const ads = db.data.advertisements ?? [];
-  res.json(ads.filter((a) => a.active).map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl, linkUrl, duration })));
+  res.json(ads.filter((a) => a.active).map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl, linkUrl: absolutizeAdLink(linkUrl), duration })));
 });
 admin.get('/ads/all', (_req, res) => {
   res.json(db.data.advertisements ?? []);
@@ -512,7 +521,7 @@ admin.post('/ads', h(async (req, res) => {
     const ad: Advertisement = {
       id: crypto.randomUUID(),
       imageUrl: storedImage,
-      linkUrl: String(linkUrl),
+      linkUrl: absolutizeAdLink(String(linkUrl)),
       duration: d,
       active: true,
       createdAt: new Date().toISOString(),
@@ -546,7 +555,7 @@ admin.patch('/ads/:id', h(async (req, res) => {
       ad.imageUrl = await storeImage(String(imageUrl), 'ads');
       if (ad.imageUrl !== previous) void deleteStoredImage(previous);
     }
-    if (linkUrl !== undefined) ad.linkUrl = String(linkUrl);
+    if (linkUrl !== undefined) ad.linkUrl = absolutizeAdLink(String(linkUrl));
     if (duration !== undefined) {
       const d = Number(duration);
       if (!Number.isInteger(d) || d < 1 || d > 3600) return res.status(400).json({ error: 'Duration: 1–3600 seconds' });
