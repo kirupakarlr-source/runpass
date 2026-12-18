@@ -32,6 +32,11 @@ export default async function handler(req: any, res: any) {
     cached = null;
     const detail = (e as Error)?.message ?? String(e);
     console.error('[api] failed to start:', e);
-    if (!res.headersSent) res.status(500).json({ error: 'Server error', detail });
+    if (!res.headersSent) {
+      const quota = /402|exceeded the quota/i.test(detail);
+      res.status(quota ? 503 : 500).json(quota
+        ? { error: 'Database quota exceeded (Neon free tier). Upgrade the Neon plan or wait for the quota window to reset, then retry.', detail }
+        : { error: 'Server error', detail });
+    }
   }
 }

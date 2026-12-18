@@ -210,13 +210,21 @@ export async function openNeonDb() {
    * warm instance is stale, so reads cross-check into other invocations' writes. Cheap no-op
    * when nothing changed locally and version matches (one SELECT per request).
    */
+  // Quota guard: checking the version only (no document body) plus a short cache means the
+  // 1.5s client revision polls cost a tiny indexed SELECT, not a full multi-MB document pull —
+  // the difference between surviving on Neon free tier and burning its compute quota.
+  let lastCheckAt = 0;
+  const CHECK_TTL_MS = Number(process.env.NEON_CHECK_TTL_MS ?? 4000);
   const beginRequest = async (): Promise<void> => {
     if (inFlight) { try { await inFlight; } catch { /* surfaced by the request itself */ } }
+    const now = Date.now();
+    if (now - lastCheckAt < CHECK_TTL_MS && version !== 0) return; // warm + fresh enough
+    lastCheckAt = now;
+    const rows = (await sql`SELECT version FROM runpass_state WHERE id = 'main'`) as Array<{ version: number | string }>;
+    const remoteVersion = rows.length ? Number(rows[0].version) : 0;
+    if (remoteVersion === version) return;
+    // Changed elsewhere: pull the full document, merge, re-baseline (version+persisted together).
     const current = await load();
-    if (current.version === version) return;
-    // Always re-baseline to the loaded version first: a stale `version` here would make the
-    // next CAS update fail (safe) — but a stale `persisted` without re-baselining caused
-    // lost updates in the opposite direction. Keep version+persisted in lockstep with `load()`.
     if (JSON.stringify(data) === persisted) {
       data = current.state;
       persisted = JSON.stringify(current.state);

@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates; admin bootstrap; storage/secrets hardening).
+> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates; admin bootstrap; storage/secrets hardening; quota discipline).
 
 ---
 
@@ -141,6 +141,11 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`credentials: 'include'`) and sends the chosen UI language as `x-runpass-lang` on every request.
   Safe methods (GET/PUT/DELETE) auto-retry dropped connections/server restarts; POSTs are never
   auto-retried. `FirebaseDataService` is an unconnected stub.
+- **Quota discipline (Neon free tier):** `beginRequest` does a *version-only* SELECT (cached
+  `NEON_CHECK_TTL_MS`, default 4 s) instead of pulling the full multi-MB document per request;
+  the client revision poller runs at 5 s steady-state hosted with exponential backoff to 30 s on
+  errors. Neon 402/quota errors surface as a clear **503** (“Database quota exceeded…”) instead of
+  opaque 500s. Images in Blob (not base64 in the document) keep the hosted document small.
 - **Storage & secrets hardening (hosted):** session signing key = `JWT_SECRET` if set, else
   **derived from the Neon connection string** (SHA-256) — the connection string is already a
   high-entropy secret, so hosted deployments need no extra var by default. Browsers only ever hold
@@ -288,6 +293,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 | `ADMIN_USERNAME` / `ADMIN_PASS` | — | First-run admin bootstrap (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`) |
 | `JWT_SECRET` | *(derived from Neon URL on Vercel; dev default locally)* | Staff/runner session signing — set explicitly to override/rotate |
 | `COOKIE_SECURE` | auto (Vercel) | Force `Secure` session cookies (local https setups) |
+| `NEON_CHECK_TTL_MS` | `4000` | How long a warm instance trusts its Neon version check |
 | `RATE_LIMIT_FORM` / login limits | `300`/min etc. | Abuse throttling (scans exempt) |
 | `PRINT_TEMPLATE_DIR`, `PRINT_AGENT_KEY_FILE`, `PRINT_LEASE_MS`, `PRINT_AGENT_STALE_MS` | `data/templates`, `data/agent.key`, … | Printing |
 | `RUNPASS_AUTO_TRANSLATE` | on | `off` disables message auto-translation |

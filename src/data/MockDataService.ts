@@ -103,14 +103,15 @@ function startLive() {
   // raced the initial fetch against the loop and aborted requests on slow cold starts).
   let stopped = false;
   liveAbort = new AbortController();
+  const steadyMs = isHosted ? 5000 : LIVE_EVENT_MS; // hosted: gentler on serverless/DB quota
   const tick = async () => {
-    let delay = LIVE_EVENT_MS;
+    let delay = steadyMs;
     while (!stopped) {
       try {
         notifyLive(await pollRevision(liveAbort?.signal));
-        delay = LIVE_EVENT_MS;
+        delay = steadyMs;
       } catch {
-        delay = Math.min(delay * 1.5, 15_000); // back off on errors instead of hammering
+        delay = Math.min(delay * 2, 30_000); // back off hard on errors (e.g. DB quota 402) — stop hammering
       }
       await new Promise((r) => setTimeout(r, delay));
     }
