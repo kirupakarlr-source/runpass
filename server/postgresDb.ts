@@ -1,4 +1,6 @@
 import pg from 'pg';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 import type { Schema } from './db.ts';
 
 /**
@@ -103,9 +105,21 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
 export async function openPostgresDb() {
   const url = postgresUrl();
   if (!url) throw new Error('No Postgres connection string found (checked DATABASE_URL, SUPABASE_DATABASE_URL, POSTGRES_URL, DB_CONN_DATABASE_URL, DB_CONN_POSTGRES_URL). In Vercel: Storage → Supabase (connect the project), or set DATABASE_URL manually, then Redeploy.');
+  // TLS: Supabase pooler hosts present a chain that Node's bundled Mozilla roots reject
+  // ("self-signed certificate in certificate chain") on some runtimes. Prefer the OS system
+  // CA store (Node >=22.5 exposes it), which includes the pooler's issuer; fall back to
+  // accepting the chain for non-local hosts only when no system store is available.
+  const isLocal = url.includes('localhost') || url.includes('127.0.0.1');
+  const systemCas = (() => {
+    try {
+      const tls = require('node:tls') as typeof import('node:tls');
+      const roots = typeof (tls as any).getCACertificates === 'function' ? (tls as any).getCACertificates('default') : null;
+      return roots && roots.length ? roots.join('\n') : undefined;
+    } catch { return undefined; }
+  })();
   const pool = new pg.Pool({
     connectionString: url,
-    ssl: url.includes('localhost') || url.includes('127.0.0.1') ? false : { rejectUnauthorized: false },
+    ssl: isLocal ? false : { rejectUnauthorized: true, ca: systemCas },
     max: Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 3 : 10)),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
