@@ -86,7 +86,7 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
 
 export async function openNeonDb() {
   const url = neonUrl();
-  if (!url) throw new Error('openNeonDb called without DATABASE_URL/NEON_DATABASE_URL');
+  if (!url) throw new Error('DATABASE_URL is not set on this deployment. In Vercel: Storage → Neon (connect the project), or Settings → Environment Variables → add DATABASE_URL, then Redeploy.');
   const sql: Sql = neon(url);
   await sql.query(TABLE_DDL);
 

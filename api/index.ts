@@ -24,7 +24,11 @@ export default async function handler(req: any, res: any) {
     if (dbHasBeginRequest(db)) await db.beginRequest();
     return app(req, res);
   } catch (e) {
+    // Never cache a failed startup: a rejected promise would poison every later request
+    // in this warm instance. Reset so the next request retries with fresh env/code.
+    cached = null;
+    const detail = (e as Error)?.message ?? String(e);
     console.error('[api] failed to start:', e);
-    if (!res.headersSent) res.status(500).json({ error: 'Server error' });
+    if (!res.headersSent) res.status(500).json({ error: 'Server error', detail });
   }
 }
