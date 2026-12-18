@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
 import { openNeonDb, neonEnabled } from './neonDb.ts';
+import { ensureBootstrapAdmin } from './adminBootstrap.ts';
 import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl } from './blobImages.ts';
 import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
 import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
@@ -40,6 +41,7 @@ process.on('uncaughtException', (e) => {
 const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'staff123'];
 
 export async function createApp(db: Db): Promise<express.Express> {
+await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
 const app = express();
 app.set('trust proxy', process.env.VERCEL ? true : 'loopback'); // Vite dev proxy forwards the real client IP (xfwd); Vercel terminates TLS
 app.use(['/api/admin/participants', '/api/admin/duplicates'], express.json({ limit: '1mb' })); // block / remove can carry thousands of ids
@@ -737,6 +739,7 @@ return app;
 
 export async function listen(): Promise<void> {
   const db: Db = neonEnabled() ? await openNeonDb() : await openDb();
+  await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
   // Stopping RunPass (Ctrl+C / restart): save everything first, so the next start needs no journal replay.
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.once(sig, () => {

@@ -1,0 +1,55 @@
+import crypto from 'node:crypto';
+import type { Db } from './db.ts';
+import { hashPassword } from './hashPool.ts';
+
+/**
+ * First-run admin bootstrap.
+ *
+ * On a fresh deployment (empty Neon DB, or a local DB with no admin yet) there is no way to
+ * sign in — the seed script only ran locally. If ADMIN_USERNAME / ADMIN_PASSWORD are set,
+ * ensure that admin exists:
+ *  - missing user        -> created with the env password (and seeded volunteers/vendor1
+ *                            with their usual defaults, so the desks work immediately)
+ *  - existing user       -> untouched (env password is NOT forced over a changed password)
+ *  - username taken by a different role -> left alone, warning logged
+ *
+ * Env vars are read once at startup. Remove ADMIN_PASSWORD from env after first boot if you
+ * prefer (the account persists in the DB from then on).
+ */
+export async function ensureBootstrapAdmin(db: Db): Promise<void> {
+  const username = (process.env.ADMIN_USERNAME || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || '';
+  if (!username || !password) return;
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    console.warn(`[bootstrap] ADMIN_USERNAME "${username}" is not a valid username (3–32 chars, a–z 0–9 . _ -) – skipped`);
+    return;
+  }
+  if (password.length < 8) {
+    console.warn('[bootstrap] ADMIN_PASSWORD must be at least 8 characters – skipped');
+    return;
+  }
+  const existing = db.data.users.find((u) => u.username === username);
+  if (existing && existing.role !== 'admin') {
+    console.warn(`[bootstrap] "${username}" already exists as a ${existing.role} – not touching it`);
+    return;
+  }
+  let changed = false;
+  if (!existing) {
+    db.data.users.push({ id: crypto.randomUUID(), username, passwordHash: await hashPassword(password, 10), role: 'admin' });
+    console.log(`[bootstrap] admin "${username}" created`);
+    changed = true;
+  }
+  // Seed the usual desk accounts too (only when missing) so a fresh hosted DB is usable at once.
+  const seed: Array<[string, string, 'volunteer' | 'vendor']> = [
+    ['volunteer1', 'volunteer123', 'volunteer'],
+    ['volunteer2', 'volunteer123', 'volunteer'],
+    ['vendor1', 'vendor123', 'vendor'],
+  ];
+  for (const [name, pw, role] of seed) {
+    if (!db.data.users.some((u) => u.username === name)) {
+      db.data.users.push({ id: crypto.randomUUID(), username: name, passwordHash: await hashPassword(pw, 10), role, disabled: false });
+      changed = true;
+    }
+  }
+  if (changed) await db.write();
+}
