@@ -20,7 +20,9 @@ import { hashPassword } from './hashPool.ts';
  */
 export async function ensureBootstrapAdmin(db: Db): Promise<void> {
   const username = (process.env.ADMIN_USERNAME || process.env.ADMIN_USER || '').trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD || process.env.ADMIN_PASS || process.env.ADMIN_PWD || '';
+  const password = (process.env.ADMIN_PASSWORD || process.env.ADMIN_PASS || process.env.ADMIN_PWD || '').trim();
+  // Presence-only diagnostics (never log values): visible in Vercel Logs to confirm env wiring.
+  console.log(`[bootstrap] env check: username=${username || '(unset)'} password=${password ? `set (${password.length} chars)` : '(unset)'}`);
   if (!username || !password) return;
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     console.warn(`[bootstrap] ADMIN_USERNAME "${username}" is not a valid username (3–32 chars, a–z 0–9 . _ -) – skipped`);
