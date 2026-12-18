@@ -21,7 +21,7 @@ async function login(page: Page, portal: 'admin' | 'volunteer', username: string
 }
 
 async function scan(page: Page, barcode: string) {
-  await page.getByLabel('Manual barcode').fill(barcode);
+  await page.getByLabel('Manual code').fill(barcode);
   await page.getByRole('button', { name: 'Submit' }).click();
   return page.getByTestId('scan-result');
 }
@@ -50,8 +50,8 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   const barcode = (await svg.getAttribute('data-barcode'))!;
   expect(barcode).toMatch(/^RUN-[A-Z0-9]{8}$/);
   // the runner's name sits on top of the barcode
-  await expect(page.getByTestId('barcode-name')).toHaveText(p.name);
-  const nameBox = (await page.getByTestId('barcode-name').boundingBox())!;
+  await expect(page.getByTestId('qr-name')).toHaveText(p.name);
+  const nameBox = (await page.getByTestId('qr-name').boundingBox())!;
   const barsBox = (await svg.boundingBox())!;
   expect(nameBox.y + nameBox.height).toBeLessThanOrEqual(barsBox.y + 1);
   // the public pass page still works, with the PNG download
@@ -74,7 +74,7 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await expect(cells.nth(2).locator('div').first()).toHaveText(p.phone); // normalised digits
   await expect(cells.nth(2)).not.toContainText('SOS'); // emergency contact is off by default
   await expect(cells.nth(3).locator(`svg[data-barcode="${barcode}"]`)).toBeVisible();
-  await expect(cells.nth(3).getByTestId('barcode-name')).toHaveText(p.name); // name on top of the barcode in the table too
+  await expect(cells.nth(3).getByTestId('qr-name')).toHaveText(p.name); // name on top of the barcode in the table too
   await expect(row.getByTestId('badge-t-shirt')).toHaveAttribute('data-on', 'false');
 
   // Volunteer

@@ -359,4 +359,5 @@ export class MockDataService implements DataService {
   quickSetup(opts: { bibPaper?: string; certificatePaper?: string }) {
     return post<PrintOverview>('/api/admin/print/quick-setup', opts);
   }
+
 }

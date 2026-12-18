@@ -178,17 +178,18 @@ Amber (already done) and red (invalid / entry not made) scans never print.
 RUNPASS_URL=<RunPass link> RUNPASS_AGENT_KEY=<key from Admin → Printer> node print-agent/agent.mjs
 ```
 
-## RunPass Mac app
+## Kannula Kadhal Camera Mac app
 
-**Applications → RunPass** (double-click). It builds the app, starts everything (app, print
+**Applications → Kannula Kadhal Camera** (double-click). It builds the app, starts everything (app, print
 agent, Wi-Fi phone link) and opens Admin at http://localhost:4000/admin. Click the Dock icon
-again to reopen Admin. **Quit RunPass** (Dock → Quit, or ⌘Q) stops everything it started and
+again to reopen Admin. **Quit Kannula Kadhal Camera** (Dock → Quit, or ⌘Q) stops everything it started and
 ends any live Share link. If `npm run dev` is already running, the app reuses it.
 
-- The first launch asks "RunPass would like to access files in your Desktop folder". Click
-  **Allow**, because RunPass's files live in `Desktop/QR/runpass`.
+- The first launch asks "Kannula Kadhal Camera would like to access files in your Desktop folder". Click
+  **Allow**, because the app's files live in `Desktop/QR/runpass`.
 - Log: `runpass/data/app.log`. Rebuild the app after moving the folder:
-  `osacompile -s -o mac/RunPass.app mac/RunPass.applescript` (then copy to /Applications).
+  `osacompile -s -o "mac/Kannula Kadhal Camera.app" "mac/Kannula Kadhal Camera.applescript"`
+  (then set its name/bundle id and icon — see `mac/make-icon.mjs` — and copy to /Applications).
 
 ## Share link – use RunPass from any device, any network
 

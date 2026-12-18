@@ -43,7 +43,8 @@ for (const [angle, engine] of [[35, 'zxing'], [180, 'zxing'], [-60, 'zxing'], [-
   test(`camera reads a QR code turned ${angle}° (${engine})`, async ({ request }) => {
     const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
     const reg = await request.post('/api/register', { data: { name: `Cam ${id}`, phone: `8${id.slice(-9)}`, tshirtSize: 'M', ...formFields(`8${id.slice(-9)}`) } });
-    const { barcode } = (await reg.json()).participant ?? (await reg.json());
+    const regJson = await reg.json();
+    const { barcode } = regJson.participant ?? regJson;
     expect(barcode).toMatch(/^[A-Z0-9]+-/);
 
     mkdirSync('data', { recursive: true });

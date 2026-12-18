@@ -135,4 +135,5 @@ export class FirebaseDataService implements DataService {
   async uploadTemplateImage(..._a: unknown[]): Promise<never> { return notConnected('uploadTemplateImage'); }
   async removeTemplateImage(): Promise<never> { return notConnected('removeTemplateImage'); }
   templateImageUrl(): string { return notConnected('templateImageUrl'); }
+
 }

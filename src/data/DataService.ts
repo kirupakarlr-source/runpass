@@ -163,6 +163,7 @@ export interface DataService {
   // Admin – messages: the texts runners receive (registration / check-in / check-out / duplicate)
   getMessages(): Promise<{ templates: MessageTemplates; defaults: MessageTemplates; textSize: MessageTextSize }>;
   saveMessages(templates: MessageTemplates, textSize?: MessageTextSize): Promise<{ templates: MessageTemplates; defaults: MessageTemplates; textSize: MessageTextSize }>;
+
 }
 
 export type RunnerPageAdmin = { settings: RunnerPageSettings; defaults: Omit<RunnerPageSettings, 'bibFrom'>; backup: SheetBackupStatus; script: string; columns: string[]; /** a certificate design is uploaded in Printer → Bib & certificate (runners get that one) */ uploadedCertificate?: boolean; certificatePaper?: { widthMm: number; heightMm: number; preset: string } };

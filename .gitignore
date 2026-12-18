@@ -5,7 +5,7 @@ data/*.json
 test-results
 playwright-report
 bin/
-mac/RunPass.app
+mac/Kannula Kadhal Camera.app
 mac/icon-preview.png
 data/agent.key
 data/*.key

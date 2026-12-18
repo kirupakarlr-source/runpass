@@ -1,7 +1,7 @@
 // RunPass.app launcher: builds the app, starts the API (which serves the built app on :4000)
 // and the Wi-Fi phone link, then opens Admin in the browser.
 // Anything already running (e.g. `npm run dev`) is reused instead of started twice.
-// Stops everything it started – and any live Share link – when RunPass.app quits (SIGTERM).
+// Stops everything it started – and any live Share link – when the app quits (SIGTERM).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -92,7 +92,6 @@ if (await inUse(API)) log(`another copy of the app (e.g. npm run dev) is already
 else start('api', path.join(root, 'node_modules/.bin/tsx'), ['server/index.ts']);
 start('phone', process.execPath, ['scripts/phone.mjs']); // reuses a running phone link
 start('printer', process.execPath, ['print-agent/agent.mjs']); // local print agent (steps aside if one is running)
-
 if (await waitFor(API, 60_000)) {
   const ip = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal)?.address;
   const line = (k, v) => console.log(`  │  ${k.padEnd(16)}${v}`);

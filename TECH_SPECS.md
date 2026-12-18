@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 15 Dec 2026.
+> Last updated: 18 Dec 2026.
 
 ---
 
@@ -65,8 +65,8 @@ frontend must reach it, e.g.:
                          │  RunPass supervisor  scripts/app.mjs                        │
                          │  ├─ api:     tsx server/index.ts      :4000  (auto-restart) │
                          │  ├─ phone:   vite LAN (HTTPS)         :5443                 │
-                         │  └─ printer: print-agent/agent.mjs    (polls for jobs)      │
-                         └──────────────┬──────────────────────────────────────────────┘
+                         │  ├─ printer: print-agent/agent.mjs    (polls for jobs)      │
+                                                  └──────────────┬──────────────────────────────────────────────┘
                                         │
               ┌─────────────────────────┼──────────────────────────┐
               ▼                         ▼                          ▼
@@ -82,12 +82,14 @@ frontend must reach it, e.g.:
 
 | Mode | Command | What runs |
 |---|---|---|
-| Installed app (event day) | `/Applications/RunPass.app` (AppleScript applet) or `./runpass` | Builds `dist/`, then `scripts/app.mjs` supervises API `:4000` (serves API **and** built frontend), phone Vite HTTPS `:5443`, printer agent. Auto-restarts crashed children. |
+| Installed app (event day) | `/Applications/Kannula Kadhal Camera.app` (AppleScript applet; bundle/display name “Kannula Kadhal Camera”, id `com.kannulakadhalcamera.launcher`) or `./runpass` | Builds `dist/`, then `scripts/app.mjs` supervises API `:4000` (serves API **and** built frontend), phone Vite HTTPS `:5443`, printer agent, Auto-restarts crashed children. The launcher only rebrands the RunPass service in `runpass/` — that directory keeps its name. |
 | Dev | `npm run dev` | API `:4000` (`tsx watch`), Vite `:5173` (proxies `/api` → `:4000`), phone link, printer agent (concurrently). |
 | Tests | `npx playwright test` | Isolated DB (`data/e2e.json`) on API `:4100` + Vite `:5180`; fake cloudflared; auto-translate pointed at a local fake endpoint. |
 
-The AppleScript launcher source is `mac/RunPass.applescript`; it hard-codes the install directory
-(`/Users/kirupakar/Desktop/QR/runpass`) and runs `node scripts/app.mjs`.
+The AppleScript launcher source is `mac/Kannula Kadhal Camera.applescript` (bundle
+`mac/Kannula Kadhal Camera.app`, icon `mac/KannulaKadhalCamera.icns` from `mac/make-icon.mjs`);
+it hard-codes the install directory (`/Users/kirupakar/Desktop/QR/runpass`) and runs
+`node scripts/app.mjs`.
 
 ## 4. Repository layout
 
@@ -120,7 +122,7 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 ├── public/                  PWA manifests, icons, sw.js, i18n dictionaries (ta.json, hi.json)
 ├── print-agent/             Standalone agent (can run on the printer PC): polls server, prints via CUPS/USB
 ├── scripts/                 app.mjs (supervisor), phone.mjs (LAN HTTPS Vite)
-├── mac/                     RunPass.app launcher source (RunPass.applescript) + icon tooling
+├── mac/                     Kannula Kadhal Camera.app launcher source (Kannula Kadhal Camera.applescript) + icon tooling
 ├── tests/                   Playwright e2e (own DB/ports; see playwright.config.ts)
 ├── vercel.json              Static-host SPA rewrite (frontend-only; /api excluded)
 └── data/                    RUNTIME DATA — gitignored, never commit (see §7)
@@ -172,14 +174,6 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   messages, ads, scratch cards, vendors, volunteers, scan points, share link, sheet backup,
   printing (mounted from `server/print.ts`), census data. Passwords are bcrypt-hashed in a worker
   thread pool (`hashPool.ts`); runner passwords are generated 5-digit and only the hash is stored.
-
-The same Express app also **serves the built frontend** (`dist/`) on `:4000` with an SPA fallback,
-so production needs only one port. Hashed assets are immutable-cached; HTML revalidates.
-
-## 7. Data storage (local files — this *is* the database)
-
-Custom JSON store in `server/db.ts` (lowdb-style, but hand-rolled for speed at event scale):
-
 - **Main file:** `data/db.json` (`DB_FILE` env), loaded fully into memory at startup.
   Schema (`Schema` in `db.ts`): `participants`, `users`, `duplicates`, `advertisements`, `messages`,
   `settings` (labels, barcode prefix/suffix, scan points, runner-page settings, message text size,
@@ -285,7 +279,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 ## 13. Security & repo hygiene
 
 - Never commit: `.env`, `data/*` (DB, keys, share token, logs, templates), `node_modules/`, `dist/`,
-  `bin/` (cloudflared binary), `screenshots/`, `test-results/`. Enforced by `runpass/.gitignore`.
+  `bin/` (the cloudflared binary), `screenshots/`, `test-results/`. Enforced by `runpass/.gitignore`.
 - Secrets live only in `.env` / `data/share-config.json` / `data/agent.key` on the event machine.
 - GitHub repo `kirupakarlr-source/runpass` contains the `runpass/` folder contents at its root.
   The QR monorepo (`/Users/kirupakar/Desktop/QR`) keeps the same code under `runpass/`; sync by
@@ -301,6 +295,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
   (or a permanently configured Cloudflare tunnel).
 - The `cloudflared` binary is not in git; a fresh clone must place it in `bin/` (or set
   `CLOUDFLARED_BIN`) for Share link to work.
+
 
 ## 15. Keeping this document current
 
