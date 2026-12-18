@@ -36,6 +36,9 @@ export class FirebaseDataService implements DataService {
   async scratchCard(_slot?: 'first' | 'finish'): Promise<ScratchView> { return notConnected('scratchCard'); }
   async savePushSubscription(_s: PushSubscriptionJSON) { return notConnected('savePushSubscription'); }
   subscribeRunner(_cb: () => void) { return () => {}; }
+  subscribeEventConfig(_cb: () => void) { return () => {}; }
+  subscribePublicChanges(_cb: () => void) { return () => {}; }
+  subscribeVendorOrders(_cb: unknown, _onError?: unknown) { return () => {}; }
   async getRunnerPage() { return notConnected('getRunnerPage'); }
   async saveRunnerPage(_p: Partial<RunnerPageSettings>) { return notConnected('saveRunnerPage'); }
   async saveSheetBackup(_p: { enabled?: boolean; url?: string }) { return notConnected('saveSheetBackup'); }

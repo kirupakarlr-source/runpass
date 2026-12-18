@@ -28,11 +28,8 @@ export default function Vendor() {
 
   useEffect(() => {
     if (user?.role !== 'vendor') return;
-    let live = true;
-    const load = () => data.getVendorOrders().then((r) => { if (live) { setOrders(r.orders); setErr(''); } }, (e) => { if (live) setErr((e as Error).message); });
-    load();
-    const t = setInterval(load, 20_000); // new orders appear while this page stays open
-    return () => { live = false; clearInterval(t); };
+    // Live: new Cash-on-Delivery orders appear immediately (revision feed; language re-renders texts).
+    return data.subscribeVendorOrders((o) => { setOrders(o); setErr(''); }, (e) => setErr(e.message));
   }, [user, lang]); // lang: the WhatsApp reply texts are rendered by the server in the chosen language
 
 

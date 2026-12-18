@@ -57,7 +57,11 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
   const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'registrations';
   const [points, setPoints] = useState<ScanPoint[]>(DEFAULT_POINTS);
   const loadPoints = () => data.getScanPoints().then(setPoints, () => {});
-  useEffect(() => { loadPoints(); }, []);
+  useEffect(() => {
+    loadPoints();
+    // Live: scan points renamed/added/removed in another Admin session appear here at once.
+    return data.subscribePublicChanges(loadPoints);
+  }, []);
   const listParam = params.get('list') ?? '';
   const filter: Filter = listParam === 'tshirts' ? 'tshirt' : listParam === 'certificates' ? 'certificate' : listParam && points.some((x) => x.id === listParam) ? listParam : 'all';
   const go = (t: Tab, f: Filter = 'all') => {
@@ -72,7 +76,10 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
   const openList = (f: Filter) => go('registrations', tab === 'registrations' && filter === f ? 'all' : f);
   const showFilter = tab === 'registrations' ? filter : null;
   const [labels, setLabels] = useState<BoxLabels>(DEFAULT_BOX_LABELS);
-  useEffect(() => { data.getBoxLabels().then(setLabels, () => {}); }, []);
+  useEffect(() => {
+    data.getBoxLabels().then(setLabels, () => {});
+    return data.subscribePublicChanges(() => { data.getBoxLabels().then(setLabels, () => {}); });
+  }, []);
   // renaming a totals box renames its scan point (the same name everywhere)
   const rename = (id: string) => async (name: string) => {
     if (id === 'tshirt' || id === 'certificate') setLabels(await data.setBoxLabels({ [id === 'tshirt' ? 'tshirts' : 'certificates']: name }));
@@ -735,7 +742,7 @@ function Volunteers() {
   );
 }
 
-/** Bottom of the Volunteers tab: how many volunteers are present, and the check-ins / check-outs each one made. Refreshes every 5 s. */
+/** Bottom of the Volunteers tab: how many volunteers are present, and the check-ins / check-outs each one made. Live (revision feed + 5 s safety poll). */
 function VolunteerActivityCard({ version }: { version: number }) {
   const [a, setA] = useState<VolunteerActivity | null>(null);
   const [err, setErr] = useState('');
@@ -743,8 +750,9 @@ function VolunteerActivityCard({ version }: { version: number }) {
   useEffect(() => {
     const load = () => data.getVolunteerActivity().then((r) => { setA(r); setErr(''); }, (e) => setErr(e.message));
     load();
+    const off = data.subscribePublicChanges(load);
     const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return () => { off(); clearInterval(t); };
   }, [version]);
   const toggle = () => { localStorage.setItem('runpass.volunteerActivity', open ? 'closed' : 'open'); setOpen(!open); };
   const [busy, setBusy] = useState(false);

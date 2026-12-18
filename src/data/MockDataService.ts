@@ -60,6 +60,63 @@ function poll<T>(path: string, cb: (rows: T) => void, onError?: (e: Error) => vo
   };
 }
 
+// ---- live updates ---------------------------------------------------------------
+// Local mode: SSE /api/events pushes a revision bump on every write.
+// Hosted (Vercel serverless) mode: SSE cannot hold, so poll /api/revision (ETag'd, cheap)
+// and fire only when the revision actually changes. Both degrade to each other.
+const LIVE_EVENT_MS = 1500;
+const liveListeners = new Set<(rev: number) => void>();
+let liveStarted = false;
+let liveRev = -1;
+let liveAbort: AbortController | null = null;
+
+function notifyLive(rev: number) {
+  if (rev === liveRev) return;
+  liveRev = rev;
+  for (const fn of [...liveListeners]) { try { fn(rev); } catch { /* one bad listener must not break others */ } }
+}
+
+async function pollRevision(signal?: AbortSignal): Promise<number> {
+  const r = await fetch('/api/revision', { credentials: 'include', signal, headers: liveRev >= 0 ? { 'if-none-match': `"rev-${liveRev}"` } : {} });
+  if (r.status === 304) return liveRev;
+  if (!r.ok) throw new Error(`revision ${r.status}`);
+  const body = (await r.json().catch(() => ({}))) as { rev?: number };
+  return typeof body.rev === 'number' ? body.rev : liveRev;
+}
+
+function startLive() {
+  if (liveStarted) return;
+  liveStarted = true;
+  // SSE first (instant locally). EventSource auto-reconnects; onerror we start polling too.
+  try {
+    const es = new EventSource('/api/events', { withCredentials: true });
+    es.addEventListener('revision', (e: MessageEvent) => {
+      const rev = Number((e as MessageEvent).data);
+      if (Number.isFinite(rev)) notifyLive(rev);
+    });
+    es.onerror = () => { /* browser retries SSE; polling below is the safety net */ };
+  } catch { /* no EventSource: polling only */ }
+  // Polling safety net (also the primary mechanism on Vercel): cheap ETag checks.
+  let stopped = false;
+  liveAbort = new AbortController();
+  const tick = async () => {
+    while (!stopped) {
+      try { notifyLive(await pollRevision(liveAbort?.signal)); } catch { /* offline blip: keep trying */ }
+      await new Promise((r) => setTimeout(r, LIVE_EVENT_MS));
+    }
+  };
+  void tick();
+  // Initial revision so a change made before we subscribed still fires on first poll.
+  pollRevision().then((rev) => { if (rev >= 0) liveRev = rev; }).catch(() => {});
+}
+
+/** Subscribe to data-revision bumps. Returns unsubscribe. */
+function onRevision(fn: (rev: number) => void): Unsubscribe {
+  startLive();
+  liveListeners.add(fn);
+  return () => { liveListeners.delete(fn); };
+}
+
 export class MockDataService implements DataService {
   register(input: RegistrationInput) {
     return post<RegisterResult>('/api/register', input, [409]);
@@ -98,8 +155,22 @@ export class MockDataService implements DataService {
   subscribeRunner(onChange: () => void): Unsubscribe {
     const es = new EventSource('/api/runner/stream', { withCredentials: true });
     es.addEventListener('update', onChange);
-    const slow = setInterval(onChange, 60_000); // in case the live line drops unnoticed
-    return () => { es.close(); clearInterval(slow); };
+    const offRev = onRevision(() => onChange()); // hosted fallback (revision feed)
+    const slow = setInterval(onChange, 60_000); // in case every live line drops unnoticed
+    return () => { es.close(); offRev(); clearInterval(slow); };
+  }
+  subscribeEventConfig(onChange: () => void): Unsubscribe {
+    return onRevision(() => onChange());
+  }
+  subscribePublicChanges(onChange: () => void): Unsubscribe {
+    return onRevision(() => onChange());
+  }
+  subscribeVendorOrders(cb: (orders: VendorOrderView[]) => void, onError?: (e: Error) => void): Unsubscribe {
+    let stopped = false;
+    const load = () => this.getVendorOrders().then((r) => { if (!stopped) cb(r.orders); }, (e) => { if (!stopped) onError?.(e as Error); });
+    load();
+    const off = onRevision(() => load());
+    return () => { stopped = true; off(); };
   }
   getRunnerPage() {
     return api<RunnerPageAdmin>('/api/admin/runner-page');

@@ -12,14 +12,19 @@ export const pointTitle = (pt: ScanPoint) => (isBuiltIn(pt.id) && pt.name === DE
 export const pointPath = (id: string) => (isBuiltIn(id) ? `/volunteer/${id}` : `/volunteer/scan/${id}`);
 
 let cache: ScanPoint[] | null = null;
-/** The scan points in order (cached, refreshed every time a screen that uses them opens). */
+const listeners = new Set<(l: ScanPoint[]) => void>();
+function setCache(l: ScanPoint[]) { cache = l; for (const fn of [...listeners]) { try { fn(l); } catch { /* keep serving */ } } }
+/** The scan points in order (cached, refreshed on open and whenever Admin changes them). */
 export function useScanPoints(): [ScanPoint[] | null, string] {
   const [list, setList] = useState<ScanPoint[] | null>(cache);
   const [err, setErr] = useState('');
   useEffect(() => {
     let alive = true;
-    data.getScanPoints().then((l) => { cache = l; if (alive) { setList(l); setErr(''); } }, (e) => alive && setErr(e.message));
-    return () => { alive = false; };
+    const onList = (l: ScanPoint[]) => { if (alive) setList(l); };
+    listeners.add(onList);
+    data.getScanPoints().then((l) => setCache(l), (e) => alive && setErr(e.message));
+    const off = data.subscribePublicChanges(() => { data.getScanPoints().then(setCache, () => {}); });
+    return () => { alive = false; listeners.delete(onList); off(); };
   }, []);
   return [list, err];
 }

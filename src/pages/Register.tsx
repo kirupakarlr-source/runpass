@@ -34,7 +34,7 @@ export default function Register() {
   const [msgTextSize, setMsgTextSize] = useState<string>('m');
   const [questions, setQuestions] = useState<RegQuestion[]>(DEFAULT_FORM_QUESTIONS);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  useEffect(() => { data.getEvent().then((e) => {
+  const applyEvent = (e: Awaited<ReturnType<typeof data.getEvent>>) => {
     setHeading(e.heading ?? '');
     setDescriptions(e.descriptions ?? (e.description ? [e.description] : []));
     if (e.messageTextSize) setMsgTextSize(e.messageTextSize);
@@ -43,7 +43,13 @@ export default function Register() {
       const merged = DEFAULT_FORM_QUESTIONS.map((d) => { const s = e.form!.find((q) => q.key === d.key); return s ? { ...d, ...s, core: true, locked: d.locked } : { ...d, included: false }; });
       setQuestions([...merged, ...e.form.filter((q) => !q.core)]);
     }
-  }, () => {}); }, []);
+  };
+  useEffect(() => {
+    data.getEvent().then(applyEvent, () => {});
+    // Live: heading/descriptions/questions/message-size changes in Admin appear here instantly
+    // (typed answers are kept — only the question *definitions* are swapped).
+    return data.subscribeEventConfig(() => { data.getEvent().then(applyEvent, () => {}); });
+  }, []);
   const byKey = new Map(questions.filter((q) => q.core && q.key).map((q) => [q.key!, q]));
   const inc = (key: string) => byKey.get(key)?.included !== false;
   const reqd = (key: string) => byKey.get(key)?.required !== false;

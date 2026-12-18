@@ -29,7 +29,11 @@ export function AdvertisementBar() {
     data.getPublicAds().then((a) => { setAds(a); setErr(''); }, (e) => setErr(e.message));
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // Live: ads added/edited/removed in Admin appear here without a refresh.
+    return data.subscribePublicChanges(load);
+  }, [load]);
 
   // Preload every poster, so a rotation never paints a not-yet-loaded (blank) image.
   useEffect(() => {

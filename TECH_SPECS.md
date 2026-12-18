@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting).
+> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates).
 
 ---
 
@@ -137,7 +137,13 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`credentials: 'include'`) and sends the chosen UI language as `x-runpass-lang` on every request.
   Safe methods (GET/PUT/DELETE) auto-retry dropped connections/server restarts; POSTs are never
   auto-retried. `FirebaseDataService` is an unconnected stub.
-- **Live updates:** runner page subscribes to SSE (`/api/runner/stream`); admin lists poll/subscribe.
+- **Live updates (dynamic across pages):** every data write bumps `db.rev`. The server exposes it via
+  `GET /api/revision` (ETag'd) and, locally, SSE `GET /api/events`. `MockDataService` maintains one
+  shared revision feed (`subscribeEventConfig` / `subscribePublicChanges` / `subscribeVendorOrders`):
+  instant over SSE on the Mac; on Vercel (serverless cannot hold SSE) it polls `/api/revision` every
+  1.5 s and fires only on change. Register (heading/descriptions/questions/message size — typed answers
+  preserved), RunnerHome (incl. language re-render), ads, scan points, Vendor orders and Admin
+  header/activity all refresh from this feed; Admin participants/duplicates also keep their 3 s poll.
 - **Languages:** 🌐 picker on every user-facing page; English/Tamil/Hindi. UI strings are translated
   client-side from `public/i18n/<code>.json`; backend-generated messages are rendered server-side in
   the chosen language and re-fetched on switch (see §9).

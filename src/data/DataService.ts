@@ -31,6 +31,12 @@ export interface DataService {
   runnerForgot(phone: string, dob: string): Promise<RunnerCredentials>;
   /** The signed-in runner's page (null = not signed in). */
   runnerMe(): Promise<RunnerView | null>;
+  /** Live public config (heading, descriptions, event name, form questions, message size): fires when Admin changes them. */
+  subscribeEventConfig(onChange: () => void): Unsubscribe;
+  /** Live public content (ads, scan points, runner-page settings): fires on any data revision. */
+  subscribePublicChanges(onChange: () => void): Unsubscribe;
+  /** Vendor orders, live (SSE locally, short polling on serverless). */
+  subscribeVendorOrders(cb: (orders: VendorOrderView[]) => void, onError?: (e: Error) => void): Unsubscribe;
   markNotificationsRead(): Promise<void>;
   /** Scratch this runner's card in a slot (first login / at certificate): permanently reveal it. */
   scratchCard(slot?: 'first' | 'finish'): Promise<ScratchView>;

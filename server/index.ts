@@ -41,8 +41,37 @@ process.on('uncaughtException', (e) => {
 const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'staff123'];
 
 export async function createApp(db: Db): Promise<express.Express> {
+  // Watch db.rev and broadcast changes to SSE listeners (see /api/events above).
+  let lastRev = db.rev;
+  const watcher = setInterval(() => {
+    if (db.rev !== lastRev) { lastRev = db.rev; notifyRevision(db.rev); }
+  }, 250);
+  (watcher as any).unref?.();
 await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
 const app = express();
+
+// ---- live revision feed -------------------------------------------------------
+// db.rev bumps on every write/journal. Locally we push it over SSE (/api/events);
+// on Vercel the feed is the ETag'd /api/revision poll (serverless cannot hold SSE).
+const revisionListeners = new Set<(rev: number) => void>();
+const notifyRevision = (rev: number) => { for (const fn of [...revisionListeners]) { try { fn(rev); } catch { /* keep serving */ } } };
+app.get('/api/revision', (req, res) => {
+  const rev = db.rev;
+  const etag = `"rev-${rev}"`;
+  res.set({ etag, 'cache-control': 'private, no-cache' });
+  if (req.headers['if-none-match'] === etag) return res.status(304).end();
+  res.json({ rev });
+});
+app.get('/api/events', (req, res) => {
+  if (process.env.VERCEL) return res.status(204).end(); // polling fallback (see /api/revision)
+  res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+  (res as any).flushHeaders?.();
+  res.write(`event: revision\ndata: ${db.rev}\n\n`);
+  const send = (rev: number) => { try { res.write(`event: revision\ndata: ${rev}\n\n`); } catch { /* closed */ } };
+  revisionListeners.add(send);
+  const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, 25_000);
+  req.on('close', () => { clearInterval(ping); revisionListeners.delete(send); });
+});
 app.set('trust proxy', process.env.VERCEL ? true : 'loopback'); // Vite dev proxy forwards the real client IP (xfwd); Vercel terminates TLS
 app.use(['/api/admin/participants', '/api/admin/duplicates'], express.json({ limit: '1mb' })); // block / remove can carry thousands of ids
 app.use('/api/admin/runner-page', express.json({ limit: '2mb' })); // the certificate logo
