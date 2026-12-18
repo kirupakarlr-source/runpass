@@ -187,7 +187,12 @@ export async function barcodePicture(barcode: string, name = ''): Promise<Buffer
   const font: ResvgRenderOptions['font'] = LATIN_FONT;
   const qrY = top ? STRIP_H - CUT : 0;
   const H = qrY + h + CODE_H;
-  const codeText = `<text x="${w / 2}" y="${qrY + h + 44}" text-anchor="middle" font-family="Inter, ui-monospace, Menlo, Consolas, monospace" font-size="34" font-weight="700" fill="${INK}" xml:space="preserve">${esc(barcode)}</text>`;
+  // shrink the code text to fit the width (a long RUN-…-SWADESHI at 34px overflows the canvas)
+  const codeEl = (size: number) => `<text x="${w / 2}" y="${qrY + h + 44}" text-anchor="middle" font-family="Inter, ui-monospace, Menlo, Consolas, monospace" font-size="${size}" font-weight="700" fill="${INK}" xml:space="preserve">${esc(barcode)}</text>`;
+  let codeSize = 34;
+  const codeWidth = (size: number) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${CODE_H}">${codeEl(size)}</svg>`, { font }).getBBox()?.width ?? w;
+  while (codeSize > 14 && codeWidth(codeSize) > w - 24) codeSize -= 2;
+  const codeText = codeEl(codeSize);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${H}" viewBox="0 0 ${w} ${H}">`
     + `<rect width="${w}" height="${H}" fill="#ffffff"/>`
     + `<svg x="0" y="${qrY}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`

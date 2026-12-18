@@ -87,6 +87,16 @@ test('saved QR picture carries the name in pure black', async ({ request }) => {
     }
   }
   expect(pureBlackInCodeStrip, 'code strip under the QR contains pure-black pixels').toBe(true);
+  // …and the whole code fits (no clipped glyphs touching the left/right edges)
+  let minX = img.width, maxX = -1;
+  for (let y = Math.max(0, img.height - 64); y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const i = (y * img.width + x) * 4;
+      if (img.data[i] === 0 && img.data[i + 1] === 0 && img.data[i + 2] === 0) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); }
+    }
+  }
+  expect(minX, 'code text is not clipped at the left edge').toBeGreaterThan(2);
+  expect(maxX, 'code text is not clipped at the right edge').toBeLessThan(img.width - 3);
 });
 
 test('vendor page: another portal taking the shared session cookie must not leave a Forbidden banner', async ({ page }) => {
