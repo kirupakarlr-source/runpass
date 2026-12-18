@@ -13,12 +13,14 @@ import { hashPassword } from './hashPool.ts';
  *  - existing user       -> untouched (env password is NOT forced over a changed password)
  *  - username taken by a different role -> left alone, warning logged
  *
- * Env vars are read once at startup. Remove ADMIN_PASSWORD from env after first boot if you
+ * Env vars: ADMIN_USERNAME (alias ADMIN_USER) and ADMIN_PASSWORD (aliases ADMIN_PASS,
+ * ADMIN_PWD). Read once at startup; remove them after first boot if you prefer — the account
+ * persists in the DB from then on. (Previous line kept for compatibility.)
  * prefer (the account persists in the DB from then on).
  */
 export async function ensureBootstrapAdmin(db: Db): Promise<void> {
-  const username = (process.env.ADMIN_USERNAME || '').trim().toLowerCase();
-  const password = process.env.ADMIN_PASSWORD || '';
+  const username = (process.env.ADMIN_USERNAME || process.env.ADMIN_USER || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || process.env.ADMIN_PASS || process.env.ADMIN_PWD || '';
   if (!username || !password) return;
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     console.warn(`[bootstrap] ADMIN_USERNAME "${username}" is not a valid username (3–32 chars, a–z 0–9 . _ -) – skipped`);
