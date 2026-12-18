@@ -22,7 +22,9 @@ export async function ensureBootstrapAdmin(db: Db): Promise<void> {
   const username = (process.env.ADMIN_USERNAME || process.env.ADMIN_USER || '').trim().toLowerCase();
   const password = (process.env.ADMIN_PASSWORD || process.env.ADMIN_PASS || process.env.ADMIN_PWD || '').trim();
   // Presence-only diagnostics (never log values): visible in Vercel Logs to confirm env wiring.
-  console.log(`[bootstrap] env check: username=${username || '(unset)'} password=${password ? `set (${password.length} chars)` : '(unset)'}`);
+  const rawUser = process.env.ADMIN_USERNAME ?? process.env.ADMIN_USER;
+  const rawPass = process.env.ADMIN_PASSWORD ?? process.env.ADMIN_PASS ?? process.env.ADMIN_PWD;
+  console.log(`[bootstrap] env check: username=${username || '(unset)'} password=${password ? `set (${password.length} chars)` : '(unset)'} [raw keys seen: ${['ADMIN_USERNAME','ADMIN_USER','ADMIN_PASSWORD','ADMIN_PASS','ADMIN_PWD'].filter((k) => process.env[k] !== undefined).join(',') || 'none'}]`);
   if (!username || !password) return;
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     console.warn(`[bootstrap] ADMIN_USERNAME "${username}" is not a valid username (3–32 chars, a–z 0–9 . _ -) – skipped`);
