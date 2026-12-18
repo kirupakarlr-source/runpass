@@ -404,9 +404,14 @@ export function previewPng(kind: TemplateKind, data: TemplateData, l: PaperLayou
   if (l.commandSet === 'driver') {
     return colorPng(kind, data, l, { design, guides: true, offset: shift, widthPx: Math.min(1400, Math.round(l.paperWidthMm * dotsPerMm(l))) });
   }
-  const r = rasterize(kind, data, l, { offset: shift, design }); // shift: show "Shift print" X/Y too
-  const dpm = dotsPerMm(l);
-  const W = Math.round(l.paperWidthMm * dpm);
+  // Screen preview only: rasterise at a capped resolution for big sheets (A3 at 300 dpi would
+  // render ~5000 px wide just to shrink it to 1400 — seconds of serverless time per keystroke
+  // in the editor). Actual printing uses rasterize() at full resolution, untouched.
+  const fullW = Math.round(l.paperWidthMm * dotsPerMm(l));
+  const rl = fullW > 1800 ? { ...l, dpi: Math.max(72, Math.round((l.dpi * 1800) / fullW)) } : l;
+  const r = rasterize(kind, data, rl, { offset: shift, design }); // shift: show "Shift print" X/Y too
+  const dpm = dotsPerMm(rl);
+  const W = Math.round(rl.paperWidthMm * dpm);
   const H = r.heightDots;
   // Small labels are drawn 2× for sharpness; big sheets (A4, A3) are shrunk to ~1400 px wide.
   // When shrinking, a screen pixel is black if ANY printer dot under it is black, so thin lines stay visible.
@@ -414,9 +419,9 @@ export function previewPng(kind: TemplateKind, data: TemplateData, l: PaperLayou
   const f = W / outW; // printer dots per screen pixel
   const outH = Math.max(1, Math.round(H / f));
   const png = new PNG({ width: outW, height: outH });
-  const x0 = Math.round(headLeftMm(l) * dpm);
-  const xEnd = x0 + Math.round(l.printableWidthMm * dpm);
-  const m = { l: l.marginLeftMm * dpm, r: W - l.marginRightMm * dpm, t: l.marginTopMm * dpm, b: H - l.marginBottomMm * dpm };
+  const x0 = Math.round(headLeftMm(rl) * dpm);
+  const xEnd = x0 + Math.round(rl.printableWidthMm * dpm);
+  const m = { l: rl.marginLeftMm * dpm, r: W - rl.marginRightMm * dpm, t: rl.marginTopMm * dpm, b: H - rl.marginBottomMm * dpm };
   const bpr = r.widthDots / 8;
   const black = (x: number, y: number) => {
     const hx = x - x0;

@@ -135,6 +135,19 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   picture's Latin shaping also gained the bundled **Inter** fallback (`barcodeImage.ts` +
   `printLayout.ts`): on Vercel's font-less containers the name previously rendered invisibly
   (the same system-font root cause as the blank certificate, in the QR path).
+- **Certificate/bib editing reliability** (drag/resize/fine-tune felt broken):
+  - Client resize/size clamps now match the server's `TEMPLATE_LIMITS` (font ≤300pt, QR
+    width ≤1000mm, height ≤500mm). Previously the client allowed 400pt while the server
+    rejected >300pt, so one generous resize of the 82pt certificate name failed the whole
+    save and the field snapped back with no visible reason.
+  - The Printer dashboard's 2-second overview poll now carries a monotonic `rev`
+    (local rev / hosted document version) and stale snapshots are ignored, so a slow poll
+    response can no longer overwrite a fresher save.
+  - A failed drag-save now reloads the server's boxes (handle returns to the true position)
+    and fine-tune save failures show a local message.
+  - Screen previews rasterise at a capped resolution for big sheets (A3) instead of full
+    300dpi — printing itself is unchanged. Regression test in `tests/printing.spec.ts`
+    ("certificate editing: an oversized resize clamps…").
 
 ## 3. Architecture at a glance
 

@@ -388,6 +388,9 @@ export function certificateElements(W: number, H: number): TemplateElement[] {
 export const DEFAULT_TEMPLATE: PrintTemplate = { enabled: false, fit: 'fill', useForEntry: true, useForExit: true, elements: defaultElements(58, 40) };
 
 export interface PrintOverview {
+  /** Monotonic change counter (local rev / hosted document version): the dashboard ignores
+   *  older snapshots so a slow poll response can't overwrite a fresher save. */
+  rev?: number;
   /** Print numbers so far: given out, still waiting (range full), and the next one. */
   numbering: { assigned: number; waiting: number; next: number | null; lowest: number | null; highest: number | null };
   template: PrintTemplate;

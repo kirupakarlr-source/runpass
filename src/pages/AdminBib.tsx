@@ -263,12 +263,15 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
     const r2 = (n: number) => Math.round(n * 100) / 100;
     let next = { ...e };
     if (d.scale !== 1) {
+      // Clamp to the SERVER's field limits (TEMPLATE_LIMITS in shared/print.ts) — a value the
+      // server rejects makes the whole save fail and the field snaps back (the certificate
+      // name starts at 82pt, so one generous resize used to hit the 300pt ceiling).
       if (e.kind === 'barcode') {
-        next.widthMm = r2(Math.max(5, (e.widthMm || layout.barcodeWidthMm) * d.scale));
-        next.heightMm = r2(Math.max(2.54, (e.heightMm || layout.barcodeHeightMm) * d.scale));
+        next.widthMm = r2(Math.min(1000, Math.max(5, (e.widthMm || layout.barcodeWidthMm) * d.scale)));
+        next.heightMm = r2(Math.min(500, Math.max(2.54, (e.heightMm || layout.barcodeHeightMm) * d.scale)));
       } else {
-        next.fontPt = Math.round(Math.min(400, Math.max(4, e.fontPt * d.scale)) * 10) / 10;
-        if (e.widthMm > 0) next.widthMm = r2(e.widthMm * d.scale);
+        next.fontPt = Math.round(Math.min(300, Math.max(4, e.fontPt * d.scale)) * 10) / 10;
+        if (e.widthMm > 0) next.widthMm = r2(Math.min(1000, e.widthMm * d.scale));
       }
     }
     const w = b.w * d.scale;
@@ -286,7 +289,8 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
     const n = changed(e, b, d);
     // keep the handle where it was dropped until the new picture arrives
     setBoxes((bs) => bs.map((x) => (x.id !== id ? x : { ...x, x: x.x + (n.xMm - e.xMm) - (x.w * d.scale - x.w) * (e.align === 'left' ? 0 : e.align === 'right' ? 1 : 0.5), y: n.yMm, w: x.w * d.scale, h: x.h * d.scale })));
-    await onSave(list.map((x) => (x.id === id ? n : x)));
+    const ok = await onSave(list.map((x) => (x.id === id ? n : x)));
+    if (!ok) load.current().then((r) => setBoxes(r.boxes), () => {}); // save failed: put the handle back where the server has it
   }
 
   function down(ev: ReactPointerEvent, b: PreviewBox, mode: Drag['mode']) {
@@ -411,7 +415,7 @@ function SizeField({ el, layout, onChange, testid }: { el: TemplateElement; layo
   const apply = () => {
     const n = Number(v);
     if (!Number.isFinite(n) || n <= 0 || n === value) return setV(String(value));
-    onChange(bar ? { ...el, heightMm: Math.min(200, Math.max(2.54, n)) } : { ...el, fontPt: Math.min(400, Math.max(4, n)) });
+    onChange(bar ? { ...el, heightMm: Math.min(200, Math.max(2.54, n)) } : { ...el, fontPt: Math.min(300, Math.max(4, n)) });
   };
   return (
     <label className="inline-flex items-center gap-1">

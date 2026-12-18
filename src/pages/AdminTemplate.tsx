@@ -91,12 +91,16 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
   }
   async function save() {
     if (layoutDirty) {
-      if (!(await run(() => data.savePrintSettings({ [layoutKey]: layout })))) return;
+      if (!(await run(() => data.savePrintSettings({ [layoutKey]: layout })))) {
+        setMsg({ ok: false, text: 'Paper settings could not be saved — see the red message at the top of the Printer section.' });
+        return;
+      }
       lastLayout.current = JSON.stringify(layout);
     }
     const ok = tplDirty ? await run(() => data.saveTemplate(draft)) : true;
     lastSaved.current = strip(draft);
     if (ok) setMsg({ ok: true, text: 'Template saved. New labels print with it.' });
+    else setMsg({ ok: false, text: 'Template could NOT be saved — see the red message at the top of the Printer section. Your edits are still here; fix the problem and Save again.' });
   }
   /** Portrait ↔ landscape: swaps the paper and moves the fields to the same relative spots (save to keep). */
   function orient(toLandscape: boolean) {
@@ -350,7 +354,7 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
             {e.showText && (
               <label className="inline-flex items-center gap-1 text-xs text-slate-500" title="Size of the number / code under the bars (0 = automatic)">
                 <input type="number" min={0} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-[13px] tabular-nums" value={e.textPt ?? 0} data-testid="field-text-size"
-                  onChange={(ev) => onChange({ textPt: Math.max(0, Number(ev.target.value) || 0) })} aria-label="Number size (pt, 0 = automatic)" />pt
+                  onChange={(ev) => onChange({ textPt: Math.min(300, Math.max(0, Number(ev.target.value) || 0)) })} aria-label="Number size (pt, 0 = automatic)" />pt
               </label>
             )}
           </>
@@ -358,7 +362,7 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
           <>
             <label className="inline-flex items-center gap-1 text-xs text-slate-500">
               <input type="number" min={4} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-[13px] tabular-nums" value={e.fontPt} data-testid="field-size"
-                onChange={(ev) => onChange({ fontPt: Number(ev.target.value) || 4 })} aria-label="Font size" />pt
+                onChange={(ev) => onChange({ fontPt: Math.min(300, Number(ev.target.value) || 4) })} aria-label="Font size" />pt
             </label>
             <Chip on={e.bold} onClick={() => onChange({ bold: !e.bold })} title="Bold"><b>B</b></Chip>
           </>

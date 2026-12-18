@@ -591,6 +591,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   const overview = (): PrintOverview => {
     expireLeases();
     return {
+      rev: (db as { docVersion?: number }).docVersion ?? db.rev,
       numbering: numberingStats(),
       template: template(),
       settings: settings(),

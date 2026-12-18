@@ -23,7 +23,18 @@ export function Printer() {
   const [fine, setFine] = useState<'entry' | 'exit' | null>(null); // advanced field editor, for which label
   const [err, setErr] = useState(''); // from an action – stays until the next action
   const [loadErr, setLoadErr] = useState(''); // from the 2 s refresh
-  const load = () => data.getPrint().then((r) => { setO(r); setLoadErr(''); }, (e) => setLoadErr(e.message));
+  // Monotonic guard: a poll that started before a save can return AFTER the save's response
+  // (hosted latency) — never let an older snapshot overwrite a fresher one, or edits made in
+  // the certificate/bib editors appear to snap back. Equal-rev snapshots still apply (they
+  // carry fresher in-memory printer/agent status).
+  const appliedRev = useRef(-1);
+  const applyOverview = (r: PrintOverview) => {
+    const rv = r.rev ?? 0;
+    if (rv < appliedRev.current) return;
+    appliedRev.current = rv;
+    setO(r);
+  };
+  const load = () => data.getPrint().then((r) => { applyOverview(r); setLoadErr(''); }, (e) => setLoadErr(e.message));
   useEffect(() => {
     load();
     const t = setInterval(load, 2000);
@@ -32,7 +43,7 @@ export function Printer() {
   /** Runs an action; the server answers with the whole new overview. */
   async function run(fn: () => Promise<PrintOverview>) {
     try {
-      setO(await fn());
+      applyOverview(await fn());
       setErr('');
       return true;
     } catch (e) {

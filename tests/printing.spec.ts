@@ -1339,6 +1339,51 @@ test('bib & certificate: drag fields freely on the preview, resize from the corn
   }
 });
 
+test('certificate editing: an oversized resize clamps to the server font limit instead of failing to save', async ({ page }) => {
+  test.setTimeout(90_000);
+  const before = (await overview()).settings;
+  const beforeTpl = (await overview()).template;
+  try {
+    await admin.post('/api/admin/print/quick-setup', { data: { bibPaper: 'a6', certificatePaper: 'a4' } });
+    // Name at 250pt: one generous corner-drag produces >300pt. The client used to allow 400pt
+    // while the server rejects >300pt, so the save failed and the field snapped back.
+    const o = await overview();
+    const exitElements = o.template.exitElements!.map((e) => (e.kind === 'name' ? { ...e, fontPt: 250 } : e));
+    expect((await admin.put('/api/admin/print/template', { data: { exitElements } })).ok()).toBe(true);
+    const rev0 = (await overview()).rev;
+    expect(typeof rev0).toBe('number');
+
+    await page.goto('/admin');
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password').fill('admin123');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await page.goto('/admin?tab=printer&p=template');
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.getByTestId('bib-canvas-exit').scrollIntoViewIfNeeded();
+    await page.getByTestId('drag-exit-name').hover(); // the corner handle shows on hover/select
+    const corner = (await page.getByTestId('size-exit-name').boundingBox())!;
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(corner.x + 160, corner.y + 80, { steps: 8 });
+    await page.mouse.up();
+    // clamped to the server limit AND saved (not snapped back to 250, no error banner)
+    await expect.poll(async () => (await overview()).template.exitElements!.find((e) => e.kind === 'name')!.fontPt).toBe(300);
+    await expect(page.getByTestId('print-error')).toBeHidden();
+    expect((await overview()).rev).toBeGreaterThan(rev0!);
+
+    // typed size clamps the same way
+    await page.getByTestId('size-field-exit').fill('999');
+    await page.getByTestId('size-field-exit').press('Enter');
+    await page.waitForTimeout(800);
+    expect((await overview()).template.exitElements!.find((e) => e.kind === 'name')!.fontPt).toBe(300);
+    await expect(page.getByTestId('print-error')).toBeHidden();
+  } finally {
+    await admin.put('/api/admin/print/settings', { data: { layout: before.layout, exitLayout: null, numbering: before.numbering } });
+    await admin.put('/api/admin/print/template', { data: { enabled: false, elements: beforeTpl.elements, exitElements: beforeTpl.exitElements } });
+  }
+});
+
 test('bib numbers: removed registrations do not push the numbers up – the next runner gets the next free number', async () => {
   const before = (await overview()).settings.numbering;
   try {
