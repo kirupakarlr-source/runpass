@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates).
+> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates; admin bootstrap).
 
 ---
 
@@ -137,6 +137,11 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`credentials: 'include'`) and sends the chosen UI language as `x-runpass-lang` on every request.
   Safe methods (GET/PUT/DELETE) auto-retry dropped connections/server restarts; POSTs are never
   auto-retried. `FirebaseDataService` is an unconnected stub.
+- **Admin bootstrap:** `ADMIN_USERNAME`/`ADMIN_PASS` (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`;
+  values trimmed) create the named admin on first boot in both Neon and local modes, plus
+  `volunteer1/2` + `vendor1` defaults; existing passwords are never overwritten. Hosted
+  (`api/index.ts`) re-runs it idempotently per request until the admin exists, so a stale warm
+  instance can’t lose the account. Presence-only `[bootstrap] env check` logging (no values).
 - **Live updates (dynamic across pages):** every data write bumps `db.rev`. The server exposes it via
   `GET /api/revision` (ETag'd) and, locally, SSE `GET /api/events`. `MockDataService` maintains one
   shared revision feed (`subscribeEventConfig` / `subscribePublicChanges` / `subscribeVendorOrders`):
@@ -271,6 +276,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 | `DATABASE_URL` / `NEON_DATABASE_URL` | — | Neon connection string; set ⇒ Neon backend |
 | `BLOB_READ_WRITE_TOKEN` | — | Vercel Blob store token; set ⇒ hosted image uploads |
 | `PUBLIC_BASE_URL` | request host / localhost | Base URL for generated public links/QR posters |
+| `ADMIN_USERNAME` / `ADMIN_PASS` | — | First-run admin bootstrap (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`) |
 | `JWT_SECRET` | *(dev default — must set)* | Staff/runner session signing |
 | `RATE_LIMIT_FORM` / login limits | `300`/min etc. | Abuse throttling (scans exempt) |
 | `PRINT_TEMPLATE_DIR`, `PRINT_AGENT_KEY_FILE`, `PRINT_LEASE_MS`, `PRINT_AGENT_STALE_MS` | `data/templates`, `data/agent.key`, … | Printing |

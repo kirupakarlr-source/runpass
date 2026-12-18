@@ -87,14 +87,16 @@ async function pollRevision(signal?: AbortSignal): Promise<number> {
 function startLive() {
   if (liveStarted) return;
   liveStarted = true;
-  // SSE first (instant locally). EventSource auto-reconnects; onerror we start polling too.
+  // SSE first (instant locally). On Vercel serverless, SSE cannot hold — skip EventSource
+  // entirely there (it only produced failed/aborted request noise) and rely on polling.
+  const isHosted = typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.hostname);
   try {
-    const es = new EventSource('/api/events', { withCredentials: true });
-    es.addEventListener('revision', (e: MessageEvent) => {
+    const es = isHosted ? null : new EventSource('/api/events', { withCredentials: true });
+    es?.addEventListener('revision', (e: MessageEvent) => {
       const rev = Number((e as MessageEvent).data);
       if (Number.isFinite(rev)) notifyLive(rev);
     });
-    es.onerror = () => { /* browser retries SSE; polling below is the safety net */ };
+    if (es) es.onerror = () => { /* browser retries SSE; polling below is the safety net */ };
   } catch { /* no EventSource: polling only */ }
   // Polling safety net (also the primary mechanism on Vercel): cheap ETag checks.
   // Single-flight: never start a second poll while one is in flight (the previous version
