@@ -88,7 +88,8 @@ export function scratchFor(db: Db, p: Participant, slot: ScratchSlot = 'first'):
   if (!card) return undefined;
   const orderedHere = new Set((db.data.orders ?? []).filter((o) => o.participantId === p.id && o.cardId === card.id).map((o) => o.product));
   const slots = (card.products ?? []).slice(0, 3);
-  return { cardId: card.id, display: card.display ?? '', phone: card.phone, imageUrl: card.imageDataUrl ? `/api/scratch/${card.id}/image?v=${assetVersion(card.imageDataUrl)}` : null, products: slots.map((img, i) => `/api/scratch/${card.id}/products/${i}/image?v=${assetVersion(img)}`), orderable: slots.map((_, i) => Boolean(card.productVendors?.[i]?.trim())), ordered: slots.map((_, i) => orderedHere.has(i)), revealed: slotReveal(p, slot)?.cardId === card.id };
+  const serve = (v: string) => (/^https?:\/\//.test(v) ? v : undefined);
+  return { cardId: card.id, display: card.display ?? '', phone: card.phone, imageUrl: card.imageDataUrl ? (serve(card.imageDataUrl) ?? `/api/scratch/${card.id}/image?v=${assetVersion(card.imageDataUrl)}`) : null, products: slots.map((img, i) => serve(img) ?? `/api/scratch/${card.id}/products/${i}/image?v=${assetVersion(img)}`), orderable: slots.map((_, i) => Boolean(card.productVendors?.[i]?.trim())), ordered: slots.map((_, i) => orderedHere.has(i)), revealed: slotReveal(p, slot)?.cardId === card.id };
 }
 
 /** Older saves held one plain string per kind; those are the English variant, the rest starts empty. */

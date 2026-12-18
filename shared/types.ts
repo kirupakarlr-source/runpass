@@ -71,8 +71,9 @@ export interface ScratchCard {
   display: string; // legacy text message (older cards); '' when the card is image-based
   phone: string; // phone number shown under the image
   active: boolean;
-  imageDataUrl?: string; // uploaded image shown on reveal (base64 data URL)
-  products?: string[]; // up to 3 uploaded product images shown via "Display Products" (base64 data URLs)
+  imageDataUrl?: string; // uploaded image shown on reveal (base64 locally; hosted URL after Blob migration)
+  imageUrl?: string; // hosted image URL (Vercel Blob) when migrated from the local data URL
+  products?: string[]; // up to 3 uploaded product images shown via "Display Products" (base64 locally, or hosted URLs)
   productVendors?: string[]; // vendor username linked to each product (index-aligned, '' = no vendor / no Cash on Delivery button)
 }
 /** A Cash on Delivery order a runner placed from a product – it lands in that vendor's account. */
@@ -172,20 +173,27 @@ export interface BoxLabels {
 export const DEFAULT_BOX_LABELS: BoxLabels = { tshirts: 'T-shirts issued', certificates: 'Certificates issued' };
 
 export interface ShareConfigInfo {
-  permanent: { hostname: string; tokenHint: string } | null; // own Cloudflare tunnel → the same address every time
+  permanent: { hostname: string; tokenHint: string } | null; // legacy field kept for API compatibility; always null now
 }
 
+/**
+ * Public-link status. Cloudflare tunnels were removed: on Vercel the public URL is the deployment
+ * domain itself. Locally it is the configured PUBLIC_BASE_URL, else http://localhost:<API_PORT>.
+ * `state`/`mode` remain for compatibility with older clients/tests.
+ */
 export interface ShareStatus {
-  state: 'off' | 'starting' | 'live' | 'reconnecting';
-  url?: string;
-  mode?: 'temporary' | 'permanent';
-  startedAt?: string; // when the current link started
-  reconnects?: number; // times it came back by itself
+  state: 'live';
+  url: string;
+  mode: 'permanent';
+  startedAt?: string;
+  /** Legacy tunnel-watchdog fields, retained for compatibility; always undefined/0 now. */
+  reconnects?: number;
   lastReconnectAt?: string;
-  urlChangedAt?: string; // a temporary link that came back with a new address
+  urlChangedAt?: string;
   now?: string; // server time
   config?: ShareConfigInfo;
-  available?: boolean; // cloudflared installed
+  available: true;
+  source?: 'env' | 'vercel' | 'request' | 'localhost';
 }
 
 export interface AccountWarnings {
@@ -213,7 +221,7 @@ export interface DuplicateLog {
 /** Advertisement shown on user-facing pages (registration form + runner account). */
 export interface Advertisement {
   id: string; // random id
-  imageUrl: string; // base64 data URL of the uploaded photo
+  imageUrl: string; // base64 data URL locally, or a hosted Blob URL on Vercel deployments
   linkUrl: string; // URL opened when the ad is clicked
   duration: number; // seconds to display this poster (1, 5, 10, 30, 60 …)
   active: boolean; // shown or hidden
@@ -264,6 +272,10 @@ export const DEFAULT_FORM_QUESTIONS: RegQuestion[] = [
   // Emergency contact is off by default (matches the Swadeshi form); re-include it in Admin → Reg form → Questions if needed.
   { id: 'emergencyName', key: 'emergencyName', label: 'Emergency contact name', type: 'text', required: false, included: false, core: true },
   { id: 'emergencyPhone', key: 'emergencyPhone', label: 'Emergency contact phone', type: 'tel', required: false, included: false, core: true },
+  // Blood Group ships as a dynamic default question (not hard-coded into the form markup):
+  // admins can show/hide it, make it required/optional, edit its options or reorder it
+  // in Admin → Reg form → Questions.
+  { id: 'q-bloodgroup', label: 'Blood Group', type: 'choice', options: ['A+', 'A−', 'B+', 'B−', 'AB+', 'AB−', 'O+', 'O−'], required: true, included: true },
 ];
 
 export type RegisterResult =

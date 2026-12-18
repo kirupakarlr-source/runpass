@@ -38,12 +38,11 @@ export function ShareLink() {
   }
 
   if (!s) return <Card>{err || 'Loading…'}</Card>;
-  const starting = busy || s.state === 'starting';
+  const starting = false;
   const blocked = s.warnings.adminDefaultPassword;
-  const up = s.state === 'live' || s.state === 'reconnecting';
-  const perm = s.config?.permanent;
+  const up = true; // the Vercel domain is always live (no tunnel to start/stop)
 
-  const dot = s.state === 'live' ? 'bg-brand-500 shadow-[0_0_0_5px_rgb(18_183_106/0.18)]' : starting || s.state === 'reconnecting' ? 'animate-pulse bg-amber-500' : 'bg-slate-300';
+  const dot = 'bg-brand-500 shadow-[0_0_0_5px_rgb(18_183_106/0.18)]';
   return (
     <div className="space-y-4">
       <Card>
@@ -51,53 +50,30 @@ export function ShareLink() {
           <span className={`dot !h-3 !w-3 ${dot}`} />
           <div className="min-w-0 flex-1">
             <h2 className="text-[17px] font-semibold" data-testid="share-state">
-              {s.state === 'live' ? 'Link is live' : s.state === 'reconnecting' ? 'Reconnecting… (the link comes back by itself)' : starting ? 'Creating link… (up to a minute)' : 'No link yet'}
+              Link is live
             </h2>
             <p className="mt-0.5 text-sm text-slate-500">
-              An internet link to this Mac – phones and laptops open RunPass from <b className="font-semibold text-slate-700">any network</b>, Wi-Fi or mobile data.
+              RunPass is hosted on Vercel – phones and laptops open it from <b className="font-semibold text-slate-700">any network</b>, Wi-Fi or mobile data. This address never changes.
             </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            {up ? (
-              <>
-                <span className="text-[11px] font-semibold text-brand-700 uppercase tracking-wider px-2 py-1 rounded bg-brand-50">Unlimited sharing – no expiry</span>
-                {s.mode !== 'permanent' && (
-                  <Button variant="glass" disabled={busy}
-                    onClick={() => { if (confirm('Create a new link? The current link stops working and you will need to share the new one.')) act(async () => { await data.stopShare(); return data.startShare(); }); }}>
-                    New link
-                  </Button>
-                )}
-                <Button variant="danger" disabled={busy}
-                  onClick={() => { if (confirm('Stop the link? Phones using it will lose access until you create a new one.')) act(() => data.stopShare()); }}>
-                  Stop link
-                </Button>
-              </>
-            ) : (
-              <Button variant="brand" disabled={starting || blocked || s.available === false} onClick={() => act(() => data.startShare())}
-                title={blocked ? 'Change the admin password below first' : undefined}>
-                {starting ? 'Creating…' : 'Create link'}
-              </Button>
-            )}
           </div>
         </div>
         {up && s.url && (
           <>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <p className="glass-inset min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-[13px] text-slate-700" data-testid="share-url" title={s.url}>{s.url}</p>
-              <span className={`pill ${s.mode === 'permanent' ? 'pill-on' : 'pill-off'}`} data-testid="share-mode">
-                {s.mode === 'permanent' ? 'Permanent address – same QR every time' : 'Temporary address'}
+              <span className="pill pill-on" data-testid="share-mode">
+                Permanent address – same QR every time
               </span>
             </div>
             <LinkTimes s={s} />
-            {s.urlChangedAt && s.mode !== 'permanent' && (
+            {s.urlChangedAt && (
               <div className="mt-3"><Notice tone="warn" data-testid="share-url-changed">
-                The link dropped and came back on {fmtDateTime(s.urlChangedAt)} with a <b>new address</b> – share the new QR codes below. A permanent address (below) never changes.
+                The address changed on {fmtDateTime(s.urlChangedAt)} – share the new QR codes below.
               </Notice></div>
             )}
           </>
         )}
-        {blocked && !up && <div className="mt-4"><Notice tone="info">Create link unlocks once the admin password is changed (below).</Notice></div>}
-        {s.available === false && <div className="mt-4"><Notice tone="error">cloudflared is missing in runpass/bin – see README "Share link".</Notice></div>}
+        {blocked && <div className="mt-4"><Notice tone="info">Change the admin password (below) now that RunPass is on the public internet.</Notice></div>}
         {err && <div className="mt-4"><Notice tone="error" data-testid="share-error">{err}</Notice></div>}
       </Card>
 
@@ -122,17 +98,14 @@ export function ShareLink() {
         </div>
       )}
 
-      <LinkSettings s={s} act={act} busy={busy} />
 
       <Card className="text-sm text-slate-600">
         <SectionTitle title="Good to know" />
         <ul className="grid gap-3 sm:grid-cols-2">
           {[
-            ['🖥️', <>Works only while this Mac is <b>on, awake and online</b>. RunPass keeps it awake while the link is live – keep it <b>plugged in with the lid open</b> (closing the lid sleeps a MacBook).</>],
-            ['⏱️', <>Unlimited sharing – no expiry. The link stays up until you press <b>Stop link</b>: it keeps running while RunPass restarts and comes back by itself after a drop.</>],
-            ['🔁', perm
-              ? <>Your permanent address <b>{perm.hostname}</b> never changes – print the QR codes once.</>
-              : <>A temporary address <b>changes</b> if the link has to come back (Mac restarted, long internet drop). Set up a permanent address below to keep the same QR codes.</>],
+            ['🖥️', <>Hosted on <b>Vercel</b> with Neon Postgres – it stays up <b>24×7</b>, no Mac needs to be on.</>],
+            ['⏱️', <>Unlimited sharing – no expiry. The address <b>never changes</b> – print the QR codes once.</>],
+            ['🔁', <>Set <code>PUBLIC_BASE_URL</code> in Vercel env to use your own domain instead of the *.vercel.app address.</>],
             ['🔒', <>Admin and volunteer pages need their passwords. Anyone with the link can open the registration page.</>],
             ['📷', <>Phones open it with no security warning, and the scanner camera works.</>],
           ].map(([icon, t], i) => (
@@ -171,52 +144,6 @@ function LinkTimes({ s }: { s: Share }) {
         <p className="mt-2 text-xs text-slate-500" data-testid="share-reconnects">Came back by itself {s.reconnects}× (last {fmtDateTime(s.lastReconnectAt)}).</p>
       )}
     </div>
-  );
-}
-
-/** The permanent address (own Cloudflare tunnel) – same link and QR codes every time. */
-function LinkSettings({ s, act, busy }: { s: Share; act: (fn: () => Promise<Share>) => Promise<void>; busy: boolean }) {
-  const c = s.config;
-  const [open, setOpen] = useState(false);
-  const [token, setToken] = useState('');
-  const [host, setHost] = useState(c?.permanent?.hostname ?? '');
-  if (!c) return null;
-  return (
-    <Card>
-      <SectionTitle title="Link settings" sub="A permanent address that never changes." />
-      <div className="mt-5 border-t divider pt-4" data-testid="share-permanent">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-900">Permanent address {c.permanent ? <span className="pill pill-on ml-1" data-testid="share-permanent-on">on · {c.permanent.hostname}</span> : <span className="pill pill-off ml-1">off</span>}</p>
-            <p className="text-xs text-slate-500">Your own Cloudflare tunnel: the same link – and the same QR codes – every time, also after a Mac restart. Free Cloudflare account; needs a domain on Cloudflare.</p>
-          </div>
-          <Button size="sm" variant="ghost" data-testid="share-permanent-toggle" onClick={() => setOpen(!open)}>{open ? 'Hide' : c.permanent ? 'Change' : 'Set up'}</Button>
-        </div>
-        {open && (
-          <div className="mt-3 space-y-3">
-            <ol className="list-decimal space-y-1 rounded-xl bg-white/50 py-3 pl-8 pr-3 text-[13px] leading-relaxed text-slate-600">
-              <li>Sign in at <b>dash.cloudflare.com</b> (free) with a domain added to Cloudflare.</li>
-              <li><b>Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared</b>, name it <i>runpass</i>.</li>
-              <li>On the install step, copy the long <b>token</b> (the text after <code>--token</code>) and paste it below.</li>
-              <li><b>Public hostname</b>: e.g. <i>run</i> . <i>yourdomain.com</i>, service <b>HTTP</b> → <code>localhost:4000</code>. Save.</li>
-              <li>Type the same hostname below and press <b>Save</b>. A live link switches over straight away.</li>
-            </ol>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Tunnel token" type="password" autoComplete="off" data-testid="share-token" placeholder={c.permanent ? `saved (…${c.permanent.tokenHint}) – paste to replace` : 'eyJhIjoi…'} value={token} onChange={(e) => setToken(e.target.value)} />
-              <Input label="Public hostname" data-testid="share-hostname" placeholder="run.yourdomain.com" value={host} onChange={(e) => setHost(e.target.value)} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="brand" data-testid="share-permanent-save" disabled={busy || !host.trim() || (!token.trim() && !c.permanent)}
-                onClick={() => act(async () => { const r = await data.saveShareConfig({ permanent: { token: token.trim(), hostname: host.trim() } }); setToken(''); return r; })}>Save</Button>
-              {c.permanent && (
-                <Button variant="ghost" className="!text-red-600" data-testid="share-permanent-remove" disabled={busy}
-                  onClick={() => { if (confirm('Remove the permanent address? New links get a temporary trycloudflare.com address again.')) act(() => data.saveShareConfig({ permanent: null })); }}>Remove</Button>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-    </Card>
   );
 }
 

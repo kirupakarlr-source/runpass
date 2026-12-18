@@ -191,17 +191,15 @@ ends any live Share link. If `npm run dev` is already running, the app reuses it
   `osacompile -s -o "mac/Kannula Kadhal Camera.app" "mac/Kannula Kadhal Camera.applescript"`
   (then set its name/bundle id and icon — see `mac/make-icon.mjs` — and copy to /Applications).
 
-## Share link – use RunPass from any device, any network
+## Public links – Vercel domain (no tunnel)
 
-**Admin → Share link → Create link** gives a public `https://….trycloudflare.com` address
-(Cloudflare quick tunnel, `runpass/bin/cloudflared`, no account). The page shows the Volunteers,
-Admin and Registration links, each with Copy, a QR code and Share on WhatsApp. It works on Wi-Fi
-or mobile data, with no security warning, and the camera works.
+RunPass is hosted on **Vercel** (frontend + serverless API), with data in **Neon Postgres** and
+images in **Vercel Blob**. **Admin → Share link** shows the stable deployment address with QR codes
+for Volunteers, Registration and Admin (Copy / Share on WhatsApp / printable poster) — the address
+never changes. Set `PUBLIC_BASE_URL` in Vercel env to pin your own domain.
 
-- It only switches on once the admin password is no longer `admin123`. Change it on the same page.
-- The link works while this Mac is on and online. RunPass keeps the Mac awake while it's live.
-- The address changes on **New link**, after a restart or a long internet drop. Share the new one.
-- **Stop link** takes RunPass off the internet immediately.
+- Change the admin password from `admin123` before the event (the Share tab warns about it).
+- Local Mac mode (no `DATABASE_URL`) still works exactly as before: JSON file DB on `:4000`.
 
 ## Automated tests
 
@@ -256,7 +254,7 @@ Limits outside the app:
 - macOS lets only 128 new connections wait at once; with 2 000 phones connecting in the same second about 2 % of first
   attempts timed out (phones retry). To raise it (until the next restart of the Mac):
   `sudo sysctl -w kern.ipc.somaxconn=4096` – RunPass already asks for 4096.
-- The free share link (Cloudflare quick tunnel) handles roughly 200 requests in flight, and the venue's internet upload
+- On Vercel the API is serverless (60 s/function); the venue-local Mac mode has no such cap
   speed caps how fast certificates leave the Mac. For 100 000 phones over the internet at the same moment, use a
   permanent tunnel / domain, or cloud hosting.
 - Certificates: 50 / s means 100 000 in ≈ 33 minutes if everyone asks at the same second; in practice finishers arrive

@@ -1,0 +1,212 @@
+import { neon } from '@neondatabase/serverless';
+import type { Schema } from './db.ts';
+
+/**
+ * Neon (Postgres) document store — used when DATABASE_URL / NEON_DATABASE_URL is set
+ * (the Vercel deployment). The whole RunPass Schema is kept as one versioned JSON document,
+ * which preserves the existing in-memory Db contract exactly:
+ *
+ *   - Reads happen from memory after an initial load (and a refresh at the start of
+ *     serverless requests, see `beginRequest`).
+ *   - Writes go through the same write()/writeSoon()/journal() calls the file store uses.
+ *     In Neon mode journal() persists immediately (there is no background file to catch up),
+ *     and writeSoon() persists promptly but coalesced.
+ *
+ * Concurrency: every save is a compare-and-swap on `version`. If another invocation saved
+ * first, we reload + merge (append-only lists by id, participant patches by id, everything
+ * else last-write-wins for scalar/settings blocks) and retry — so simultaneous registrations
+ * and scans from different serverless instances are not lost. A process-local mutex serialises
+ * saves within one warm instance.
+ */
+
+export const neonUrl = () => (process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || '').trim();
+export const neonEnabled = () => Boolean(neonUrl());
+
+type Sql = ReturnType<typeof neon>;
+
+const TABLE_DDL = `CREATE TABLE IF NOT EXISTS runpass_state (
+  id text PRIMARY KEY,
+  version bigint NOT NULL DEFAULT 0,
+  state jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
+
+const emptySchema = (): Schema => ({ participants: [], users: [], duplicates: [], advertisements: [] });
+
+function ensureArrays(data: Schema): Schema {
+  data.participants ??= [];
+  data.users ??= [];
+  data.duplicates ??= [];
+  data.advertisements ??= [];
+  return data;
+}
+
+/** Append-only lists merged by id (used when two instances saved concurrently). */
+function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] {
+  const byId = new Map<string, T>();
+  for (const x of current) if (x.id) byId.set(x.id, x);
+  for (const item of incoming) if (item.id && !byId.has(item.id)) byId.set(item.id, item);
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of [...incoming, ...current]) {
+    if (!item.id) { out.push(item); continue; }
+    if (!seen.has(item.id)) { seen.add(item.id); out.push(byId.get(item.id) ?? item); }
+  }
+  return out;
+}
+
+/**
+ * Merge a concurrently-saved document (`theirs`) with ours (`ours`, the writer):
+ * our scalar/settings blocks win, append-only histories are unioned by id, and participant
+ * patches from the other writer are applied field-wise onto ours.
+ */
+export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema {
+  const merged: Schema = { ...theirs, ...ours };
+  merged.participants = mergeById(theirs.participants ?? [], ours.participants ?? []);
+  // Apply concurrent participant field patches (e.g. a scan recorded elsewhere) onto ours.
+  const oursById = new Map(merged.participants.map((p) => [p.id, p]));
+  for (const tp of theirs.participants ?? []) {
+    const op = oursById.get(tp.id);
+    if (!op) continue;
+    const bp = (base.participants ?? []).find((p) => p.id === tp.id);
+    for (const [k, v] of Object.entries(tp)) {
+      if (JSON.stringify((bp as any)?.[k]) !== JSON.stringify(v) && JSON.stringify((op as any)?.[k]) === JSON.stringify((bp as any)?.[k])) {
+        (op as any)[k] = v;
+      }
+    }
+  }
+  merged.users = mergeById(theirs.users ?? [], ours.users ?? []);
+  merged.duplicates = mergeById(theirs.duplicates ?? [], ours.duplicates ?? []);
+  merged.advertisements = mergeById(theirs.advertisements ?? [], ours.advertisements ?? []);
+  merged.orders = mergeById(theirs.orders ?? [], ours.orders ?? []);
+  merged.transactions = mergeById(theirs.transactions ?? [], ours.transactions ?? []);
+  merged.printJobs = mergeById(theirs.printJobs ?? [], ours.printJobs ?? []);
+  return merged;
+}
+
+export async function openNeonDb() {
+  const url = neonUrl();
+  if (!url) throw new Error('openNeonDb called without DATABASE_URL/NEON_DATABASE_URL');
+  const sql: Sql = neon(url);
+  await sql.query(TABLE_DDL);
+
+  const load = async (): Promise<{ state: Schema; version: number }> => {
+    const rows = (await sql`SELECT version, state FROM runpass_state WHERE id = 'main'`) as Array<{ version: number | string; state: Schema }>;
+    if (!rows.length) return { state: emptySchema(), version: 0 };
+    return { state: ensureArrays(rows[0].state as Schema), version: Number(rows[0].version) };
+  };
+
+  const initial = await load();
+  let data: Schema = ensureArrays(initial.state);
+  let version = initial.version;
+  let rev = 0;
+  // Deep snapshot of what we last persisted/loaded, for merge bases.
+  let persisted = JSON.stringify(data) as string;
+  let inFlight: Promise<void> | null = null;
+  let queued: Promise<void> | null = null;
+  let soon: ReturnType<typeof setTimeout> | null = null;
+
+  const persist = async (): Promise<void> => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const payload = JSON.stringify(data);
+      if (payload === persisted && attempt === 0) {
+        // Nothing changed since the last load/save.
+        if (version !== 0) return;
+      }
+      const base = JSON.parse(persisted) as Schema;
+      const rows = (await sql`
+        UPDATE runpass_state
+           SET version = version + 1, state = ${payload}::jsonb, updated_at = now()
+         WHERE id = 'main' AND version = ${version}
+        RETURNING version`) as Array<{ version: number | string }>;
+      if (rows.length) {
+        version = Number(rows[0].version);
+        persisted = payload;
+        return;
+      }
+      // Someone else saved first (or the row does not exist yet): create, or reload + merge + retry.
+      const current = await load();
+      if (current.version === 0) {
+        await sql`
+          INSERT INTO runpass_state (id, version, state) VALUES ('main', 1, ${payload}::jsonb)
+          ON CONFLICT (id) DO NOTHING`;
+        const after = await load();
+        version = after.version;
+        persisted = JSON.stringify(after.state);
+        if (after.version !== 0) {
+          data = mergeSchemas(data, after.state, base);
+          continue; // persist the merged result
+        }
+        persisted = payload;
+        return;
+      }
+      version = current.version;
+      data = mergeSchemas(data, current.state, base);
+      persisted = JSON.stringify(current.state);
+    }
+    throw new Error('[neon] could not save state after retries (concurrent writers)');
+  };
+
+  const write = (): Promise<void> => {
+    rev++;
+    if (!inFlight) {
+      inFlight = persist().finally(() => { inFlight = null; });
+      return inFlight;
+    }
+    queued ??= inFlight.then(() => { queued = null; return write(); }, () => { queued = null; return write(); });
+    return queued;
+  };
+
+  const writeSoon = () => {
+    rev++;
+    soon ??= setTimeout(() => {
+      soon = null;
+      write().catch((e) => console.error('[neon] background save failed', e));
+    }, 250);
+    if (typeof soon === 'object' && soon && 'unref' in soon) (soon as { unref: () => void }).unref();
+  };
+
+  /** Journal writes in Neon mode are durable immediately (same promise callers already await). */
+  const journal = async (entry: unknown): Promise<void> => {
+    rev++;
+    // The file store needs the full participant object in `add` to rebuild state after a crash;
+    // Neon already holds the in-memory object, so persist the document directly.
+    void entry;
+    await write();
+  };
+
+  const flushNow = async (): Promise<void> => {
+    if (soon) { clearTimeout(soon); soon = null; }
+    await write();
+  };
+
+  /**
+   * Serverless request boundary: pull the latest document before handling a request when this
+   * warm instance is stale, so reads cross-check into other invocations' writes. Cheap no-op
+   * when nothing changed locally and version matches (one SELECT per request).
+   */
+  const beginRequest = async (): Promise<void> => {
+    if (inFlight) { try { await inFlight; } catch { /* surfaced by the request itself */ } }
+    const current = await load();
+    if (current.version === version) return;
+    if (JSON.stringify(data) === persisted) {
+      data = current.state;
+      persisted = JSON.stringify(current.state);
+    } else {
+      const base = JSON.parse(persisted) as Schema;
+      data = mergeSchemas(data, current.state, base);
+      persisted = JSON.stringify(current.state);
+      version = current.version;
+      await persist();
+      return;
+    }
+    version = current.version;
+  };
+
+  const out = Object.assign({ data }, { write, writeSoon, journal, flushNow, beginRequest, rev: 0, backend: 'neon' as const });
+  Object.defineProperty(out, 'rev', { get: () => rev });
+  Object.defineProperty(out, 'data', { get: () => data, set: (v: Schema) => { data = ensureArrays(v); } });
+  return out;
+}
+
+export type NeonDb = Awaited<ReturnType<typeof openNeonDb>>;

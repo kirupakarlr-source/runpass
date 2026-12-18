@@ -42,18 +42,12 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     await expect(page.getByTestId('q-label-0')).toHaveValue('Full name'); // core questions are listed first
     await expect(page.getByTestId('q-included-0')).toBeDisabled(); // name is locked (needed for login)
 
-    // hide Gender (index 4: name, phone, dob, tshirtSize, gender), then add Blood group
+    // Blood Group ships as a dynamic default question (admin-editable like any other question)
+    const bgIndex = before.findIndex((q: { label: string }) => q.label === 'Blood Group');
+    expect(bgIndex).toBeGreaterThanOrEqual(0);
+    await expect(page.getByTestId(`q-label-${bgIndex}`)).toHaveValue('Blood Group');
+    // hide Gender (index 4: name, phone, dob, tshirtSize, gender), keep Blood Group required
     await page.getByTestId('q-included-4').uncheck();
-    await page.getByTestId('q-new-label').fill('Blood group');
-    await page.getByTestId('q-new-type').selectOption('choice');
-    await page.getByTestId('q-add-btn').click();
-    const ci = before.length; // the new question's index in the draft
-    await expect(page.getByTestId(`q-label-${ci}`)).toHaveValue('Blood group');
-    await page.getByTestId(`q-option-${ci}-0`).fill('A+');
-    await page.getByTestId(`q-add-option-${ci}`).click();
-    await page.getByTestId(`q-option-${ci}-1`).fill('B+');
-    await page.getByTestId(`q-add-option-${ci}`).click();
-    await page.getByTestId(`q-option-${ci}-2`).fill('O+');
     await page.getByRole('button', { name: 'Save questions' }).click();
     await expect(page.getByTestId('regq-status')).toContainText('Saved');
 
@@ -67,7 +61,7 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     await page.getByLabel('Date of birth').fill(p.dob);
     await page.getByRole('radio', { name: 'M', exact: true }).click();
     await page.getByTestId('register-submit').click();
-    await expect(page.getByText('Blood group is required')).toBeVisible();
+    await expect(page.getByText('Blood Group is required')).toBeVisible();
     await page.getByRole('radio', { name: 'A+', exact: true }).click();
     await page.getByTestId('register-submit').click();
     await expect(page.getByTestId('register-done')).toBeVisible();
@@ -75,18 +69,18 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     // the answer is stored on the registration (by question label, like the old form answers)
     const rows = await (await admin.get('/api/admin/participants')).json();
     const me = rows.find((x: { phone: string }) => x.phone === p.phone);
-    expect(me.answers).toMatchObject({ 'Blood group': 'A+' });
+    expect(me.answers).toMatchObject({ 'Blood Group': 'A+' });
 
     // server-side: missing required and out-of-options answers are rejected
-    const customId = before.find((q: { label: string }) => q.label === 'Blood group')?.id
-      ?? (await (await admin.get('/api/admin/reg-form/questions')).json()).questions.find((q: { label: string }) => q.label === 'Blood group').id;
+    const customId = before.find((q: { id: string }) => q.id === 'q-bloodgroup')?.id
+      ?? (await (await admin.get('/api/admin/reg-form/questions')).json()).questions.find((q: { label: string }) => q.label === 'Blood Group').id;
     const p2 = person('FormBad');
     const missing = await request.post('/api/register', { data: { ...p2, answers: {} } });
     expect(missing.status()).toBe(400);
-    expect((await missing.json()).error).toContain('Blood group is required');
+    expect((await missing.json()).error).toContain('Blood Group is required');
     const badChoice = await request.post('/api/register', { data: { ...p2, answers: { [customId]: 'ZZZ' } } });
     expect(badChoice.status()).toBe(400);
-    expect((await badChoice.json()).error).toContain('Blood group');
+    expect((await badChoice.json()).error).toContain('Blood Group');
   } finally {
     await admin.put('/api/admin/reg-form/questions', { data: { questions: before } });
   }

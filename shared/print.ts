@@ -288,7 +288,8 @@ export interface TemplateElement {
 }
 
 export interface TemplateImage {
-  file: string; // stored in data/templates/
+  file: string; // stored in data/templates/ locally; Blob pathname/url when hosted
+  url?: string; // hosted Blob URL (Vercel) when the design was migrated off local files
   mime: 'image/png' | 'image/jpeg';
   name: string; // original file name
   widthPx: number;

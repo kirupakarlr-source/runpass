@@ -254,4 +254,13 @@ function migrateStaffToVolunteer(data: Schema): boolean {
   }
   return changed;
 }
-export type Db = Awaited<ReturnType<typeof openDb>>;
+import type { NeonDb } from './neonDb.ts';
+
+/**
+ * The database handle used everywhere: either the local JSON+journal store
+ * (Mac/event-day mode) or the Neon document store (Vercel mode). Both expose the
+ * same surface; `openDb` in neonDb.ts additionally provides `beginRequest()`,
+ * which the Vercel entrypoint calls before each request.
+ */
+export type Db = Awaited<ReturnType<typeof openDb>> | NeonDb;
+export const dbHasBeginRequest = (db: Db): db is NeonDb => 'beginRequest' in db && typeof (db as NeonDb).beginRequest === 'function';

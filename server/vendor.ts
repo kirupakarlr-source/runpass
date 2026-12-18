@@ -15,14 +15,14 @@ function waTextFor(db: Db, req: Request, o: ProductOrder, imageUrl: string | nul
   const lang: TemplateLang = rawLang === 'ta' || rawLang === 'hi' ? rawLang : 'en';
   const configured = templateVariant(db, 'vendor', lang);
   const template = configured.trim() ? configured : DEFAULT_TEMPLATES.vendor[lang]; // empty = the standard order message
-  const image = imageUrl ? `${req.protocol}://${req.get('host')}${imageUrl}` : '';
+  const image = imageUrl ? (/^https?:\/\//.test(imageUrl) ? imageUrl : `${req.protocol}://${req.get('host')}${imageUrl}`) : '';
   return renderTemplate(template, { name: o.name, item: o.product + 1, placedTime: fmtTime(o.at, localeForLang(lang)), image, phone: o.phone }).trim();
 }
 
 function toView(db: Db, req: Request, o: ProductOrder): VendorOrderView {
   const card = (db.data.settings?.scratchCards ?? []).find((c) => c.id === o.cardId);
   const img = card?.active ? card.products?.[o.product] : undefined;
-  const imageUrl = img ? `/api/scratch/${o.cardId}/products/${o.product}/image?v=${assetVersion(img)}` : null;
+  const imageUrl = img ? (/^https?:\/\//.test(img) ? img : `/api/scratch/${o.cardId}/products/${o.product}/image?v=${assetVersion(img)}`) : null;
   return { ...o, imageUrl, waText: waTextFor(db, req, o, imageUrl) };
 }
 

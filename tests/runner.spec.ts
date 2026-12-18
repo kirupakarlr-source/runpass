@@ -39,7 +39,7 @@ test('form checks every answer (page and server); Age fills itself from the date
   await page.goto('/register');
   await page.getByTestId('register-submit').click();
   const errors = page.locator('.field-error');
-  await expect(errors).toHaveCount(5); // name, phone, date of birth, size, gender (emergency contact is off by default)
+  await expect(errors).toHaveCount(6); // name, phone, date of birth, size, gender, Blood Group (emergency contact is off by default)
   await page.getByLabel('Phone number').fill('98ab40-012345678');
   await expect(page.getByLabel('Phone number')).toHaveValue('9840012345'); // digits only, 10 at most
   const dob = new Date(Date.now() - (30 * 365.25 + 20) * 86_400_000).toISOString().slice(0, 10);
@@ -94,6 +94,7 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   await page.getByLabel('Date of birth').fill(d.dob);
   await page.getByRole('radio', { name: 'XL', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
+  await page.getByRole('radio', { name: 'O+', exact: true }).click();
   await page.getByTestId('register-submit').click();
   await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique QR code has been created for you – please log in to view it.');
   // credentials first (top), the registration message below them
@@ -601,9 +602,8 @@ test('Reg form tab: event name, bib start; shows the Printer certificate design 
   const genderBox = await page.getByRole('radio', { name: 'Female', exact: true }).boundingBox();
   const adBox = await page.getByTestId('ad-bar').boundingBox();
   expect(Math.round(adBox!.height)).toBe(368); // +15% more overall: was 320px (308px image + 6px glass rim top/bottom), now 356px image + rim
-  const emergencyBox = await page.locator('fieldset').boundingBox();
   expect(adBox!.y).toBeGreaterThanOrEqual(genderBox!.y + genderBox!.height - 1);
-  expect(emergencyBox!.y).toBeGreaterThanOrEqual(adBox!.y + adBox!.height - 1);
+  await expect(page.locator('fieldset')).toHaveCount(0); // emergency contact is off by default
 });
 
 test('certificate uploaded in Printer → Bib & certificate: runners get that design, with their name where the name field is placed', async ({ browser, request }) => {

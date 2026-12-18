@@ -9,6 +9,8 @@ import { rasterize, previewPng, colorPng, elementBoxes, templateSvg, usesTemplat
 import { fmtTime } from './time.ts';
 import { drawOnThread } from './renderPool.ts';
 import { pictureKey } from './pictureCache.ts';
+import { blobEnabled, storeImage, deleteStoredImage } from './blobImages.ts';
+import { put as blobPut } from '@vercel/blob';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
 import {
@@ -223,13 +225,14 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   };
   hasUploadedDesign = (kind) => {
     const img = kind === 'exit' ? template().exitImage : template().image;
-    return !!img && fs.existsSync(path.join(TEMPLATE_DIR, img.file));
+    return !!img && (Boolean(img.url) || fs.existsSync(path.join(TEMPLATE_DIR, img.file)));
   };
   /** The design for one label: the bib image for entry labels, the certificate image for exit labels. */
   function design(t = template(), kind: TemplateKind = 'entry'): Design {
     const img = kind === 'exit' ? t.exitImage : t.image;
     const fit = kind === 'exit' ? t.exitFit ?? t.fit : t.fit;
     if (!img) return { template: t, fit };
+    if (img.url) return { template: t, imageHref: img.url, fit };
     if (!imageCache.has(img.file)) {
       try {
         if (imageCache.size > 4) imageCache.clear();
@@ -703,15 +706,24 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     if (!info) return res.status(400).json({ error: 'That file is not a PNG or JPEG image' });
     if (info.width > TEMPLATE_MAX_PX || info.height > TEMPLATE_MAX_PX) return res.status(400).json({ error: `Image too large (${info.width} × ${info.height} px) – up to ${TEMPLATE_MAX_PX} px a side` });
     const name = decodeURIComponent(String(req.get('x-file-name') ?? 'template')).replace(/[^\w .()-]/g, '').slice(0, 100) || 'template';
-    fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
-    const file = `tpl-${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
-    fs.writeFileSync(path.join(TEMPLATE_DIR, file), buf);
     const k = imgKey(req);
     const t = template();
     const old = t[k];
     const other = t[k === 'image' ? 'exitImage' : 'image'];
-    if (old && old.file !== file && other?.file !== old.file) fs.rmSync(path.join(TEMPLATE_DIR, old.file), { force: true });
-    const image: TemplateImage = { file, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
+    let image: TemplateImage;
+    if (blobEnabled()) {
+      const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24);
+      const pathname = `print-templates/${k === 'exitImage' ? 'exit' : 'entry'}/${hash}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
+      const blob = await blobPut(pathname, buf, { access: 'public', contentType: info.mime, addRandomSuffix: false, cacheControlMaxAge: 3600 });
+      image = { file: pathname, url: blob.url, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
+      if (old?.url && old.url !== blob.url && other?.url !== old.url) void deleteStoredImage(old.url);
+    } else {
+      fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
+      const file = `tpl-${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
+      fs.writeFileSync(path.join(TEMPLATE_DIR, file), buf);
+      if (old && old.file !== file && other?.file !== old.file) fs.rmSync(path.join(TEMPLATE_DIR, old.file), { force: true });
+      image = { file, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
+    }
     data.print = { ...data.print, template: { ...t, [k]: image, enabled: true, ...(k === 'exitImage' ? { useForExit: true } : { useForEntry: true }) } };
     log('info', `${k === 'exitImage' ? 'Certificate' : 'Bib'} design uploaded: ${name} (${info.width} × ${info.height} px) by ${req.user!.username}`);
     await db.write();
@@ -720,6 +732,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   admin.get('/print/template/image', (req, res) => {
     const img = template()[imgKey(req)];
     if (!img) return res.status(404).json({ error: 'No image' });
+    if (img.url) return res.redirect(302, img.url);
     res.type(img.mime).set('cache-control', 'no-store').sendFile(path.join(TEMPLATE_DIR, img.file));
   });
   admin.delete('/print/template/image', h(async (req, res) => {
@@ -727,7 +740,10 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     const t = template();
     const img = t[k];
     const other = t[k === 'image' ? 'exitImage' : 'image'];
-    if (img && other?.file !== img.file) fs.rmSync(path.join(TEMPLATE_DIR, img.file), { force: true });
+    if (img && other?.url !== img.url && other?.file !== img.file) {
+      if (img.url) void deleteStoredImage(img.url);
+      else fs.rmSync(path.join(TEMPLATE_DIR, img.file), { force: true });
+    }
     data.print = { ...data.print, template: { ...t, [k]: undefined } };
     log('info', `${k === 'exitImage' ? 'Certificate' : 'Bib'} design removed by ${req.user!.username}`);
     await db.write();

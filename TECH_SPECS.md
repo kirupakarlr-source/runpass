@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026.
+> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting).
 
 ---
 
@@ -21,35 +21,36 @@ An event-day registration and runner-tracking app (built for the SWADESHI RUN, S
 It is a **single-node, local-first** system: a React frontend served by a Node/Express backend on one
 machine (typically the organiser’s Mac), with the database as JSON files on that machine’s disk.
 
-## 2. Why registration 404s on Vercel (exact diagnosis)
+## 2. Hosted deployment (Vercel + Neon + Blob) — and the old 404
 
-`https://swadeshisalemrunpass.vercel.app/register` loads the frontend, but submitting the form fails
-with **404 NOT_FOUND** from Vercel. Verified 13 Dec 2026:
+**Why registration used to 404 on Vercel:** the deployment was frontend-only (static `dist/`).
+The frontend calls same-origin `/api/*`; with no backend at that origin, Vercel returned
+404 NOT_FOUND itself — no app code or database was ever reached. Fixed by serving the API as a
+Vercel serverless function (`api/index.ts` → `server/index.ts` via `createApp`) backed by Neon.
 
-| Request | localhost:4000 | swadeshisalemrunpass.vercel.app |
+| Piece | Hosted (Vercel) | Local (Mac) |
 |---|---|---|
-| `GET /api/event` | 200 JSON (form config) | **404 NOT_FOUND** |
-| `POST /api/register` | 201/409 JSON | **404 NOT_FOUND** |
+| Frontend | Vercel static + SPA rewrite (`vercel.json`) | Express serves `dist/` on `:4000` (or Vite dev/proxy) |
+| API | `api/index.ts` (Node serverless, 60 s) | `server/index.ts` listen on `:4000` |
+| Database | **Neon Postgres** via `@neondatabase/serverless` | `data/db.json` + journal files |
+| Images (ads, scratch, products, print designs) | **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) | base64 in DB / `data/templates/` files |
+| Public links | Deployment domain (`PUBLIC_BASE_URL` or the request host) | `PUBLIC_BASE_URL` or `localhost:<port>` |
 
-**Cause:** the Vercel deployment is **frontend-only** (static Vite `dist/`). The frontend
-(`src/data/MockDataService.ts`) calls relative `/api/*` URLs on whatever origin serves it. On Vercel
-there is no backend at that origin — no serverless functions, no Express — so Vercel itself returns
-404 before any application code or database is involved. It is **not** a database error; the request
-never reaches a database.
+**Backend selection:** `DATABASE_URL` (or `NEON_DATABASE_URL`) set → Neon; otherwise the local
+JSON store. Both expose the same in-memory `Db` contract (`server/neonDb.ts` vs `server/db.ts`).
 
-`vercel.json` rewrites page routes to `index.html` (so `/register` loads on refresh) and deliberately
-excludes `/api/*` from the rewrite.
+**Neon concurrency:** the whole schema is one version-checked JSON document (`runpass_state`).
+Saves are compare-and-swap on `version`; on conflict the writer reloads, merges (append-only lists
+by id, participant patches field-wise, scalar blocks last-write-wins) and retries. The Vercel
+entrypoint calls `beginRequest()` before each request to refresh a stale warm instance.
 
-**To make a hosted deployment fully work**, the backend must run somewhere persistent and the
-frontend must reach it, e.g.:
+**Env (Vercel → Settings → Environment Variables):** `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`,
+`JWT_SECRET` required; `PUBLIC_BASE_URL` optional (see `.env.vercel.example`). Without
+`DATABASE_URL` the serverless entrypoint fails closed (500) rather than silently using an
+ephemeral file DB.
 
-1. Keep the Mac + Cloudflare tunnel model (see §7) — this is the supported event-day setup, or
-2. Deploy `server/` to a Node host with persistent disk (VPS / Render / Railway / Fly), set env
-   secrets, and point the frontend at it (today’s frontend uses same-origin `/api`, so either serve
-   `dist/` from the backend as localhost does, or add a proxy/rewrite from the Vercel domain to the
-   backend origin), or
-3. Migrate storage off the local JSON file before using serverless functions (serverless filesystems
-   are ephemeral — `data/db.json` would be lost).
+**Cloudflare was removed:** no `cloudflared`, no tunnels, no `share.ts` process management.
+Admin → Share link now renders the stable domain links + QR posters directly.
 
 ## 3. Architecture at a glance
 
@@ -57,7 +58,7 @@ frontend must reach it, e.g.:
                          ┌─────────────────────────────────────────────────────────────┐
   Phones / browsers ───▶ │  Public ingress                                           │
                          │  • LAN Wi-Fi:  https://<mac-ip>:5443  (Vite, LAN mode)      │
-                         │  • Internet:   https://<tunnel>      (Cloudflare Tunnel)   │
+                         │  • Internet:   https://<vercel-domain> (Vercel + Neon)     │
                          │  • This Mac:   http://localhost:4000 (Express + dist/)     │
                          └──────────────┬──────────────────────────────────────────────┘
                                         │  /api/*  (same-origin, cookies)
@@ -71,7 +72,7 @@ frontend must reach it, e.g.:
               ┌─────────────────────────┼──────────────────────────┐
               ▼                         ▼                          ▼
      Express API (server/)     JSON database (data/)      External services
-     REST + SSE streams        db.json + journal files    Cloudflare Tunnel
+     REST + SSE streams        Neon / JSON files          (none — see §8)
      JWT cookie auth           templates/, keys, logs     Google Sheet webhook
                                                       Web Push · Translators · CUPS printers
 
@@ -84,7 +85,7 @@ frontend must reach it, e.g.:
 |---|---|---|
 | Installed app (event day) | `/Applications/Kannula Kadhal Camera.app` (AppleScript applet; bundle/display name “Kannula Kadhal Camera”, id `com.kannulakadhalcamera.launcher`) or `./runpass` | Builds `dist/`, then `scripts/app.mjs` supervises API `:4000` (serves API **and** built frontend), phone Vite HTTPS `:5443`, printer agent, Auto-restarts crashed children. The launcher only rebrands the RunPass service in `runpass/` — that directory keeps its name. |
 | Dev | `npm run dev` | API `:4000` (`tsx watch`), Vite `:5173` (proxies `/api` → `:4000`), phone link, printer agent (concurrently). |
-| Tests | `npx playwright test` | Isolated DB (`data/e2e.json`) on API `:4100` + Vite `:5180`; fake cloudflared; auto-translate pointed at a local fake endpoint. |
+| Tests | `npx playwright test` | Isolated DB (`data/e2e.json`) on API `:4100` + Vite `:5180`; auto-translate pointed at a local fake endpoint. |
 
 The AppleScript launcher source is `mac/Kannula Kadhal Camera.applescript` (bundle
 `mac/Kannula Kadhal Camera.app`, icon `mac/KannulaKadhalCamera.icns` from `mac/make-icon.mjs`);
@@ -112,7 +113,7 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   ├── logic.ts             Validation, registration, scan, scratch, messages, backfill
 │   ├── db.ts                JSON file DB + journal (see §7)
 │   ├── auth.ts              Staff JWT cookie sessions
-│   ├── share.ts             Cloudflare Tunnel management (see §8)
+│   ├── neonDb.ts / blobImages.ts  Neon store + Blob image storage (§2, §7)
 │   ├── translate.ts         Auto-translation (MyMemory → Google fallback)
 │   ├── print.ts / printLayout.ts / pictureCache.ts   Print jobs, label/certificate rendering
 │   ├── runnerImages.ts / barcodeImage.ts             Bib/certificate/QR pictures
@@ -183,35 +184,29 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   `data/db.json.journal.N` (~1 ms) instead of rewriting the file; the whole file is saved in the
   background (`writeSoon`, throttled by file size) in pieces with an atomic rename. On startup,
   journal entries newer than the file are replayed — crash/power-loss safe. SIGINT/SIGTERM flush first.
-- **Images inside the DB:** ad posters, scratch-card images, and product photos are stored as base64
-  data URLs in `db.json` and served as binary via the image endpoints (versioned by content hash,
-  `ETag`/immutable caching). The DB file is therefore several MB with photos.
+- **Images:** locally, ad posters / scratch images / product photos are base64 data URLs in `db.json`,
+  and print designs are files in `data/templates/`. Hosted (Blob token set), uploads go to
+  **Vercel Blob** (`server/blobImages.ts`) and only the HTTPS URL is stored; legacy data URLs
+  keep working, and the image endpoints redirect to hosted URLs (
 - **Files beside the DB (`data/`, all gitignored):** uploaded print label/certificate designs
   (`data/templates/`, `PRINT_TEMPLATE_DIR`), printer-agent key (`data/agent.key`), share-link state
   (`data/share.json`) and its secret tunnel token (`data/share-config.json` — never sent to browsers),
   pid files, logs, and manual backups (`backup-*.json` copies made by tooling).
-- **No SQL, Redis, or object storage.** The API process is the single writer; scale target is
-  hundreds of thousands of in-memory participant records on one machine.
+- **Local mode is single-writer in-memory** (hundreds of thousands of records). Hosted mode uses
+  Neon CAS+merge, so multiple serverless instances stay consistent for the document-shaped writes.
 - **Backups:** CSV/Excel export + optional automatic Google Sheet copy of each registration
   (Apps Script webhook, `server/sheetBackup.ts`). Copying `data/` is a full backup.
 
-## 8. Where Cloudflare is used
+## 8. Public links (Share link) — no Cloudflare
 
-Cloudflare is **only the public tunnel** for the Admin → Share link feature (`server/share.ts`):
+Admin → Share link renders stable QR links for Volunteers / Registration / Admin from the public
+base URL: `PUBLIC_BASE_URL` env, else the request host (the Vercel deployment domain), else
+`http://localhost:<API_PORT>`. There is no tunnel process, no start/stop lifecycle, and no expiry;
+the password-change warning still applies. `GET /api/admin/share` returns
+`{ state: 'live', mode: 'permanent', url, startedAt?, now, warnings }` (legacy fields retained).
 
-- A bundled `cloudflared` binary (`bin/cloudflared`, gitignored — must be placed there or set
-  `CLOUDFLARED_BIN`) runs as its own process on the organiser’s Mac and forwards
-  `https://<tunnel-host>` → `http://localhost:4000`.
-- **Temporary mode (default):** free Quick Tunnel — random `*.trycloudflare.com` address, no account.
-  A watchdog (`share.watch`, every 10 s) keeps it alive across restarts/network drops until the
-  admin presses Stop.
-- **Permanent mode:** the admin’s own Cloudflare tunnel token + hostname (e.g. `run.example.com`),
-  stored only in `data/share-config.json`.
-- Cloudflare does **not** host the app, database, or DNS in the default setup, and Vercel is a
-  separate, frontend-only deployment (§2).
-
-Same-Wi-Fi phone access does **not** use Cloudflare: `scripts/phone.mjs` runs Vite in LAN mode on
-`:5443` with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
+Same-Wi-Fi phone access (local mode only): `scripts/phone.mjs` runs Vite in LAN mode on `:5443`
+with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
 ## 9. Messages, languages, and auto-translation
 
@@ -247,8 +242,9 @@ Same-Wi-Fi phone access does **not** use Cloudflare: `scripts/phone.mjs` runs Vi
 
 | Service | Used for | Required? |
 |---|---|---|
-| Cloudflare Tunnel (`cloudflared`) | Public share link (any-network access) | Only for Share link feature |
-| Vercel | Static frontend hosting (`swadeshisalemrunpass.vercel.app`) | No — frontend only; cannot serve registrations alone |
+| Neon Postgres (`DATABASE_URL`) | Hosted database (document store) | Yes, on Vercel |
+| Vercel Blob (`BLOB_READ_WRITE_TOKEN`) | Hosted ad/scratch/product/print-template images | Yes, on Vercel |
+| Vercel | Frontend + `api/index.ts` serverless API (`swadeshisalemrunpass.vercel.app`) | Yes, hosted mode |
 | Google Apps Script webhook | Optional Sheet backup of registrations | Optional (Admin → Reg form) |
 | MyMemory / Google Translate | Server-side message auto-translation | Optional (`RUNPASS_AUTO_TRANSLATE=off` disables) |
 | Browser Web Push (VAPID in DB) | Phone notifications to runners | Optional per runner |
@@ -265,11 +261,12 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 | `API_PORT` | `4000` | Express API + built frontend |
 | `WEB_PORT` | `5173` | Vite dev server |
 | `PHONE_PORT` | `5443` | LAN HTTPS phone link |
-| `DB_FILE` | `data/db.json` | Database file |
+| `DB_FILE` | `data/db.json` | Database file (local mode) |
+| `DATABASE_URL` / `NEON_DATABASE_URL` | — | Neon connection string; set ⇒ Neon backend |
+| `BLOB_READ_WRITE_TOKEN` | — | Vercel Blob store token; set ⇒ hosted image uploads |
+| `PUBLIC_BASE_URL` | request host / localhost | Base URL for generated public links/QR posters |
 | `JWT_SECRET` | *(dev default — must set)* | Staff/runner session signing |
 | `RATE_LIMIT_FORM` / login limits | `300`/min etc. | Abuse throttling (scans exempt) |
-| `CLOUDFLARED_BIN` | `bin/cloudflared` | Tunnel binary path |
-| `SHARE_STATE_FILE` | `data/share.json` | Share-link state |
 | `PRINT_TEMPLATE_DIR`, `PRINT_AGENT_KEY_FILE`, `PRINT_LEASE_MS`, `PRINT_AGENT_STALE_MS` | `data/templates`, `data/agent.key`, … | Printing |
 | `RUNPASS_AUTO_TRANSLATE` | on | `off` disables message auto-translation |
 | `RUNPASS_MT_BASE_URL`, `RUNPASS_MT_EMAIL` | MyMemory default | Translation provider override |
@@ -279,7 +276,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 ## 13. Security & repo hygiene
 
 - Never commit: `.env`, `data/*` (DB, keys, share token, logs, templates), `node_modules/`, `dist/`,
-  `bin/` (the cloudflared binary), `screenshots/`, `test-results/`. Enforced by `runpass/.gitignore`.
+  `bin/`, `screenshots/`, `test-results/`. Enforced by `runpass/.gitignore`.
 - Secrets live only in `.env` / `data/share-config.json` / `data/agent.key` on the event machine.
 - GitHub repo `kirupakarlr-source/runpass` contains the `runpass/` folder contents at its root.
   The QR monorepo (`/Users/kirupakar/Desktop/QR`) keeps the same code under `runpass/`; sync by
@@ -291,10 +288,10 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
   storage migration first.
 - Vercel deployment is a static frontend preview; registration and all `/api` calls need the
   Node backend (§2).
-- Public internet access depends on the organiser’s Mac being awake, online, and running the app
-  (or a permanently configured Cloudflare tunnel).
-- The `cloudflared` binary is not in git; a fresh clone must place it in `bin/` (or set
-  `CLOUDFLARED_BIN`) for Share link to work.
+- Hosted mode needs Neon (`DATABASE_URL`) + Blob (`BLOB_READ_WRITE_TOKEN`) env vars configured in
+  Vercel; without them the serverless API fails closed (500) instead of falling back to ephemeral files.
+- Local mode still depends on the organiser’s Mac being awake/on the same network (or a public
+  `PUBLIC_BASE_URL` tunnel of your own) — Cloudflare tunnels are no longer bundled.
 
 
 ## 15. Keeping this document current

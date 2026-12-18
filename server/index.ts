@@ -7,7 +7,9 @@ import bcrypt from 'bcryptjs';
 import { checkPassword, hashPassword } from './hashPool.ts';
 import crypto from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
-import { openDb, DB_FILE } from './db.ts';
+import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
+import { openNeonDb, neonEnabled } from './neonDb.ts';
+import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl } from './blobImages.ts';
 import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
 import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
@@ -15,10 +17,20 @@ import { BARCODE_PREFIX_RE, BARCODE_SUFFIX_RE, DEFAULT_BARCODE_PREFIX, DEFAULT_B
 import { mountPrinting } from './print.ts';
 import { mountRunner, DEFAULT_RUNNER_PAGE } from './runner.ts';
 import { mountVendor } from './vendor.ts';
-import * as share from './share.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
+/** Public base URL for Share links: explicit env wins, then the Vercel domain headers, then localhost. */
+function publicBaseUrl(req?: { get?: (name: string) => string | undefined; protocol?: string }): string {
+  const env = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '');
+  if (env) return env;
+  const host = req?.get?.('x-forwarded-host') || req?.get?.('host');
+  if (host) return `${(req as any).protocol === 'http' ? 'http' : 'https'}://${host}`;
+  return `http://localhost:${PORT}`;
+}
+function shareStatus(req?: { get?: (name: string) => string | undefined; protocol?: string }) {
+  return { state: 'live' as const, url: publicBaseUrl(req), mode: 'permanent' as const, now: new Date().toISOString(), available: true as const, source: process.env.PUBLIC_BASE_URL ? 'env' as const : process.env.VERCEL_URL ? 'vercel' as const : req ? 'request' as const : 'localhost' as const, config: { permanent: null } };
+}
 const PORT = Number(process.env.API_PORT ?? 4000);
 process.on('unhandledRejection', (e) => console.error('[api] background error (kept running):', e));
 process.on('uncaughtException', (e) => {
@@ -27,16 +39,9 @@ process.on('uncaughtException', (e) => {
 });
 const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'staff123'];
 
-const db = await openDb();
-// Stopping RunPass (Ctrl+C / restart): save everything first, so the next start needs no journal replay.
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(sig, () => {
-    db.flushNow().catch(() => {}).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143));
-    setTimeout(() => process.exit(1), 5000).unref();
-  });
-}
+export async function createApp(db: Db): Promise<express.Express> {
 const app = express();
-app.set('trust proxy', 'loopback'); // Vite dev proxy forwards the real client IP (xfwd)
+app.set('trust proxy', process.env.VERCEL ? true : 'loopback'); // Vite dev proxy forwards the real client IP (xfwd); Vercel terminates TLS
 app.use(['/api/admin/participants', '/api/admin/duplicates'], express.json({ limit: '1mb' })); // block / remove can carry thousands of ids
 app.use('/api/admin/runner-page', express.json({ limit: '2mb' })); // the certificate logo
 app.use('/api/admin/ads', express.json({ limit: '4mb' })); // poster photos arrive as base64 (client compresses them first)
@@ -109,6 +114,7 @@ app.get('/api/scratch/:id/image', (req, res) => {
   const card = (db.data.settings?.scratchCards ?? []).find((c) => c.id === String(req.params.id) && c.active);
   const dataUrl = card?.imageDataUrl;
   if (!card || !dataUrl) return res.status(404).json({ error: 'Not found' });
+  if (/^https?:\/\//.test(dataUrl)) return res.redirect(302, dataUrl);
   const m = dataUrl.match(/^data:([^;]+);base64,([\s\S]*)$/);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const etag = `"scratch-${assetVersion(dataUrl)}"`;
@@ -123,6 +129,7 @@ app.get('/api/scratch/:id/products/:index/image', (req, res) => {
   const idx = Number(req.params.index);
   const dataUrl = card && Number.isInteger(idx) && idx >= 0 && idx < 3 ? card.products?.[idx] : undefined;
   if (!card || !dataUrl) return res.status(404).json({ error: 'Not found' });
+  if (/^https?:\/\//.test(dataUrl)) return res.redirect(302, dataUrl);
   const m = dataUrl.match(/^data:([^;]+);base64,([\s\S]*)$/);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const etag = `"scratch-product-${assetVersion(dataUrl)}"`;
@@ -439,33 +446,17 @@ function accountWarnings(): AccountWarnings {
       .map((u) => u.username),
   };
 }
-admin.get('/share', (_req, res) => res.json({ ...share.status(), warnings: accountWarnings() }));
-admin.post('/share/start', h(async (_req, res) => {
+admin.get('/share', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
+admin.post('/share/start', (req, res) => {
   const warnings = accountWarnings();
   if (warnings.adminDefaultPassword) {
-    return res.status(409).json({ error: 'Change the admin password (admin123) before putting RunPass on the internet.', warnings });
+    return res.status(409).json({ error: 'Change the admin password (admin123) before putting RunPass on the internet.', warnings, ...shareStatus(req) });
   }
-  try {
-    res.json({ ...(await share.start(PORT)), warnings });
-  } catch (e) {
-    res.status(502).json({ error: (e as Error).message, warnings });
-  }
-}));
-admin.post('/share/stop', (_req, res) => res.json({ ...share.stop(), warnings: accountWarnings() }));
-admin.post('/share/extend', (_req, res) => {
-  try {
-    res.json({ ...share.extend(), warnings: accountWarnings() });
-  } catch (e) {
-    res.status(400).json({ error: (e as Error).message });
-  }
+  res.json({ ...shareStatus(req), warnings });
 });
-admin.put('/share/config', h(async (req, res) => {
-  try {
-    res.json({ ...(await share.setConfig(PORT, req.body ?? {})), warnings: accountWarnings() });
-  } catch (e) {
-    res.status(e instanceof share.ShareError ? 400 : 502).json({ error: (e as Error).message });
-  }
-}));
+admin.post('/share/stop', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
+admin.post('/share/extend', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
+admin.put('/share/config', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
 
 // ---------- Advertisements (admin can add unlimited posters with link + display duration) ----------
 /** Poster photos must be a base64 image (the page compresses them to ≤1600px before sending). */
@@ -486,9 +477,10 @@ admin.post('/ads', h(async (req, res) => {
     if (!linkUrl || !String(linkUrl).trim()) return res.status(400).json({ error: 'Photo and link are required' });
     const d = Number(duration);
     if (!Number.isInteger(d) || d < 1 || d > 3600) return res.status(400).json({ error: 'Duration: 1–3600 seconds' });
+    const storedImage = await storeImage(String(imageUrl), 'ads');
     const ad: Advertisement = {
       id: crypto.randomUUID(),
-      imageUrl: String(imageUrl),
+      imageUrl: storedImage,
       linkUrl: String(linkUrl),
       duration: d,
       active: true,
@@ -504,8 +496,10 @@ admin.post('/ads', h(async (req, res) => {
 admin.delete('/ads/:id', h(async (req, res) => {
   const id = String(req.params.id);
   const before = (db.data.advertisements ?? []).length;
+  const removed = (db.data.advertisements ?? []).find((a) => a.id === id);
   db.data.advertisements = (db.data.advertisements ?? []).filter((a) => a.id !== id);
   if (db.data.advertisements.length === before) return res.status(404).json({ error: 'Not found' });
+  if (removed) void deleteStoredImage(removed.imageUrl);
   await db.write();
   res.json({ ok: true });
 }));
@@ -517,7 +511,9 @@ admin.patch('/ads/:id', h(async (req, res) => {
     const { imageUrl, linkUrl, duration, active } = req.body ?? {};
     if (imageUrl !== undefined) {
       if (!validAdImage(imageUrl)) return res.status(400).json({ error: 'Please choose an image photo (PNG/JPG) – very large photos are compressed automatically.' });
-      ad.imageUrl = String(imageUrl);
+      const previous = ad.imageUrl;
+      ad.imageUrl = await storeImage(String(imageUrl), 'ads');
+      if (ad.imageUrl !== previous) void deleteStoredImage(previous);
     }
     if (linkUrl !== undefined) ad.linkUrl = String(linkUrl);
     if (duration !== undefined) {
@@ -557,17 +553,18 @@ admin.put('/scratch', h(async (req, res) => {
       })).filter((pr) => pr.img);
       if (pairs.length > 3) return res.status(400).json({ error: 'Products: up to 3 product images per card' });
       for (let pi = 0; pi < pairs.length; pi++) {
-        if (!validAdImage(pairs[pi].img)) return res.status(400).json({ error: `Product image ${pi + 1}: choose an image photo (PNG/JPG) – very large photos are compressed automatically.` });
+        if (!validAdImage(pairs[pi].img) && !isHostedImage(pairs[pi].img)) return res.status(400).json({ error: `Product image ${pi + 1}: choose an image photo (PNG/JPG) – very large photos are compressed automatically.` });
         if (pairs[pi].vendor && !db.data.users.some((u) => u.role === 'vendor' && u.username === pairs[pi].vendor)) return res.status(400).json({ error: `Product ${pi + 1} vendor "${pairs[pi].vendor}" does not exist – create the vendor account first (Vendors tab), then link it here.` });
       }
-      const products = pairs.map((pr) => pr.img);
+      const products = await Promise.all(pairs.map((pr) => storeImage(pr.img, 'scratch-products')));
       const productVendors = pairs.map((pr) => pr.vendor);
       if (!display && !phone && !imageDataUrl && !products.length) continue; // a blank row the admin added but never filled — ignore it
       if (!display && !imageDataUrl) return res.status(400).json({ error: 'Every card needs an image (or its display message)' });
-      if (imageDataUrl && !validAdImage(imageDataUrl)) return res.status(400).json({ error: 'Card image: choose an image photo (PNG/JPG) – very large photos are compressed automatically.' });
+      if (imageDataUrl && !validAdImage(imageDataUrl) && !isHostedImage(imageDataUrl)) return res.status(400).json({ error: 'Card image: choose an image photo (PNG/JPG) – very large photos are compressed automatically.' });
+      const storedCardImage = imageDataUrl ? await storeImage(imageDataUrl, 'scratch-cards') : undefined;
       let id = typeof x?.id === 'string' && keep.has(x.id) && !seen.has(x.id) ? x.id : crypto.randomUUID();
       seen.add(id);
-      cards.push({ id, display, phone, active: x?.active !== false, ...(imageDataUrl ? { imageDataUrl } : {}), ...(products.length ? { products, ...(productVendors.some(Boolean) ? { productVendors } : {}) } : {}) });
+      cards.push({ id, display, phone, active: x?.active !== false, ...(storedCardImage ? { imageDataUrl: storedCardImage } : {}), ...(products.length ? { products, ...(productVendors.some(Boolean) ? { productVendors } : {}) } : {}) });
     }
     db.data.settings = { ...db.data.settings, scratchCards: cards };
     await db.write();
@@ -709,17 +706,18 @@ mountVendor(app, db, h);
 mountPrinting(app, admin, db);
 app.use('/api/admin', admin);
 
-// The built app (npm run build / Share link). Lets phones load everything from this one port.
-// Hashed bundles are immutable-cached (instant repeat visits); everything else revalidates.
+// The built app (local mode only). On Vercel the SPA is served by the platform and
+// /api/* is routed to api/index.ts, so there is no dist/ to serve here.
 const DIST = path.resolve('dist');
-app.use(express.static(DIST, {
+const serveStatic = !process.env.VERCEL && fs.existsSync(path.join(DIST, 'index.html'));
+if (serveStatic) app.use(express.static(DIST, {
   index: false,
   setHeaders: (res, filePath) => {
     if (filePath.includes(`${path.sep}assets${path.sep}`)) res.setHeader('cache-control', 'public, max-age=31536000, immutable');
     else res.setHeader('cache-control', 'no-cache');
   },
 }));
-app.get(/^\/(?!api\/).*/, (_req, res, next) => {
+if (serveStatic) app.get(/^\/(?!api\/).*/, (_req, res, next) => {
   const index = path.join(DIST, 'index.html');
   if (fs.existsSync(index)) { res.setHeader('cache-control', 'no-cache'); res.sendFile(index); }
   else next();
@@ -734,10 +732,26 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: 'Server error' });
 });
 
-// backlog: room for thousands of phones connecting in the same second (macOS caps it at kern.ipc.somaxconn, 128 by default)
-const server = app.listen({ port: PORT, backlog: 4096 }, () => {
-  console.log(`[api] RunPass API on http://localhost:${PORT} (data: ${DB_FILE})`);
-  share.watch(PORT); // keeps the share link up for its whole time (and brings it back after a restart)
-});
-server.keepAliveTimeout = 65_000; // phones keep their connection between requests (fewer new connections in a rush)
-server.headersTimeout = 66_000;
+return app;
+}
+
+export async function listen(): Promise<void> {
+  const db: Db = neonEnabled() ? await openNeonDb() : await openDb();
+  // Stopping RunPass (Ctrl+C / restart): save everything first, so the next start needs no journal replay.
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(sig, () => {
+      db.flushNow().catch(() => {}).finally(() => process.exit(sig === 'SIGINT' ? 130 : 143));
+      setTimeout(() => process.exit(1), 5000).unref();
+    });
+  }
+  const app = await createApp(db);
+  // backlog: room for thousands of phones connecting in the same second (macOS caps it at kern.ipc.somaxconn, 128 by default)
+  const server = app.listen({ port: PORT, backlog: 4096 }, () => {
+    console.log(`[api] RunPass API on http://localhost:${PORT} (data: ${neonEnabled() ? 'Neon' : DB_FILE})`);
+  });
+  server.keepAliveTimeout = 65_000; // phones keep their connection between requests (fewer new connections in a rush)
+  server.headersTimeout = 66_000;
+}
+
+const isMain = process.argv[1] && (process.argv[1].endsWith('server/index.ts') || process.argv[1].endsWith('server/index.js'));
+if (isMain) void listen();
