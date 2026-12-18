@@ -12,7 +12,7 @@ type Run = (fn: () => Promise<PrintOverview>) => Promise<boolean>;
  * itself can be scanned), CHECK-OUT prints their CERTIFICATE (your design, with their name on it).
  * Everything else (exact positions, fonts, colours) is under "Fine-tune" below.
  */
-export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: Run; onFineTune: (label: 'entry' | 'exit') => void }) {
+export function BibCertificate({ o, run, onFineTune, fineLabel = null }: { o: PrintOverview; run: Run; onFineTune: (label: 'entry' | 'exit') => void; fineLabel?: 'entry' | 'exit' | null }) {
   const t = o.template;
   const n = o.settings.numbering;
   const on = t.enabled;
@@ -72,6 +72,7 @@ export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: 
           ]}
           designLabel="Bib design (optional)"
           onFineTune={() => onFineTune('entry')}
+          editorDisabled={fineLabel === 'entry'}
         />
         <LabelCard
           step={2} kind="exit" title="Check-out · Certificate" o={o} run={run} layout={exitLayout}
@@ -83,6 +84,7 @@ export function BibCertificate({ o, run, onFineTune }: { o: PrintOverview; run: 
           ]}
           designLabel="Certificate design"
           onFineTune={() => onFineTune('exit')}
+          editorDisabled={fineLabel === 'exit'}
         />
       </div>
     </div>
@@ -104,9 +106,10 @@ function PaperSelect({ label, value, onChange, testid, allowCustom }: { label: s
   );
 }
 
-function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLabel, onFineTune }: {
+function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLabel, onFineTune, editorDisabled = false }: {
   step: number; kind: 'entry' | 'exit'; title: string; sub: string; o: PrintOverview; run: Run; layout: PaperLayout;
   switches: { kind: TemplateElement['kind']; label: string }[]; designLabel: string; onFineTune: () => void;
+  editorDisabled?: boolean; // this label's Fine-tune editor is open: canvas/toggles/paper are read-only here
 }) {
   const t = o.template;
   const exit = kind === 'exit';
@@ -166,10 +169,10 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
       <DragPreview kind={kind} title={title} layout={layout} list={list} previewKey={previewKey}
         src={data.printPreviewUrl(kind, layout, o.settings.includeRegistrationId, tplForPreview)}
         loadBoxes={() => data.printPreviewBoxes(kind, layout, o.settings.includeRegistrationId, tplForPreview)}
-        onSave={saveList} />
+        onSave={saveList} disabled={editorDisabled} />
 
       {/* what to print */}
-      <div className="mt-4 space-y-1">
+      <div className={`mt-4 space-y-1 ${editorDisabled ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={editorDisabled || undefined}>
         <p className="eyebrow mb-1">Print on it</p>
         {switches.map((x) => (
           <Switch key={x.kind} on={isOn(x.kind)} label={x.label} testid={`${kind}-show-${x.kind}`} onChange={() => toggle(x.kind)} />
@@ -196,9 +199,11 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
 
       {/* paper */}
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <PaperSelect label="Paper" value={custom ? 'custom' : layout.paperPreset ?? 'custom'} testid={`${kind}-paper`} allowCustom
-          onChange={(v) => { if (v === 'custom') setCustomOpen(true); else { setCustomOpen(false); savePaper(applyPreset(layout, v)); } }} />
-        <div>
+        <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}>
+          <PaperSelect label="Paper" value={custom ? 'custom' : layout.paperPreset ?? 'custom'} testid={`${kind}-paper`} allowCustom
+            onChange={(v) => { if (v === 'custom') setCustomOpen(true); else { setCustomOpen(false); savePaper(applyPreset(layout, v)); } }} />
+        </div>
+        <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}>
           <span className="field-label">Orientation</span>
           <div className="segmented !p-0.5" role="radiogroup" aria-label="Orientation">
             <button type="button" role="radio" aria-checked={!landscape} aria-current={!landscape ? 'page' : undefined} className="segment !h-10 !normal-case" data-testid={`${kind}-portrait`} onClick={() => rotate(false)}>Portrait</button>
@@ -207,10 +212,10 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
         </div>
         <button type="button" className="mb-3 ml-auto text-sm font-medium text-brand-700 underline" data-testid={`${kind}-finetune`} onClick={onFineTune}>Fine-tune positions →</button>
       </div>
-      {custom && <CustomPaper kind={kind} layout={layout} onSave={(w, h, unit) => savePaper({
+      {custom && <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}><CustomPaper kind={kind} layout={layout} onSave={(w, h, unit) => savePaper({
         ...layout, unit, paperPreset: 'custom', paperWidthMm: w, paperHeightMm: h,
         printableWidthMm: layout.commandSet === 'driver' ? w : Math.min(layout.printableWidthMm, w),
-      })} />}
+      })} /></div>}
     </Card>
   );
 }
@@ -235,9 +240,12 @@ type Drag = { id: string; mode: 'move' | 'size'; px: number; py: number; dx: num
  * drag = move it anywhere, corner = bigger / smaller, arrow keys = nudge (Shift = 5 mm), centre line snaps.
  * Saves on release; the picture then redraws exactly as it will print.
  */
-function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, onSave }: {
+function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, onSave, disabled = false }: {
   kind: 'entry' | 'exit'; title: string; layout: PaperLayout; list: TemplateElement[]; src: string; previewKey: string;
   loadBoxes: () => Promise<{ boxes: PreviewBox[] }>; onSave: (next: TemplateElement[]) => Promise<boolean>;
+  /** While this label's Fine-tune editor is open, the canvas is read-only — two live editors
+   *  for the same fields must never save over each other. */
+  disabled?: boolean;
 }) {
   const W = layout.paperWidthMm, H = layout.paperHeightMm;
   const imgRef = useRef<HTMLImageElement>(null);
@@ -283,9 +291,12 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
     next = { ...next, xMm: r2(x), yMm: r2(Math.min(Math.max(0, e.yMm + d.dy), Math.max(0, H - b.h * d.scale))) };
     return next;
   }
-  async function commit(id: string, d: { dx: number; dy: number; scale: number }) {
+  async function commit(id: string, d: { dx: number; dy: number; scale: number }, force = false) {
     const e = el(id), b = boxes.find((x) => x.id === id);
     if (!e || !b || (Math.abs(d.dx) < 0.05 && Math.abs(d.dy) < 0.05 && d.scale === 1)) return;
+    // A tap or a would-be scroll starting on the canvas must not move/save the field:
+    // pointer drags commit only past ~3mm (keyboard nudges pass force=true).
+    if (!force && d.scale === 1 && Math.abs(d.dx) < 3 && Math.abs(d.dy) < 3) return;
     const n = changed(e, b, d);
     // keep the handle where it was dropped until the new picture arrives
     setBoxes((bs) => bs.map((x) => (x.id !== id ? x : { ...x, x: x.x + (n.xMm - e.xMm) - (x.w * d.scale - x.w) * (e.align === 'left' ? 0 : e.align === 'right' ? 1 : 0.5), y: n.yMm, w: x.w * d.scale, h: x.h * d.scale })));
@@ -294,6 +305,7 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
   }
 
   function down(ev: ReactPointerEvent, b: PreviewBox, mode: Drag['mode']) {
+    if (disabled) return;
     ev.preventDefault();
     ev.stopPropagation();
     const rect = imgRef.current!.getBoundingClientRect();
@@ -319,9 +331,9 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
   function key(ev: ReactKeyboardEvent, b: PreviewBox) {
     const step = ev.shiftKey ? 5 : 0.5;
     const m: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-    if (m[ev.key]) { ev.preventDefault(); commit(b.id, { dx: m[ev.key][0], dy: m[ev.key][1], scale: 1 }); }
-    if (ev.key === '+' || ev.key === '=') commit(b.id, { dx: 0, dy: 0, scale: 1.1 });
-    if (ev.key === '-') commit(b.id, { dx: 0, dy: 0, scale: 1 / 1.1 });
+    if (m[ev.key]) { ev.preventDefault(); commit(b.id, { dx: m[ev.key][0], dy: m[ev.key][1], scale: 1 }, true); }
+    if (ev.key === '+' || ev.key === '=') commit(b.id, { dx: 0, dy: 0, scale: 1.1 }, true);
+    if (ev.key === '-') commit(b.id, { dx: 0, dy: 0, scale: 1 / 1.1 }, true);
   }
 
   const ready = loaded === src;
@@ -337,11 +349,11 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
   return (
     <div>
       <div className="glass-inset grid min-h-48 place-items-center overflow-hidden p-3" onPointerDown={() => setSelected(null)}>
-        <div className="relative max-w-full touch-none select-none" data-testid={`bib-canvas-${kind}`} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div className="relative max-w-full touch-none select-none" data-testid={`bib-canvas-${kind}`} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
           <img ref={imgRef} key={previewKey} data-testid={`bib-preview-${kind}`} alt={`${title} preview`} src={src} draggable={false} onLoad={() => setLoaded(src)}
             className="block max-h-80 w-auto max-w-full rounded-md bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_6px_18px_-6px_rgb(15_23_42/0.25)]" />
           {snapped && <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-fuchsia-500" />}
-          {ready && boxes.map((b) => {
+          {ready && !disabled && boxes.map((b) => {
             const d = drag?.id === b.id ? drag : null;
             const e = el(b.id);
             if (!e) return null;

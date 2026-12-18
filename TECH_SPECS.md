@@ -148,6 +148,11 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   - Screen previews rasterise at a capped resolution for big sheets (A3) instead of full
     300dpi — printing itself is unchanged. Regression test in `tests/printing.spec.ts`
     ("certificate editing: an oversized resize clamps…").
+  - **Single-writer editing:** while a label's Fine-tune editor is open, that label's inline
+    canvas/toggles/paper controls are read-only — two live editors saving the same fields made
+    values jump and overwrite each other. Canvas drags commit only past ~3mm of movement
+    (taps/scroll attempts don't move fields), and a cancelled pointer (touch scroll takeover)
+    never commits.
 - **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
   under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
   on-screen name → QR → code exactly.

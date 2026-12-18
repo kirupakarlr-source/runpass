@@ -67,7 +67,7 @@ export function Printer() {
       )}
       {section === 'template' && (
         <div className="space-y-5" data-testid="section-template">
-          <BibCertificate o={o} run={run} onFineTune={(v) => { setFine(v); setTimeout(() => document.getElementById('fine-tune')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }} />
+          <BibCertificate o={o} run={run} fineLabel={fine} onFineTune={(v) => { setFine(v); setTimeout(() => document.getElementById('fine-tune')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }} />
           <div id="fine-tune" className="scroll-mt-20">
             {fine
               ? <LabelTemplate key={fine} o={o} run={run} initialView={fine} />

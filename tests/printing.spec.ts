@@ -1242,6 +1242,9 @@ test('bib & certificate: one click → check-in prints the bib (scannable number
     // advanced editor opens on the right label
     await page.getByTestId('exit-finetune').click();
     await expect(page.getByTestId('fields-for')).toContainText('Exit label');
+    // while Fine-tune is open, the inline canvas for that label is read-only (single writer —
+    // two live editors saving the same fields made values jump around)
+    await expect(page.getByTestId('drag-exit-name')).toBeHidden();
   } finally {
     await admin.put('/api/admin/print/settings', { data: { layout: before.layout, exitLayout: null, numbering: before.numbering } });
     await admin.put('/api/admin/print/template', { data: { enabled: false, elements: beforeTpl.elements, exitElements: beforeTpl.exitElements } });
@@ -1305,6 +1308,16 @@ test('bib & certificate: drag fields freely on the preview, resize from the corn
     await expect.poll(async () => (await name()).fontPt).toBe(30);
     await page.getByTestId('centre-entry').click();
     await expect.poll(async () => (await name()).xMm).toBe(74); // the bib is A6 landscape: 148 / 2
+
+    // a tap (press + release, no move) selects but must NOT move/save the field —
+    // touch scroll attempts starting on the canvas used to drag fields by accident
+    const tapY = (await name()).yMm;
+    const tapBox = (await page.getByTestId('drag-entry-name').boundingBox())!;
+    await page.mouse.move(tapBox.x + tapBox.width / 2, tapBox.y + tapBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    expect((await name()).yMm).toBe(tapY);
 
     // barcode: corner makes it bigger too (width and height), and it stays unrotated
     const bar = () => overview().then((o) => o.template.elements.find((e) => e.kind === 'barcode')!);
