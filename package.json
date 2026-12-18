@@ -16,6 +16,7 @@
     "dev:lan": "npm run dev",
     "start:api": "tsx server/index.ts",
     "seed": "tsx server/seed.ts",
+    "migrate-designs": "node scripts/migrate-print-designs.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "playwright test",

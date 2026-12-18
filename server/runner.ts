@@ -260,7 +260,10 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   app.get(['/api/runner/qr.png', '/api/runner/barcode.png'], h(async (req, res) => {
     const p = needRunner(req, res);
     if (!p) return;
-    if (req.query.download === '1') res.attachment(`runpass-${p.barcode}.png`);
+    if (req.query.download === '1') {
+      const safe = (p.name || 'runner').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'runner';
+      res.attachment(`${safe}-${p.barcode}.png`);
+    }
     await sendPicture(req, res, pictureKey('qr', p.barcode, p.name), 'png', () => barcodePicture(p.barcode, p.name));
   }));
   /** The certificate designed in Printer → Bib & certificate: the uploaded picture, each field where it was placed. */
@@ -365,6 +368,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   const STREAM_MAX = Number(process.env.RUNNER_STREAM_MAX) || 2000;
   let open = 0;
   app.get('/api/runner/stream', (req, res) => {
+    if (process.env.VERCEL) return res.status(204).end(); // serverless cannot hold SSE — the page polls /api/revision instead
     const p = needRunner(req, res);
     if (!p) return;
     if (open >= STREAM_MAX) return res.status(503).json({ error: 'Busy – this page checks for news every minute instead' });

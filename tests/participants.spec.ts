@@ -38,12 +38,12 @@ test('block one participant from the row menu: scans show Blocked, their login s
   const vctx = await browser.newContext({ baseURL: 'http://localhost:5180' });
   const vreq = vctx.request;
   await volunteer(vreq);
-  expect(await (await vreq.post('/api/scan/tshirt', { data: { barcode: p.barcode } })).json()).toEqual({ color: 'red', reason: 'blocked' });
-  expect(await (await vreq.post('/api/scan/certificate', { data: { barcode: p.barcode } })).json()).toEqual({ color: 'red', reason: 'blocked' });
+  expect(await (await vreq.post('/api/scan/tshirt', { data: { barcode: p.barcode } })).json()).toEqual({ color: 'red', reason: 'blocked', name: p.name });
+  expect(await (await vreq.post('/api/scan/certificate', { data: { barcode: p.barcode } })).json()).toEqual({ color: 'red', reason: 'blocked', name: p.name });
   // the volunteer screen says so
   const vp = await vctx.newPage();
   await vp.goto('/volunteer/tshirt');
-  await vp.getByLabel('Manual barcode').fill(p.barcode);
+  await vp.getByLabel('Manual code').fill(p.barcode);
   await vp.getByRole('button', { name: 'Submit' }).click();
   await expect(vp.getByTestId('scan-result')).toContainText('Blocked');
   await expect(vp.getByTestId('scan-result')).toHaveAttribute('data-color', 'red');

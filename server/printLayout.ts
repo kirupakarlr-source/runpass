@@ -1,4 +1,6 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Resvg, renderAsync } from '@resvg/resvg-js';
 import { latinWidthEm } from './barcodeImage.ts';
 import QRCode from 'qrcode';
@@ -17,13 +19,18 @@ const FONT: Record<PaperLayout['fontFamily'], string> = {
   sans: 'Helvetica, DejaVu Sans, Arial, sans-serif',
   serif: 'Times, Times New Roman, DejaVu Serif, serif',
   mono: 'Menlo, DejaVu Sans Mono, Courier New, monospace',
+  cursive: "'Great Vibes', 'Snell Roundhand', cursive",
 };
 const PT_TO_MM = 25.4 / 72;
 /**
  * Fonts: load just the three label fonts. Letting the renderer scan every font on the computer
  * takes seconds per label and would freeze the server, so that is only the fallback.
  */
-const FONT_FILES = (process.env.PRINT_FONT_FILES?.split(',') ?? [
+const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
+export const CURSIVE_FONT_FILE = path.join(FONT_DIR, 'GreatVibes-Regular.ttf');
+const bundledFonts = [CURSIVE_FONT_FILE, path.join(FONT_DIR, 'NotoSansTamil-Bold.ttf'), path.join(FONT_DIR, 'NotoSansDevanagari-Bold.ttf')]
+  .filter((f) => fs.existsSync(f));
+const FONT_FILES = [...bundledFonts, ...(process.env.PRINT_FONT_FILES?.split(',') ?? [
   '/System/Library/Fonts/Helvetica.ttc',
   '/System/Library/Fonts/Times.ttc',
   '/System/Library/Fonts/Menlo.ttc',
@@ -31,7 +38,7 @@ const FONT_FILES = (process.env.PRINT_FONT_FILES?.split(',') ?? [
   '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
   '/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf',
   '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
-]).filter((f) => fs.existsSync(f));
+])].filter((f, i, a) => fs.existsSync(f) && a.indexOf(f) === i);
 export const FONT_OPTS = FONT_FILES.length
   ? { loadSystemFonts: false, fontFiles: FONT_FILES, defaultFontFamily: 'Helvetica' }
   : { loadSystemFonts: true, defaultFontFamily: 'Helvetica' };
@@ -202,6 +209,8 @@ function designBody(kind: TemplateKind, data: TemplateData, l: PaperLayout, d: D
     }
     const text = e.kind === 'text' ? fill(e.text, data, exit) : fieldValue(e.kind, data);
     if (!text) continue; // nothing to print (e.g. no phone given)
+    // The name on a certificate is set in cursive (bundled Great Vibes); elsewhere the chosen font.
+    const fieldFamily = e.kind === 'name' && exit ? FONT.cursive : family;
     const sizeMm = e.fontPt * PT_TO_MM;
     let size = sizeMm;
     // never wider than the field (if set) or than the space inside the paper margins on each side of where it is placed –
@@ -211,15 +220,15 @@ function designBody(kind: TemplateKind, data: TemplateData, l: PaperLayout, d: D
     const hi = sideways ? H - l.marginBottomMm : W - l.marginRightMm;
     const at = sideways ? e.yMm + sizeMm * 0.6 : e.xMm;
     const room = Math.max(5, e.align === 'left' ? hi - at : e.align === 'right' ? at - lo : 2 * Math.min(at - lo, hi - at));
-    const maxW = e.widthMm > 0 ? Math.min(e.widthMm, room) : room;
-    const w0 = measure(text, size, e.bold, family);
-    if (w0 > maxW) size = Math.floor(((size * maxW) / w0) * 0.98 * 100) / 100;
+    const maxW = e.widthMm > 0 ? Math.min(Math.min(e.widthMm, room), W) : room;
+    const w0 = measure(text, size, e.bold, fieldFamily);
+    if (w0 > maxW) size = Math.max(6 * PT_TO_MM, Math.floor(((size * maxW) / w0) * 0.98 * 100) / 100);
     const anchor = e.align === 'left' ? 'start' : e.align === 'right' ? 'end' : 'middle';
-    const tw = measure(text, size, e.bold, family);
+    const tw = measure(text, size, e.bold, fieldFamily);
     const tx = e.align === 'left' ? e.xMm : e.align === 'right' ? e.xMm - tw : e.xMm - tw / 2;
     boxes?.push({ id: e.id, kind: e.kind, x: r3(tx), y: r3(e.yMm), w: r3(tw), h: r3(sizeMm * 1.2), rotate: e.rotate ?? 0 });
     let part = e.whiteBox ? box(tx, e.yMm, tw, sizeMm * 1.2) : '';
-    part += `<text x="${r3(e.xMm)}" y="${r3(e.yMm + sizeMm * 0.6 + size * 0.36)}" text-anchor="${anchor}" font-family="${family}" font-size="${r3(size)}" font-weight="${e.bold ? 700 : 400}" fill="${esc(e.color || '#000000')}">${esc(text)}</text>`;
+    part += `<text x="${r3(e.xMm)}" y="${r3(e.yMm + sizeMm * 0.6 + size * 0.36)}" text-anchor="${anchor}" font-family="${fieldFamily}" font-size="${r3(size)}" font-weight="${e.bold && e.kind !== 'name' ? 700 : 400}" fill="${esc(e.color || '#000000')}">${esc(text)}</text>`;
     body += turn(part, e.rotate, tx + tw / 2, e.yMm + sizeMm * 0.6);
   }
   return body;
@@ -266,7 +275,7 @@ export function templateSvg(kind: TemplateKind, data: TemplateData, l: PaperLayo
   } else {
     const items: Item[] = [];
     const nameMm = l.nameFontPt * PT_TO_MM;
-    const name = textItem(data.name || '(no name)', nameMm, l.nameBold, family, box.w);
+    const name = textItem(data.name || '(no name)', nameMm, l.nameBold, kind === 'exit' ? FONT.cursive : family, box.w);
     if (kind === 'exit') {
       // EXIT: the name – plus the print number (or its barcode) only when "Exit label shows" says so
       items.push(name);

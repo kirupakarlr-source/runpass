@@ -5,7 +5,7 @@ export type PrintJobStatus = 'HELD' | 'PENDING' | 'PRINTING' | 'PRINTED' | 'FAIL
 export type PrinterTransport = 'wifi' | 'bluetooth' | 'usb';
 export type HAlign = 'left' | 'center' | 'right';
 export type VAlign = 'top' | 'middle' | 'bottom';
-export type FontFamily = 'sans' | 'serif' | 'mono';
+export type FontFamily = 'sans' | 'serif' | 'mono' | 'cursive';
 export type LengthUnit = 'mm' | 'cm' | 'in' | 'm';
 
 /** Millimetres per unit. Everything is stored in mm; the page shows the unit the admin picks. */

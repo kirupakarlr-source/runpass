@@ -88,7 +88,7 @@ export function scratchFor(db: Db, p: Participant, slot: ScratchSlot = 'first'):
   if (!card) return undefined;
   const orderedHere = new Set((db.data.orders ?? []).filter((o) => o.participantId === p.id && o.cardId === card.id).map((o) => o.product));
   const slots = (card.products ?? []).slice(0, 3);
-  const serve = (v: string) => (/^https?:\/\//.test(v) ? v : undefined);
+  const serve = (v: string) => (/^https?:\/\//.test(v) && !/\.private\.blob\.vercel-storage\.com/.test(v) ? v : undefined);
   return { cardId: card.id, display: card.display ?? '', phone: card.phone, imageUrl: card.imageDataUrl ? (serve(card.imageDataUrl) ?? `/api/scratch/${card.id}/image?v=${assetVersion(card.imageDataUrl)}`) : null, products: slots.map((img, i) => serve(img) ?? `/api/scratch/${card.id}/products/${i}/image?v=${assetVersion(img)}`), orderable: slots.map((_, i) => Boolean(card.productVendors?.[i]?.trim())), ordered: slots.map((_, i) => orderedHere.has(i)), revealed: slotReveal(p, slot)?.cardId === card.id };
 }
 
@@ -590,7 +590,7 @@ export async function issueTshirt(db: Db, barcode: string, by: string): Promise<
   const p = findByCode(db, barcode);
   if (!p) return { color: 'red', reason: 'invalid' };
   if (p.blockedAt) return { color: 'red', reason: 'blocked' };
-  if (p.tshirtIssuedAt) return { color: 'amber', kind: 'tshirt', time: p.tshirtIssuedAt };
+  if (p.tshirtIssuedAt) return { color: 'amber', kind: 'tshirt', time: p.tshirtIssuedAt, name: p.name };
   p.tshirtIssuedAt = new Date().toISOString();
   p.tshirtIssuedBy = by;
   giveBib(db, p); // bib numbers in check-in order
@@ -603,11 +603,11 @@ export async function issueCertificate(db: Db, barcode: string, by: string, opts
   if (!p) return { color: 'red', reason: 'invalid' };
   if (p.blockedAt) return { color: 'red', reason: 'blocked' };
   if (!opts.anyOrder && !p.tshirtIssuedAt) return { color: 'red', reason: 'entry-not-made' };
-  if (p.certificateIssuedAt) return { color: 'amber', kind: 'certificate', time: p.certificateIssuedAt };
+  if (p.certificateIssuedAt) return { color: 'amber', kind: 'certificate', time: p.certificateIssuedAt, name: p.name };
   p.certificateIssuedAt = new Date().toISOString();
   p.certificateIssuedBy = by;
   await recordScan(db, 'EXIT', p, p.certificateIssuedAt, by, { certificateIssuedAt: p.certificateIssuedAt, certificateIssuedBy: by });
-  return { color: 'green', kind: 'certificate', time: p.certificateIssuedAt };
+  return { color: 'green', kind: 'certificate', time: p.certificateIssuedAt, name: p.name };
 }
 
 // ---------- scan points (Admin → Scan points) ----------
@@ -666,15 +666,15 @@ export async function scanAt(db: Db, id: string, barcode: string, by: string): P
   if (!pt) return { color: 'red', reason: 'removed' };
   const p = findByCode(db, barcode);
   if (!p) return { color: 'red', reason: 'invalid' };
-  if (p.blockedAt) return { color: 'red', reason: 'blocked' };
+  if (p.blockedAt) return { color: 'red', reason: 'blocked', name: p.name };
   const first = pt.after ? points.find((x) => x.id === pt.after) : undefined;
   if (first && !pointDone(p, first.id)) {
-    return first.id === 'tshirt' && id === 'certificate' ? { color: 'red', reason: 'entry-not-made' } : { color: 'red', reason: 'needs', needs: first.name };
+    return first.id === 'tshirt' && id === 'certificate' ? { color: 'red', reason: 'entry-not-made', name: p.name } : { color: 'red', reason: 'needs', needs: first.name, name: p.name };
   }
   if (id === 'tshirt') return issueTshirt(db, barcode, by);
   if (id === 'certificate') return issueCertificate(db, barcode, by, { anyOrder: true }); // the order rule was checked above
   const done = p.stamps?.[id];
-  if (done) return { color: 'amber', kind: 'point', time: done.at };
+  if (done) return { color: 'amber', kind: 'point', time: done.at, name: p.name };
   const at = new Date().toISOString();
   p.stamps = { ...p.stamps, [id]: { at, by } };
   await recordScan(db, 'SCAN', p, at, by, { stamps: p.stamps }, id);

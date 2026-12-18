@@ -84,12 +84,18 @@ async function pollRevision(signal?: AbortSignal): Promise<number> {
   return typeof body.rev === 'number' ? body.rev : liveRev;
 }
 
+/** Hosted (Vercel) pages must never open SSE: serverless functions cannot hold a stream,
+ *  so EventSource only produced failed/forbidden request noise and reconnect loops. */
+export function hostedPage(): boolean {
+  return typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.hostname);
+}
+
 function startLive() {
   if (liveStarted) return;
   liveStarted = true;
   // SSE first (instant locally). On Vercel serverless, SSE cannot hold — skip EventSource
   // entirely there (it only produced failed/aborted request noise) and rely on polling.
-  const isHosted = typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.hostname);
+  const isHosted = hostedPage();
   try {
     const es = isHosted ? null : new EventSource('/api/events', { withCredentials: true });
     es?.addEventListener('revision', (e: MessageEvent) => {
@@ -162,11 +168,13 @@ export class MockDataService implements DataService {
     await post('/api/runner/push', { subscription });
   }
   subscribeRunner(onChange: () => void): Unsubscribe {
-    const es = new EventSource('/api/runner/stream', { withCredentials: true });
-    es.addEventListener('update', onChange);
+    // Hosted: no EventSource at all (serverless can't stream — it only errored/reconnected);
+    // the revision poll below drives check-in/check-out/certificate updates just as fast.
+    const es = hostedPage() ? null : new EventSource('/api/runner/stream', { withCredentials: true });
+    es?.addEventListener('update', onChange);
     const offRev = onRevision(() => onChange()); // hosted fallback (revision feed)
     const slow = setInterval(onChange, 60_000); // in case every live line drops unnoticed
-    return () => { es.close(); offRev(); clearInterval(slow); };
+    return () => { es?.close(); offRev(); clearInterval(slow); };
   }
   subscribeEventConfig(onChange: () => void): Unsubscribe {
     return onRevision(() => onChange());

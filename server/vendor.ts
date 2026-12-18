@@ -22,7 +22,7 @@ function waTextFor(db: Db, req: Request, o: ProductOrder, imageUrl: string | nul
 function toView(db: Db, req: Request, o: ProductOrder): VendorOrderView {
   const card = (db.data.settings?.scratchCards ?? []).find((c) => c.id === o.cardId);
   const img = card?.active ? card.products?.[o.product] : undefined;
-  const imageUrl = img ? (/^https?:\/\//.test(img) ? img : `/api/scratch/${o.cardId}/products/${o.product}/image?v=${assetVersion(img)}`) : null;
+  const imageUrl = img ? (/^https?:\/\//.test(img) && !/\.private\.blob\.vercel-storage\.com/.test(img) ? img : `/api/scratch/${o.cardId}/products/${o.product}/image?v=${assetVersion(img)}`) : null;
   return { ...o, imageUrl, waText: waTextFor(db, req, o, imageUrl) };
 }
 

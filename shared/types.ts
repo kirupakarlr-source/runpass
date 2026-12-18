@@ -329,11 +329,11 @@ export interface VolunteerActivity {
 /** Only the fields the flash message needs. */
 export type ScanResult =
   | { color: 'green'; kind: 'tshirt'; time: string; name: string; tshirtSize: TshirtSize | '' }
-  | { color: 'green'; kind: 'certificate'; time: string }
+  | { color: 'green'; kind: 'certificate'; time: string; name?: string }
   | { color: 'green'; kind: 'point'; point: string; time: string; name: string }
-  | { color: 'amber'; kind: 'tshirt' | 'certificate' | 'point'; time: string }
-  | { color: 'red'; reason: 'invalid' | 'entry-not-made' | 'blocked' | 'removed' }
-  | { color: 'red'; reason: 'needs'; needs: string }; // needs = name of the point that must be scanned first
+  | { color: 'amber'; kind: 'tshirt' | 'certificate' | 'point'; time: string; name?: string }
+  | { color: 'red'; reason: 'invalid' | 'entry-not-made' | 'blocked' | 'removed'; name?: string }
+  | { color: 'red'; reason: 'needs'; needs: string; name?: string }; // needs = name of the point that must be scanned first
 
 /** One line of a batch scan response (industrial bulk mode: up to 100000 codes per request). */
 export interface BatchScanItem { barcode: string; result: ScanResult }

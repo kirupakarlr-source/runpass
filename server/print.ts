@@ -196,10 +196,10 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     return { widthMm: l.paperWidthMm, heightMm: l.paperHeightMm, preset: PAPER_PRESETS.find((x) => x.id === l.paperPreset)?.label ?? '' };
   };
   /** The drawing for one label: one piece (no uploaded background), or background + this runner's layer. */
-  function drawing(kind: 'entry' | 'exit', data: TemplateData) {
+  async function drawing(kind: 'entry' | 'exit', data: TemplateData) {
     const l = layoutFor(kind);
     const lw = { ...l, printableWidthMm: l.paperWidthMm };
-    const d = design(template(), kind);
+    const d = await design(template(), kind);
     const layered = usesTemplate(kind, d) && !!d.imageHref;
     return {
       l, layered,
@@ -212,7 +212,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   const widthFor = (l: { paperWidthMm: number; paperHeightMm: number }, longest: number) =>
     l.paperWidthMm >= l.paperHeightMm ? longest : Math.round((longest * l.paperWidthMm) / l.paperHeightMm);
   async function picture(kind: 'entry' | 'exit', data: TemplateData, o: PictureOptions = {}): Promise<Buffer> {
-    const g = drawing(kind, data);
+    const g = await drawing(kind, data);
     const width = widthFor(g.l, o.longest ?? PICTURE_PX); // longest side 3840 px unless asked otherwise
     const draw = (format: 'png' | 'jpeg', quality?: number) => (g.layered
       ? drawOnThread({ op: 'layers', bgKey: g.bgKey, bgSvg: g.bg(), fgSvg: g.fg(), width, font: FONT_OPTS, format, quality })
@@ -225,7 +225,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   labelLayers = async (kind, p, longest) => {
     const s = settings();
     const data = kind === 'entry' ? entryData(p, p.tshirtIssuedAt ?? new Date().toISOString(), s) : exitData(p, p.certificateIssuedAt ?? new Date().toISOString(), s);
-    const g = drawing(kind, data);
+    const g = await drawing(kind, data);
     const width = widthFor(g.l, longest);
     const top = await drawOnThread({ op: 'overlay', fgSvg: g.fg(), width, font: FONT_OPTS });
     return { layered: g.layered, bgKey: g.bgKey, width: top.w, height: top.h, top: top.buf, box: top.box!, background: () => drawOnThread({ op: 'svg', svg: g.bg(), width, font: FONT_OPTS, format: 'jpeg', quality: 85 }).then((r) => r.buf) };
@@ -234,12 +234,31 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     const img = kind === 'exit' ? template().exitImage : template().image;
     return !!img && (Boolean(img.url) || fs.existsSync(path.join(TEMPLATE_DIR, img.file)));
   };
-  /** The design for one label: the bib image for entry labels, the certificate image for exit labels. */
-  function design(t = template(), kind: TemplateKind = 'entry'): Design {
+  /** The design for one label: bib image for entry, certificate image for exit.
+   *  Hosted (Blob) designs are fetched server-side and embedded as data URLs — resvg cannot
+   *  fetch private blob URLs itself (that was the blank-certificate bug). */
+  async function design(t = template(), kind: TemplateKind = 'entry'): Promise<Design> {
     const img = kind === 'exit' ? t.exitImage : t.image;
     const fit = kind === 'exit' ? t.exitFit ?? t.fit : t.fit;
     if (!img) return { template: t, fit };
-    if (img.url) return { template: t, imageHref: img.url, fit };
+    if (img.url) {
+      const cacheKey = `url:${img.url}`;
+      if (!imageCache.has(cacheKey)) {
+        try {
+          const signed = await presignedGetUrl(img.url);
+          const target = signed ?? img.url;
+          const res = await fetch(target);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (imageCache.size > 4) imageCache.clear();
+          imageCache.set(cacheKey, `data:${img.mime};base64,${buf.toString('base64')}`);
+        } catch (e) {
+          console.warn('[print] design fetch failed, printing without background:', (e as Error).message);
+          return { template: t, fit };
+        }
+      }
+      return { template: t, imageHref: imageCache.get(cacheKey), fit };
+    }
     if (!imageCache.has(img.file)) {
       try {
         if (imageCache.size > 4) imageCache.clear();
@@ -499,7 +518,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     let raster;
     let image: Buffer | undefined;
     try {
-      const d = design(template(), job.template);
+      const d = await design(template(), job.template);
       if (s.layout.commandSet === 'driver') {
         // Office printers: the whole page in full colour at the printer's resolution
         image = colorPng(job.template, job.data, { ...s.layout, printableWidthMm: s.layout.paperWidthMm }, { offset: true, design: d });
@@ -647,8 +666,8 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     }
     const sample = sampleData(kind, withReg);
     if (layout.commandSet === 'driver') layout = { ...layout, printableWidthMm: layout.paperWidthMm };
-    if (req.query.boxes === '1') return res.set('cache-control', 'no-store').json({ boxes: kind === 'calibration' ? [] : elementBoxes(kind, sample, layout, design(tpl, kind)) });
-    res.type('png').set('cache-control', 'no-store').send(previewPng(kind, sample, layout, design(tpl, kind), req.query.shift === '1'));
+    if (req.query.boxes === '1') return res.set('cache-control', 'no-store').json({ boxes: kind === 'calibration' ? [] : elementBoxes(kind, sample, layout, await design(tpl, kind)) });
+    res.type('png').set('cache-control', 'no-store').send(previewPng(kind, sample, layout, await design(tpl, kind), req.query.shift === '1'));
   }));
 
   // Start the numbers again from "from", in check-in order (labels already printed will no longer match).
@@ -768,7 +787,9 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     const t = template();
     const img = t[k];
     const other = t[k === 'image' ? 'exitImage' : 'image'];
-    if (img && other?.url !== img.url && other?.file !== img.file) {
+    // Skip unlinking only when the OTHER design literally shares this image (same hosted URL or same file).
+    const shared = Boolean(other && ((other.url && other.url === img?.url) || (other.file && other.file === img?.file)));
+    if (img && !shared) {
       if (img.url) void deleteStoredImage(img.url);
       else fs.rmSync(path.join(TEMPLATE_DIR, img.file), { force: true });
     }
@@ -1020,7 +1041,7 @@ function parseLayout(raw: unknown, base: PaperLayout): { layout: PaperLayout } |
     pick('hAlign', ['left', 'center', 'right']) ??
     pick('vAlign', ['top', 'middle', 'bottom']) ??
     pick('barcodePosition', ['below-name', 'above-name']) ??
-    pick('fontFamily', ['sans', 'serif', 'mono']) ??
+    pick('fontFamily', ['sans', 'serif', 'mono', 'cursive']) ??
     pick('commandSet', ['generic', 'epson', 'driver']) ??
     pick('unit', ['mm', 'cm', 'in', 'm']) ??
     pick('paperPreset', ['custom', ...PAPER_PRESETS.map((p) => p.id)]);

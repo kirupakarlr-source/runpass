@@ -66,6 +66,45 @@ ephemeral file DB.
 **Cloudflare was removed:** no `cloudflared`, no tunnels, no `share.ts` process management.
 Admin → Share link now renders the stable domain links + QR posters directly.
 
+**Dec 2026 fix pass (blank certificate, broken thumbnails, random Forbidden, scanner feedback):**
+
+- **Certificate rendered blank on Vercel** — three compounding causes, all fixed:
+  1. The uploaded design was passed to resvg as `<image href="https://…private.blob…">`, which
+     resvg cannot fetch (private URL → 403) → the design's bytes are now fetched server-side
+     (presigned GET) and **embedded as a data URL** (`design()` in `server/print.ts` is async).
+  2. Vercel containers have **no system fonts**, so with `loadSystemFonts:false` and no matching
+     files, resvg drew no text at all. Fonts are now **bundled** in `server/fonts/` (Great Vibes
+     cursive + Noto Sans Tamil/Devanagari) and force-included in the function bundle via
+     `includeFiles: server/fonts/**` in `vercel.json`. System fonts are still preferred locally.
+  3. A saved field `widthMm` larger than the paper (663 mm on A4) collapsed shrink-to-fit.
+     Widths are clamped to the paper at render and the shrink floor is 6 pt.
+- **Certificate name is cursive:** the exit-label name (template or plain layout) is always set
+  in bundled **Great Vibes** (`FONT.cursive` in `server/printLayout.ts`); `cursive` is also a
+  selectable layout font. The one-time design migration is `npm run migrate-designs`
+  (`scripts/migrate-print-designs.mjs`): uploads the local bib/certificate designs to Blob via
+  the admin API, copies both paper layouts, and copies field placements clamped to the paper.
+- **Ad/scratch thumbnails 403'd:** private Blob URLs were returned raw to browsers in a few
+  places (`scratchFor`, vendor order views, Admin ads preview). Private-blob values now always
+  route through the `/api/…/image` endpoints (presigned redirect); only public URLs are served direct.
+- **"Forbidden" / streaming errors:** (a) the runner page opened an SSE `EventSource` to
+  `/api/runner/stream` even on Vercel, where serverless functions cannot hold streams —
+  hosted pages now skip SSE entirely (`hostedPage()` in `src/data/MockDataService.ts`, revision
+  polling drives updates) and the server answers `204` on Vercel as a backstop.
+  (b) The session signing key was derived from a different env-var order than the DB layer
+  used, so env reshuffles silently invalidated sessions — it now derives from the **same
+  resolved Postgres URL** (`resolvePostgresUrl()`, sslmode-stripped) on every instance.
+  Role mismatches (403) now say which portal to sign in as.
+- **Scanner feedback for every scan:** audio is unlocked on first gesture and resumed per beep
+  (camera scans have no gesture, so beeps were silently suspended); every `ScanResult` carries
+  the runner's `name` (green/amber/red); a code the server doesn't answer still shows a red
+  "No result from server" outcome (and can't stay silently queued); an expired session mid-scan
+  now shows a persistent **“Session ended — sign in again”** banner instead of a silent redirect.
+- **QR download filename** is `<RegisteredName>-<code>.png` (client `downloadQrPng` and the
+  server `?download=1` attachment name), so downloaded QRs are recognisable by person.
+- **Template-image delete bug:** removing a local design file was skipped whenever the other
+  design had no hosted URL (`undefined !== undefined` guard) — files leaked on disk. Fixed with
+  an explicit shared-image check. Regression tests: `tests/cert-download-stream.spec.ts`.
+
 ## 3. Architecture at a glance
 
 ```

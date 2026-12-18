@@ -5,6 +5,6 @@
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/index.ts": { "maxDuration": 60, "memory": 1024 }
+    "api/index.ts": { "maxDuration": 60, "memory": 1024, "includeFiles": "server/fonts/**" }
   }
 }

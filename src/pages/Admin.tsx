@@ -271,6 +271,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
     try {
       const res = await data.adminScan(r.id, point);
       if (res.color === 'red') setActErr(res.reason === 'entry-not-made' ? `${r.name}: check them in first.` : res.reason === 'blocked' ? `${r.name} is blocked.` : `${r.name}: ${'needs' in res ? `scan ${res.needs} first` : 'not possible'}.`);
+      else onRefresh?.(); // static list: reload once so the badge flips at once, like block/remove
     } catch (e) {
       setActErr((e as Error).message);
     }

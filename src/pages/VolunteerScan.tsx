@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { pointTitle, useScanPoints } from '../scanPoints.ts';
 import { data } from '../data/index.ts';
 import { ApiError } from '../data/MockDataService.ts';
@@ -21,23 +21,34 @@ const BULK_CHUNK = 1000; // codes per batch request (server accepts up to 100000
 const SAME_CODE_GAP_MS = 4000;
 
 function toFlash(mode: Mode, r: ScanResult, title: string): Flash {
+  const name = r.name || '';
   if (r.color === 'red') {
-    if (r.reason === 'blocked') return { color: 'red', lines: ['Blocked', 'Do not admit – see the organiser'] };
-    if (r.reason === 'needs') return { color: 'red', lines: [`${r.needs} not done yet`, `Scan at ${r.needs} first`] };
+    if (r.reason === 'blocked') return { color: 'red', lines: ['Blocked', ...(name ? [name] : []), 'Do not admit – see the organiser'] };
+    if (r.reason === 'needs') return { color: 'red', lines: [`${r.needs} not done yet`, ...(name ? [name] : []), `Scan at ${r.needs} first`] };
     if (r.reason === 'removed') return { color: 'red', lines: ['Scan point removed', 'Go back and choose another'] };
-    return { color: 'red', lines: [r.reason === 'entry-not-made' ? 'Entry Not Made' : 'Invalid QR code'] };
+    if (r.reason === 'entry-not-made') return { color: 'red', lines: ['Entry Not Made', ...(name ? [name] : []), 'Scan at check-in first'] };
+    return { color: 'red', lines: ['Invalid QR code'] };
   }
   if (r.color === 'amber')
-    return { color: 'amber', lines: [mode === 'tshirt' ? `Already issued at ${fmtTime(r.time)}` : mode === 'certificate' ? `Certificate already issued at ${fmtTime(r.time)}` : `Already scanned here at ${fmtTime(r.time)}`] };
+    return { color: 'amber', lines: [mode === 'tshirt' ? `Already issued at ${fmtTime(r.time)}` : mode === 'certificate' ? `Certificate already issued at ${fmtTime(r.time)}` : `Already scanned here at ${fmtTime(r.time)}`, ...(name ? [name] : [])] };
   if (r.kind === 'tshirt') return { color: 'green', lines: ['Entry Made', fmtTime(r.time), r.name || '(no name given)', `T-Shirt: ${r.tshirtSize || 'size not given'}`] };
   if (r.kind === 'point') return { color: 'green', lines: [`${title} ✓`, fmtTime(r.time), r.name || '(no name given)'] };
-  return { color: 'green', lines: ['Finished 5 Kms', fmtTime(r.time), 'Issue Certificate'] };
+  return { color: 'green', lines: ['Finished 5 Kms', fmtTime(r.time), r.name || '(no name given)', 'Issue Certificate'] };
 }
 
 let audio: AudioContext | null = null;
+/** Browsers start AudioContext suspended until a user gesture — unlock it on the first
+ *  tap/keypress so camera-scan beeps (no gesture involved) are actually heard. */
+function unlockAudio() {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') void audio.resume();
+  } catch { /* audio not available */ }
+}
 function feedback(color: Flash['color']) {
   try {
     audio ??= new AudioContext();
+    if (audio.state === 'suspended') void audio.resume();
     const tones = color === 'green' ? [880] : color === 'amber' ? [520, 520] : [220, 220, 220];
     tones.forEach((f, i) => {
       const o = audio!.createOscillator();
@@ -61,7 +72,17 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
   const titleRef = useRef(title);
   titleRef.current = title;
   const [user] = useSession();
-  const nav = useNavigate();
+  const [sessionEnded, setSessionEnded] = useState(false);
+  // Unlock audio on first interaction (see unlockAudio) — camera scans have no gesture.
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
   const [shown, setShown] = useState<Shown[]>([]);
   const [count, setCount] = useState({ ok: 0, all: 0 });
   const [manual, setManual] = useState('');
@@ -91,6 +112,14 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
     timers.current.add(t);
   }, []);
 
+  /** Session died mid-scan (401/403): never swallow scans silently — say so, beep, and
+   *  offer the sign-in again instead of an unexplained redirect. */
+  const sessionLost = useCallback((code: string) => {
+    setSessionEnded(true);
+    feedback('red');
+    show(code, { color: 'red', lines: ['Session ended', 'Sign in again to keep scanning'] });
+  }, [show]);
+
   const flush = useCallback(async () => {
     if (flushing.current) return;
     flushing.current = true;
@@ -102,22 +131,36 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
           items = await data.scanBatch(mode, batch);
         } catch (e) {
           for (const code of batch) queued.current.delete(code);
-          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return nav('/volunteer/login', { replace: true });
+          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+            sessionLost(batch[0] ?? '');
+            return; // banner + sign-in link stay on this page; queued codes can be re-scanned after sign-in
+          }
           for (const code of batch) show(code, { color: 'red', lines: ['Error', (e as Error).message] });
           feedback('red');
           continue;
         }
+        const answered = new Set<string>();
         for (const { barcode, result } of items) {
-          queued.current.delete(barcode);
-          show(barcode, toFlash(mode, result, titleRef.current));
+          const code = barcode.trim().toUpperCase();
+          answered.add(code);
+          queued.current.delete(code);
+          show(code || barcode, toFlash(mode, result, titleRef.current));
         }
+        // Defensive: any code the server did not answer must still get a visible outcome
+        // (and must not stay "queued" forever, which would silence later scans of it).
+        for (const code of batch) {
+          if (answered.has(code)) continue;
+          queued.current.delete(code);
+          show(code, { color: 'red', lines: ['No result from server', 'Scan this code again'] });
+        }
+        if (items.length < batch.length) feedback('red');
         // one beep per batch (worst colour wins) instead of a beep per code
         feedback(items.some((i) => i.result.color === 'red') ? 'red' : items.some((i) => i.result.color === 'amber') ? 'amber' : 'green');
       }
     } finally {
       flushing.current = false;
     }
-  }, [mode, nav, show]);
+  }, [mode, show, sessionLost]);
   const flushRef = useRef(flush);
   flushRef.current = flush;
   const scheduled = useRef(false);
@@ -190,7 +233,12 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
       }
       setBulkMsg(bulkStop.current ? `Stopped — ${done} of ${codes.length} scanned.` : `Done — ${done} scanned: ${ok} ✓, ${amber} already done, ${red} problems.`);
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return nav('/volunteer/login', { replace: true });
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        setBulkMsg(`Session ended after ${done} of ${codes.length} — sign in again (banner above), then run the remaining codes.`);
+        setSessionEnded(true);
+        feedback('red');
+        return;
+      }
       setBulkMsg(`Stopped after ${done} of ${codes.length}: ${(e as Error).message}`);
     } finally {
       setBulkBusy(false);
@@ -214,6 +262,12 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
           </span>
         </div>
       </header>
+      {sessionEnded && (
+        <div className="mx-3 mt-2 flex items-center justify-between gap-3 rounded-2xl bg-red-700 px-4 py-3 text-white shadow-lg" role="alert" data-testid="session-ended">
+          <p className="text-sm font-semibold">Session ended — scans can't be saved until you sign in again.</p>
+          <Link to="/volunteer/login" className="btn btn-sm shrink-0 bg-white font-bold text-red-800 hover:bg-red-50">Sign in again</Link>
+        </div>
+      )}
       <div className="mx-3 mt-2 flex gap-2" role="group" aria-label="Scan mode">
         <button type="button" aria-pressed={viewMode === 'camera'} onClick={() => setViewMode('camera')} data-testid="scan-mode-camera"
           className={`btn min-h-11 flex-1 ${viewMode === 'camera' ? 'btn-brand' : 'btn-glass'}`}>📷 Camera — many at once</button>

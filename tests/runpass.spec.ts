@@ -177,7 +177,7 @@ test('unknown barcode = Invalid; volunteer cannot reach admin endpoints', async 
   await page.getByRole('link', { name: 'Issue T-Shirt' }).click();
   const res = await scan(page, 'RUN-NOTREAL1');
   await expect(res).toHaveAttribute('data-color', 'red');
-  await expect(res).toContainText('Invalid barcode');
+  await expect(res).toContainText('Invalid QR code');
   const r = await page.context().request.get('/api/admin/participants');
   expect(r.status()).toBe(403);
 });
@@ -627,7 +627,9 @@ test('Scan points: choose how many (up to 100), name each, set the order rule â€
     await vctx.close();
 
     // Admin: counts, the point's own list, the badge in the table
+    // (Registrations is a static list â€” Refresh reloads it before the totals are checked.)
     await page.getByRole('button', { name: 'registrations', exact: true }).click();
+    await page.getByTestId('registrations-refresh').click();
     await expect(page.getByTestId(`total-point-${water}`)).toHaveText(/^[1-9]\d*$/);
     await page.getByTestId(`total-point-${water}-tile`).click();
     await expect(page).toHaveURL(new RegExp(`list=${water}`));

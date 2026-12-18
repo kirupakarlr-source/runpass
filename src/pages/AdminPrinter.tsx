@@ -870,7 +870,7 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
               </select></label>
             <label className="block min-w-0"><span className="field-label">Font</span>
               <select className={sel} data-testid="layout-fontFamily" value={draft.fontFamily} onChange={(e) => set('fontFamily', e.target.value as PaperLayout['fontFamily'])}>
-                <option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option>
+                <option value="sans">Sans</option><option value="serif">Serif</option><option value="mono">Mono</option><option value="cursive">Cursive</option>
               </select></label>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

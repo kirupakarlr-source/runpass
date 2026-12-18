@@ -150,7 +150,7 @@ export default function Advertisements() {
               <div className="space-y-3" data-testid="ads-list">
                 {ads.map((a) => (
                   <div key={a.id} className="glass-inset flex gap-3 p-3" data-testid="ad-item">
-                    <img src={a.imageUrl} alt="Ad" className="h-16 w-20 object-cover rounded-xl" />
+                    <img src={a.imageUrl.startsWith('http') && !a.imageUrl.includes('.private.blob.') ? a.imageUrl : `/api/ads/${a.id}/image`} alt="Ad" className="h-16 w-20 object-cover rounded-xl" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <input className="field !h-8 min-w-0 flex-1 !px-2.5 !text-xs font-mono" aria-label={`Destination link for ad ${a.id}`}

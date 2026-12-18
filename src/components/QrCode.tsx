@@ -82,7 +82,8 @@ export async function downloadQrPng(value: string, name = '') {
   ctx.fillText(value, out.width / 2, strip + qrCanvas.height + 38);
   const a = document.createElement('a');
   a.href = out.toDataURL('image/png');
-  a.download = `${value}-qr.png`;
+  const safeName = clean.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+  a.download = safeName ? `${safeName}-${value}.png` : `${value}-qr.png`;
   a.click();
 }
 
