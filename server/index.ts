@@ -119,14 +119,27 @@ app.get('/api/event', (_req, res) => {
     Poster images are served as separate cacheable files (below), not inline base64 — the list
     stays a few hundred bytes and browsers cache each poster after first load. */
 const adVersion = assetVersion;
-/** Ad links stored without a scheme ("www.google.com") would resolve against this origin
- *  (vercel.app/www.google.com!) — always serve/store an absolute http(s) URL. */
+/** Each ad redirects to ITS OWN destination, preserved exactly as entered.
+ *  Only a missing scheme is completed ("www.shop.example/x" -> "https://www.shop.example/x");
+ *  an explicit http(s) URL — path, query and all — is stored and served byte-for-byte.
+ *  Bare values previously resolved against this origin (vercel.app/www...) — never again. */
 const absolutizeAdLink = (raw: string): string => {
   const v = String(raw ?? '').trim();
   if (!v) return v;
   if (/^https?:\/\//i.test(v)) return v;
   if (v.startsWith('//')) return `https:${v}`;
   return `https://${v}`;
+};
+/** Valid destination for saving: must parse as http(s), or as a bare domain/path to complete. */
+const validAdLink = (raw: unknown): string | null => {
+  const v = String(raw ?? '').trim();
+  if (!v || v.length > 2000 || /\s/.test(v)) return null;
+  try {
+    const u = new URL(absolutizeAdLink(v));
+    return u.protocol === 'http:' || u.protocol === 'https:' ? absolutizeAdLink(v) : null;
+  } catch {
+    return null;
+  }
 };
 app.get('/api/ads', (req, res) => {
   const ads = (db.data.advertisements ?? []).filter((a) => a.active);
@@ -514,14 +527,15 @@ admin.post('/ads', h(async (req, res) => {
   try {
     const { imageUrl, linkUrl, duration } = req.body ?? {};
     if (!validAdImage(imageUrl)) return res.status(400).json({ error: 'Please choose an image photo (PNG/JPG) – very large photos are compressed automatically.' });
-    if (!linkUrl || !String(linkUrl).trim()) return res.status(400).json({ error: 'Photo and link are required' });
+    const cleanLink = validAdLink(linkUrl);
+    if (!cleanLink) return res.status(400).json({ error: 'Link: enter the exact website this ad opens to, e.g. https://www.yourshop.example/offer (or www.yourshop.example)' });
     const d = Number(duration);
     if (!Number.isInteger(d) || d < 1 || d > 3600) return res.status(400).json({ error: 'Duration: 1–3600 seconds' });
     const storedImage = await storeImage(String(imageUrl), 'ads');
     const ad: Advertisement = {
       id: crypto.randomUUID(),
       imageUrl: storedImage,
-      linkUrl: absolutizeAdLink(String(linkUrl)),
+      linkUrl: cleanLink,
       duration: d,
       active: true,
       createdAt: new Date().toISOString(),
@@ -555,7 +569,11 @@ admin.patch('/ads/:id', h(async (req, res) => {
       ad.imageUrl = await storeImage(String(imageUrl), 'ads');
       if (ad.imageUrl !== previous) void deleteStoredImage(previous);
     }
-    if (linkUrl !== undefined) ad.linkUrl = absolutizeAdLink(String(linkUrl));
+    if (linkUrl !== undefined) {
+      const cleanLink = validAdLink(linkUrl);
+      if (!cleanLink) return res.status(400).json({ error: 'Link: enter the exact website this ad opens to, e.g. https://www.yourshop.example/offer' });
+      ad.linkUrl = cleanLink;
+    }
     if (duration !== undefined) {
       const d = Number(duration);
       if (!Number.isInteger(d) || d < 1 || d > 3600) return res.status(400).json({ error: 'Duration: 1–3600 seconds' });

@@ -15,6 +15,7 @@ export default function Advertisements() {
   const [draft, setDraft] = useState<{ imageUrl: string; linkUrl: string; duration: number }>({
     imageUrl: '', linkUrl: '', duration: 10,
   });
+  const [editingLink, setEditingLink] = useState<Record<string, string>>({});
   const [durationText, setDurationText] = useState('10');
   const [preview, setPreview] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -48,6 +49,21 @@ export default function Advertisements() {
     try {
       await data.removeAd(id);
       setAds((all) => all.filter((a) => a.id !== id));
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveLink(id: string) {
+    const link = (editingLink[id] ?? '').trim();
+    if (!link) { setErr('Link: enter the exact website this ad opens to'); return; }
+    setBusy(true); setErr('');
+    try {
+      const updated = await data.saveAd({ id, linkUrl: link });
+      setAds((all) => all.map((a) => (a.id === id ? updated : a)));
+      setEditingLink((m) => { const next = { ...m }; delete next[id]; return next; });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -95,9 +111,10 @@ export default function Advertisements() {
                 </div>
               )}
             </label>
-            <Input label="Link (opened when tapped)" value={draft.linkUrl}
+            <Input label="Link (opened when tapped) — this ad’s exact destination" value={draft.linkUrl}
               onChange={(e) => setDraft({ ...draft, linkUrl: e.target.value })}
-              placeholder="https://example.com/offer" />
+              placeholder="https://www.yourshop.example/offer"
+              hint="Runners go exactly here when they tap this poster. A bare domain like www.yourshop.example is completed to https:// automatically." />
             <div className="mt-4">
               <span className="field-label">Display duration (seconds)</span>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -135,8 +152,19 @@ export default function Advertisements() {
                   <div key={a.id} className="glass-inset flex gap-3 p-3" data-testid="ad-item">
                     <img src={a.imageUrl} alt="Ad" className="h-16 w-20 object-cover rounded-xl" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-900 truncate" title={a.linkUrl}>{a.linkUrl}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-500">{a.duration} s per show · {fmtDateTime(a.createdAt)}</p>
+                      <div className="flex items-center gap-1.5">
+                        <input className="field !h-8 min-w-0 flex-1 !px-2.5 !text-xs font-mono" aria-label={`Destination link for ad ${a.id}`}
+                          value={editingLink[a.id] ?? a.linkUrl}
+                          onChange={(e) => setEditingLink((m) => ({ ...m, [a.id]: e.target.value }))}
+                          data-testid={`ad-link-${a.id}`} />
+                        {(editingLink[a.id] ?? a.linkUrl) !== a.linkUrl && (
+                          <Button variant="brand" size="sm" className="shrink-0" disabled={busy} onClick={() => saveLink(a.id)}
+                            data-testid={`ad-link-save-${a.id}`}>Save</Button>
+                        )}
+                        <a className="btn btn-ghost btn-sm shrink-0" href={(editingLink[a.id] ?? a.linkUrl).startsWith('http') ? (editingLink[a.id] ?? a.linkUrl) : `https://${editingLink[a.id] ?? a.linkUrl}`}
+                          target="_blank" rel="noreferrer" data-testid={`ad-link-open-${a.id}`}>Open ↗</a>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-500">{a.duration} s per show · {fmtDateTime(a.createdAt)} · opens: <span className="font-mono">{a.linkUrl}</span></p>
                     </div>
                     <Button variant="ghost" size="sm" className="!text-red-600 hover:!bg-red-50" onClick={() => remove(a.id)}
                       data-testid={`ad-remove-${a.id}`}>Remove</Button>
