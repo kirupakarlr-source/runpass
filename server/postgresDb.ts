@@ -244,10 +244,20 @@ export async function openPostgresDb() {
     if (typeof soon === 'object' && soon && 'unref' in soon) (soon as { unref: () => void }).unref();
   };
 
-  /** Journal writes persist immediately (the in-memory object is the source of truth). */
-  const journal = async (_entry: unknown): Promise<void> => {
-    rev++;
+  /**
+   * Journal writes persist immediately by default (a single scan must be durable before its
+   * response returns). Bulk scans pass { defer: true }: their many journal calls coalesce into
+   * the debounced writeSoon persist, and scanBatch ends with one flushNow() — one whole-document
+   * CAS write per batch instead of one per code. (The in-memory object is the source of truth
+   * while a batch is in flight; flushNow makes it durable before the batch responds.)
+   */
+  const journal = async (_entry: unknown, opts?: { defer?: boolean }): Promise<void> => {
     void _entry;
+    if (opts?.defer) {
+      writeSoon();
+      return;
+    }
+    rev++;
     await write();
   };
 
@@ -275,17 +285,22 @@ export async function openPostgresDb() {
       data = current.state;
       persisted = JSON.stringify(current.state);
       version = current.version;
+      rev++; // data changed under us (another instance wrote): invalidate rev-keyed caches (admin list)
     } else {
       const base = JSON.parse(persisted) as Schema;
       data = mergeSchemas(data, current.state, base);
       persisted = JSON.stringify(current.state);
       version = current.version;
+      rev++;
       await persist();
     }
   };
 
   const out = Object.assign({ data }, { write, writeSoon, journal, flushNow, beginRequest, rev: 0, backend: 'postgres' as const });
   Object.defineProperty(out, 'rev', { get: () => rev });
+  /** The CAS document version in Postgres — the cross-instance change key for caches/ETags
+   *  (the local `rev` counter is per-instance and collides across serverless instances). */
+  Object.defineProperty(out, 'docVersion', { get: () => version });
   Object.defineProperty(out, 'data', { get: () => data, set: (v: Schema) => { data = ensureArrays(v); } });
   return out;
 }

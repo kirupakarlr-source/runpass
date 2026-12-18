@@ -32,13 +32,13 @@ export function QrCode({ value, name, height = 60, fontSize = 16 }: { value: str
     </svg>
   );
   const code = (
-    <span className="block text-center font-mono leading-tight text-slate-900" style={{ fontSize }}>{value}</span>
+    <span className="block text-center font-mono leading-tight text-black" style={{ fontSize }}>{value}</span>
   );
   if (!clean) return <span className="inline-flex flex-col items-center">{svg}{code}</span>;
   return (
     <span className="inline-flex flex-col items-center" data-testid="qr-with-name">
       {/* w-0 min-w-full: as wide as the QR, never wider – a long name is shortened with … */}
-      <span className="block w-0 min-w-full truncate px-1 text-center font-bold leading-tight text-slate-900" data-testid="qr-name"
+      <span className="block w-0 min-w-full truncate px-1 text-center font-bold leading-tight text-black" data-testid="qr-name"
         style={{ fontSize: Math.round(fontSize * 1.25), fontFamily: NAME_FONT }} title={clean}>{clean}</span>
       {svg}
       {code}
@@ -70,14 +70,14 @@ export async function downloadQrPng(value: string, name = '') {
     const letters = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(clean)].map((g) => g.segment);
     let text = clean;
     for (let n = letters.length; n > 1 && ctx.measureText(text).width > maxW; n--) text = letters.slice(0, n - 1).join('').trimEnd() + '…';
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#000000'; // pure black name on the saved picture
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(text, out.width / 2, strip - 12);
   }
   ctx.drawImage(qrCanvas, 40, strip);
   ctx.font = '600 30px ui-monospace, Menlo, Consolas, monospace';
-  ctx.fillStyle = '#0f172a';
+  ctx.fillStyle = '#000000';
   ctx.textAlign = 'center';
   ctx.fillText(value, out.width / 2, strip + qrCanvas.height + 38);
   const a = document.createElement('a');

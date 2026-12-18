@@ -298,12 +298,14 @@ admin.use(requireRole('admin'));
  */
 const gzipAsync = promisify(zlib.gzip);
 const runnerList = (() => {
-  let ready: { rev: number; etag: string; body: Buffer; gz: Buffer } | null = null;
+  // Cache key: the Postgres document version when hosted (unique across instances), else the local rev counter.
+  const listKey = () => (db as { docVersion?: number }).docVersion ?? db.rev;
+  let ready: { key: number; etag: string; body: Buffer; gz: Buffer } | null = null;
   let building: Promise<void> | null = null;
   let builtAt = 0, buildMs = 0;
   const build = async () => {
     const t0 = Date.now();
-    const rev = db.rev;
+    const key = listKey();
     const list = db.data.participants.slice();
     const parts: string[] = [];
     for (let i = 0; i < list.length; i += 2000) {
@@ -317,16 +319,18 @@ const runnerList = (() => {
     }
     const body = Buffer.from(`[${parts.join(',')}]`);
     const gz = await gzipAsync(body, { level: 4 });
-    ready = { rev, etag: `"list-${rev}-${body.length}"`, body, gz };
+    ready = { key, etag: `"list-${key}-${body.length}"`, body, gz };
     builtAt = Date.now();
     buildMs = builtAt - t0;
   };
   const refresh = () => (building ??= build().finally(() => { building = null; }));
   return async () => {
     if (!ready) await refresh();
-    else if (ready.rev !== db.rev) {
-      // changed: small lists are rebuilt right away; big ones at most every max(2 s, 4 × build time) – meanwhile the last one
-      if (db.data.participants.length <= 5000) { for (let i = 0; i < 3 && ready!.rev !== db.rev; i++) await refresh(); } // small: always current
+    else if (ready.key !== listKey()) {
+      // changed: rebuild ONCE (under a scan flood the key moves again during the build — serving
+      // this build is fine, the next request rebuilds; looping here made every admin fetch pay
+      // several full builds). Big lists rebuild at most every max(2 s, 4 × build time).
+      if (db.data.participants.length <= 5000) await refresh();
       else if (Date.now() - builtAt >= Math.max(2000, buildMs * 4)) await refresh();
       else void refresh().catch(() => {});
     }
@@ -341,7 +345,12 @@ admin.get('/participants', h(async (req, res) => {
   if (/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) res.set('content-encoding', 'gzip').send(l.gz);
   else res.send(l.body);
 }));
-admin.get('/duplicates', (_req, res) => res.json(db.data.duplicates));
+admin.get('/duplicates', (req, res) => {
+  const etag = `"dups-${(db as { docVersion?: number }).docVersion ?? db.rev}"`;
+  res.set({ etag, 'cache-control': 'private, no-cache' });
+  if (req.headers['if-none-match'] === etag) return res.status(304).end();
+  res.json(db.data.duplicates);
+});
 // Block / unblock and remove participants – one, several, or everyone (ids from the table selection).
 const idList = (b: unknown): string[] | null => {
   const ids = (b as { ids?: unknown })?.ids;

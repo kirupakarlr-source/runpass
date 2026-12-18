@@ -279,7 +279,7 @@ export function giveBib(db: Db, p: Participant): void {
  * Saves a successful scan. Fast path: one journal line with just what changed (the participant's fields, the
  * transaction, the print job) – instant even with 100 000 runners; the whole file follows in the background.
  */
-async function recordScan(db: Db, type: ScanTransaction['type'], p: Participant, at: string, by: string, set: Partial<Participant>, point?: string) {
+async function recordScan(db: Db, type: ScanTransaction['type'], p: Participant, at: string, by: string, set: Partial<Participant>, point?: string, defer = false) {
   const tx: ScanTransaction = { id: crypto.randomUUID(), type, ...(point ? { point } : {}), participantId: p.id, barcode: p.barcode, at, by };
   (db.data.transactions ??= []).push(tx);
   const jobs = (db.data.printJobs ??= []);
@@ -293,12 +293,13 @@ async function recordScan(db: Db, type: ScanTransaction['type'], p: Participant,
       console.error('[scan hook]', e); // a hook problem never undoes a successful scan
     }
   }
-  // a hook that gave out bib numbers may have changed other runners too – then save everything (rare)
-  if (p.printNumber !== numBefore || jobs.length < jobsBefore) return db.write();
+  // a hook that gave out bib numbers may have changed other runners too – then save everything (rare).
+  // In a deferred bulk batch that full save happens once at the end (flushNow in scanBatch) instead of per code.
+  if (!defer && (p.printNumber !== numBefore || jobs.length < jobsBefore)) return db.write();
   if ((p.notifications?.length ?? 0) !== notesBefore) set = { ...set, notifications: p.notifications };
   if (p.printNumber) set = { ...set, printNumber: p.printNumber };
   const next = db.data.print?.nextNumber;
-  return db.journal({ p: { id: p.id, set }, tx, jobs: jobs.slice(jobsBefore), ...(next !== undefined ? { nextNumber: next } : {}) });
+  return db.journal({ p: { id: p.id, set }, tx, jobs: jobs.slice(jobsBefore), ...(next !== undefined ? { nextNumber: next } : {}) }, { defer });
 }
 
 /** 10-digit Indian mobile number: "+91 98400 12345", "098400 12345" → "9840012345". '' if it isn't one. */
@@ -586,7 +587,7 @@ export function findByCode(db: Db, code: string): Participant | undefined {
   return hit?.printNumber === n ? hit : db.data.participants.find((x) => x.printNumber === n);
 }
 
-export async function issueTshirt(db: Db, barcode: string, by: string): Promise<ScanResult> {
+export async function issueTshirt(db: Db, barcode: string, by: string, opts: { defer?: boolean } = {}): Promise<ScanResult> {
   const p = findByCode(db, barcode);
   if (!p) return { color: 'red', reason: 'invalid' };
   if (p.blockedAt) return { color: 'red', reason: 'blocked' };
@@ -594,11 +595,11 @@ export async function issueTshirt(db: Db, barcode: string, by: string): Promise<
   p.tshirtIssuedAt = new Date().toISOString();
   p.tshirtIssuedBy = by;
   giveBib(db, p); // bib numbers in check-in order
-  await recordScan(db, 'ENTRY', p, p.tshirtIssuedAt, by, { tshirtIssuedAt: p.tshirtIssuedAt, tshirtIssuedBy: by });
+  await recordScan(db, 'ENTRY', p, p.tshirtIssuedAt, by, { tshirtIssuedAt: p.tshirtIssuedAt, tshirtIssuedBy: by }, undefined, opts.defer);
   return { color: 'green', kind: 'tshirt', time: p.tshirtIssuedAt, name: p.name, tshirtSize: p.tshirtSize };
 }
 
-export async function issueCertificate(db: Db, barcode: string, by: string, opts: { anyOrder?: boolean } = {}): Promise<ScanResult> {
+export async function issueCertificate(db: Db, barcode: string, by: string, opts: { anyOrder?: boolean; defer?: boolean } = {}): Promise<ScanResult> {
   const p = findByCode(db, barcode);
   if (!p) return { color: 'red', reason: 'invalid' };
   if (p.blockedAt) return { color: 'red', reason: 'blocked' };
@@ -606,7 +607,7 @@ export async function issueCertificate(db: Db, barcode: string, by: string, opts
   if (p.certificateIssuedAt) return { color: 'amber', kind: 'certificate', time: p.certificateIssuedAt, name: p.name };
   p.certificateIssuedAt = new Date().toISOString();
   p.certificateIssuedBy = by;
-  await recordScan(db, 'EXIT', p, p.certificateIssuedAt, by, { certificateIssuedAt: p.certificateIssuedAt, certificateIssuedBy: by });
+  await recordScan(db, 'EXIT', p, p.certificateIssuedAt, by, { certificateIssuedAt: p.certificateIssuedAt, certificateIssuedBy: by }, undefined, opts.defer);
   return { color: 'green', kind: 'certificate', time: p.certificateIssuedAt, name: p.name };
 }
 
@@ -660,7 +661,7 @@ export function setScanPoints(db: Db, raw: unknown): ScanPoint[] {
 }
 
 /** A scan at any scan point. The two built-in ones keep their own behaviour (bib number, certificate, printing). */
-export async function scanAt(db: Db, id: string, barcode: string, by: string): Promise<ScanResult> {
+export async function scanAt(db: Db, id: string, barcode: string, by: string, opts: { defer?: boolean } = {}): Promise<ScanResult> {
   const points = scanPoints(db);
   const pt = points.find((x) => x.id === id);
   if (!pt) return { color: 'red', reason: 'removed' };
@@ -671,13 +672,13 @@ export async function scanAt(db: Db, id: string, barcode: string, by: string): P
   if (first && !pointDone(p, first.id)) {
     return first.id === 'tshirt' && id === 'certificate' ? { color: 'red', reason: 'entry-not-made', name: p.name } : { color: 'red', reason: 'needs', needs: first.name, name: p.name };
   }
-  if (id === 'tshirt') return issueTshirt(db, barcode, by);
-  if (id === 'certificate') return issueCertificate(db, barcode, by, { anyOrder: true }); // the order rule was checked above
+  if (id === 'tshirt') return issueTshirt(db, barcode, by, opts);
+  if (id === 'certificate') return issueCertificate(db, barcode, by, { anyOrder: true, defer: opts.defer }); // the order rule was checked above
   const done = p.stamps?.[id];
   if (done) return { color: 'amber', kind: 'point', time: done.at, name: p.name };
   const at = new Date().toISOString();
   p.stamps = { ...p.stamps, [id]: { at, by } };
-  await recordScan(db, 'SCAN', p, at, by, { stamps: p.stamps }, id);
+  await recordScan(db, 'SCAN', p, at, by, { stamps: p.stamps }, id, opts.defer);
   return { color: 'green', kind: 'point', point: id, time: at, name: p.name };
 }
 
@@ -690,9 +691,18 @@ export async function scanBatch(db: Db, id: string, barcodes: unknown, by: strin
   if (!Array.isArray(barcodes)) throw new ValidationError('barcodes: a list of codes');
   if (barcodes.length > 100_000) throw new ValidationError('Up to 100000 barcodes at a time');
   const results: { barcode: string; result: ScanResult }[] = [];
+  // Deferred persistence: scans apply in memory and journal locally, but the hosted whole-document
+  // write happens ONCE for the batch (flushNow below) instead of once per code — the difference
+  // between a 1,000-code bulk scan taking seconds vs. minutes on Vercel. Local mode still appends
+  // every journal line immediately; flushNow just also settles the main file now.
   for (const raw of barcodes) {
     const barcode = String(raw ?? '');
-    results.push({ barcode, result: await scanAt(db, id, barcode, by) });
+    results.push({ barcode, result: await scanAt(db, id, barcode, by, { defer: true }) });
+  }
+  try {
+    await db.flushNow();
+  } catch (e) {
+    console.error('[scanBatch] final save failed (scans stay in memory and persist on the next save):', e);
   }
   return results;
 }

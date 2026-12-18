@@ -91,23 +91,42 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
   const [dups, setDups] = useState<DuplicateLog[]>([]);
   const [err, setErr] = useState('');
 
-  // Registrations + Duplicates are STATIC: loaded once, refreshed only on demand
-  // (Refresh button). This avoids constant full-list polling and stale-instance churn.
+  // Registrations + Duplicates: fetched with ETags (an unchanged list is a cheap 304), then
+  // AUTO-refreshed every 5 s and the moment the revision feed reports a change — so t-shirt /
+  // certificate issues by volunteers appear here within seconds during the marathon, without
+  // re-downloading the whole list when nothing changed. The Refresh buttons force a full fetch.
   const [loadedAt, setLoadedAt] = useState<string>('');
   const [refreshing, setRefreshing] = useState(false);
-  const loadStatic = useCallback(async () => {
+  const refreshingRef = useRef(false);
+  const rowsRef = useRef<Participant[]>([]);
+  const dupsRef = useRef<DuplicateLog[]>([]);
+  const loadStatic = useCallback(async (force = false) => {
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
     setRefreshing(true);
     try {
-      const [r, d] = await Promise.all([data.getParticipants(), data.getDuplicates()]);
-      setRows(r); setDups(d); setErr('');
-      setLoadedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      const [r, d] = await Promise.all([data.getParticipants(force), data.getDuplicates(force)]);
+      const changed = r !== rowsRef.current || d !== dupsRef.current; // conditional fetch returns the same array on 304
+      if (changed) {
+        rowsRef.current = r; dupsRef.current = d;
+        setRows(r); setDups(d);
+        setLoadedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+      }
+      setErr('');
     } catch (e) {
       setErr((e as Error).message);
     } finally {
+      refreshingRef.current = false;
       setRefreshing(false);
     }
   }, []);
   useEffect(() => { void loadStatic(); }, [loadStatic]);
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) void loadStatic(false); };
+    const iv = setInterval(tick, 5000); // marathon auto-refresh (ETag-cheap when unchanged)
+    const off = data.subscribePublicChanges(tick); // ...and instantly when the feed reports a change
+    return () => { clearInterval(iv); off(); };
+  }, [loadStatic]);
 
   const done = useMemo(() => {
     const m = new Map<string, number>();
@@ -230,17 +249,24 @@ function Stat({ label, value, testid, tone, of, active, onClick, onRename }: Sta
   );
 }
 
-function Registrations({ rows: polled, filter, filterLabel, labels, points, onShowAll, onRefresh, refreshing, loadedAt }: { rows: Participant[]; filter: Filter; filterLabel: string; labels: BoxLabels; points: ScanPoint[]; onShowAll: () => void; onRefresh?: () => void; refreshing?: boolean; loadedAt?: string }) {
+function Registrations({ rows: polled, filter, filterLabel, labels, points, onShowAll, onRefresh, refreshing, loadedAt }: { rows: Participant[]; filter: Filter; filterLabel: string; labels: BoxLabels; points: ScanPoint[]; onShowAll: () => void; onRefresh?: (force?: boolean) => void; refreshing?: boolean; loadedAt?: string }) {
   const extra = points.filter((x) => x.id !== 'tshirt' && x.id !== 'certificate');
   const has = (id: string) => points.some((x) => x.id === id);
   const [q, setQ] = useState('');
-  // Block / remove show at once; the static list is refreshed on demand (Refresh button).
-  // After a successful action we also refresh once so the table matches the server exactly.
+  // Block / remove / hand-scan show at once (optimistic overlays); the 5 s auto-refresh and the
+  // revision feed reconcile with the server, and overlays are forgotten once the server row shows them.
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [blockedNow, setBlockedNow] = useState<Map<string, boolean>>(new Map());
+  const [scannedNow, setScannedNow] = useState<Map<string, Partial<Participant>>>(new Map());
   const rows = useMemo(
-    () => polled.filter((r) => !gone.has(r.id)).map((r) => (blockedNow.has(r.id) ? { ...r, blockedAt: blockedNow.get(r.id) ? r.blockedAt ?? new Date().toISOString() : undefined } : r)),
-    [polled, gone, blockedNow],
+    () => polled.filter((r) => !gone.has(r.id)).map((r) => {
+      let out = r;
+      if (blockedNow.has(r.id)) out = { ...out, blockedAt: blockedNow.get(r.id) ? out.blockedAt ?? new Date().toISOString() : undefined };
+      const s = scannedNow.get(r.id);
+      if (s) out = { ...out, ...s };
+      return out;
+    }),
+    [polled, gone, blockedNow, scannedNow],
   );
   useEffect(() => { // forget local changes once a refresh shows them
     const ids = new Set(polled.map((r) => r.id));
@@ -248,6 +274,18 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
     setBlockedNow((m) => {
       if (!m.size) return m;
       const next = new Map([...m].filter(([id, b]) => { const r = polled.find((x) => x.id === id); return r && !!r.blockedAt !== b; }));
+      return next.size === m.size ? m : next;
+    });
+    setScannedNow((m) => {
+      if (!m.size) return m;
+      const caught = (id: string, v: Partial<Participant>) => {
+        const r = polled.find((x) => x.id === id);
+        if (!r) return false;
+        if (v.tshirtIssuedAt && !r.tshirtIssuedAt) return false;
+        if (v.certificateIssuedAt && !r.certificateIssuedAt) return false;
+        return true;
+      };
+      const next = new Map([...m].filter(([id, v]) => !caught(id, v)));
       return next.size === m.size ? m : next;
     });
   }, [polled]);
@@ -271,7 +309,10 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
     try {
       const res = await data.adminScan(r.id, point);
       if (res.color === 'red') setActErr(res.reason === 'entry-not-made' ? `${r.name}: check them in first.` : res.reason === 'blocked' ? `${r.name} is blocked.` : `${r.name}: ${'needs' in res ? `scan ${res.needs} first` : 'not possible'}.`);
-      else onRefresh?.(); // static list: reload once so the badge flips at once, like block/remove
+      else {
+        const patch: Partial<Participant> = point === 'tshirt' ? { tshirtIssuedAt: res.time } : { certificateIssuedAt: res.time };
+        setScannedNow((m) => new Map([...m, [r.id, patch]])); // badge flips instantly; auto-refresh reconciles
+      }
     } catch (e) {
       setActErr((e as Error).message);
     }
@@ -343,7 +384,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
         </div>
         {onRefresh && (
           <>
-            <Button variant="glass" onClick={onRefresh} disabled={refreshing} data-testid="registrations-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>
+            <Button variant="glass" onClick={() => onRefresh(true)} disabled={refreshing} data-testid="registrations-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>
             {loadedAt && <span className="text-xs text-slate-500" data-testid="registrations-loaded-at">Loaded {loadedAt}</span>}
           </>
         )}
@@ -576,7 +617,7 @@ function Badge({ kind, on, label, at, by }: { kind: string; on: boolean; label: 
   );
 }
 
-function Duplicates({ rows: polled, onRefresh, refreshing, loadedAt }: { rows: DuplicateLog[]; onRefresh?: () => void; refreshing?: boolean; loadedAt?: string }) {
+function Duplicates({ rows: polled, onRefresh, refreshing, loadedAt }: { rows: DuplicateLog[]; onRefresh?: (force?: boolean) => void; refreshing?: boolean; loadedAt?: string }) {
   // Removed entries disappear at once; Refresh reloads the static list.
   const [gone, setGone] = useState<Set<string>>(new Set());
   const rows = polled.filter((d) => !d.id || !gone.has(d.id));
@@ -609,7 +650,7 @@ function Duplicates({ rows: polled, onRefresh, refreshing, loadedAt }: { rows: D
     <Card flush>
       <div className="border-b divider px-5 py-4">
         <SectionTitle title="Duplicate attempts" sub="Form entries ignored because the phone number was already registered – no second registration. They were told to log in or use Forgot password."
-          right={onRefresh ? (<span className="flex items-center gap-2"><Button variant="glass" size="sm" onClick={onRefresh} disabled={refreshing} data-testid="duplicates-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>{loadedAt && <span className="text-xs text-slate-500" data-testid="duplicates-loaded-at">Loaded {loadedAt}</span>}</span>) : undefined} />
+          right={onRefresh ? (<span className="flex items-center gap-2"><Button variant="glass" size="sm" onClick={() => onRefresh(true)} disabled={refreshing} data-testid="duplicates-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>{loadedAt && <span className="text-xs text-slate-500" data-testid="duplicates-loaded-at">Loaded {loadedAt}</span>}</span>) : undefined} />
       </div>
       {err && <div className="border-b divider px-4 py-2.5"><Notice tone="error">{err}</Notice></div>}
       {selected.size > 0 && (

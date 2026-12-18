@@ -24,7 +24,8 @@ export function useScanPoints(): [ScanPoint[] | null, string] {
     listeners.add(onList);
     data.getScanPoints().then((l) => setCache(l), (e) => alive && setErr(e.message));
     const off = data.subscribePublicChanges(() => { data.getScanPoints().then(setCache, () => {}); });
-    return () => { alive = false; listeners.delete(onList); off(); };
+    const iv = setInterval(() => { if (!document.hidden) data.getScanPoints().then(setCache, () => {}); }, 5000); // marathon auto-refresh
+    return () => { alive = false; listeners.delete(onList); off(); clearInterval(iv); };
   }, []);
   return [list, err];
 }

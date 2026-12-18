@@ -8,6 +8,14 @@ const blank = (): Draft => ({ display: '', phone: '', active: true, products: ['
 const padProducts = (p?: string[]): string[] => [...(p ?? []), '', '', ''].slice(0, 3);
 /** One vendor per card: older per-product links collapse to the first linked username. */
 const vendorOf = (v?: string[]): string => v?.find(Boolean) ?? '';
+/** Preview URL for a stored image: data URLs (just picked) and public URLs load directly;
+ *  hosted PRIVATE blob URLs would 403 in an <img> — route those through the API endpoints
+ *  (presigned redirect), exactly like the runner/vendor views. */
+const previewSrc = (value: string | undefined | null, cardId: string | undefined, product?: number): string => {
+  if (!value) return '';
+  if (!value.includes('.private.blob.')) return value;
+  return product === undefined ? `/api/scratch/${cardId}/image` : `/api/scratch/${cardId}/products/${product}/image`;
+};
 const keyOf = (d: Draft, i: number) => d.id ?? `new-${i}`;
 
 /** Admin -> Scratch cards: unlimited cards (uploaded image + phone), stacked one below the other.
@@ -99,7 +107,7 @@ export default function AdminScratch() {
                   <span className="field-label">Card image {i + 1}</span>
                   {r.image ? (
                     <div className="relative">
-                      <img src={r.image} alt="Card preview" data-testid="scratch-image-preview" className="h-28 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
+                      <img src={previewSrc(r.image, r.id)} alt="Card preview" data-testid="scratch-image-preview" className="h-28 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
                       <button type="button" aria-label="Remove image" data-testid="scratch-image-remove"
                         onClick={() => patch(i, { image: null })}
                         className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">✕</button>
@@ -145,7 +153,7 @@ export default function AdminScratch() {
                       <span className="field-label">Product {slot + 1}</span>
                       {r.products[slot] ? (
                         <div className="relative">
-                          <img src={r.products[slot]} alt={`Product ${slot + 1} preview`} data-testid="scratch-product-preview" className="h-24 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
+                          <img src={previewSrc(r.products[slot], r.id, slot)} alt={`Product ${slot + 1} preview`} data-testid="scratch-product-preview" className="h-24 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
                           <button type="button" aria-label={`Remove product ${slot + 1} image`} data-testid="scratch-product-remove"
                             onClick={() => patchProduct(i, slot, '')}
                             className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">✕</button>

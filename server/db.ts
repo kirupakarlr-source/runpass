@@ -192,8 +192,10 @@ export async function openDb(file = DB_FILE) {
   };
   let lines: string[] = [];
   let flushing: Promise<void> | null = null;
-  /** A registration or check-in: one short line appended to the journal (batched with others arriving at the same moment). */
-  const journal = (e: JournalEntry): Promise<void> => {
+  /** A registration or check-in: one short line appended to the journal (batched with others arriving at the same moment).
+   *  `defer` (bulk scans) changes nothing locally — the append is already ~free and is the durability record;
+   *  the hosted store uses it to coalesce whole-document persists into one per batch. */
+  const journal = (e: JournalEntry, _opts?: { defer?: boolean }): Promise<void> => {
     out.rev++;
     e.seq = ++seq;
     lines.push(JSON.stringify(e));

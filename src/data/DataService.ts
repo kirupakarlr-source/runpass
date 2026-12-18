@@ -60,9 +60,10 @@ export interface DataService {
   getScanPoints(): Promise<ScanPoint[]>;
   saveScanPoints(points: (Partial<ScanPoint> & { ref?: string })[]): Promise<ScanPoint[]>;
 
-  // Admin – Registrations list is static (load once, manual Refresh); see getParticipants.
-  getParticipants(): Promise<Participant[]>;
-  getDuplicates(): Promise<DuplicateLog[]>;
+  // Admin – Registrations list: conditional (ETag) fetch; auto-refreshed every 5 s and on changes.
+  // `force` bypasses the cached ETag (the manual Refresh buttons).
+  getParticipants(force?: boolean): Promise<Participant[]>;
+  getDuplicates(force?: boolean): Promise<DuplicateLog[]>;
   subscribeParticipants(cb: (rows: Participant[]) => void, onError?: (e: Error) => void): Unsubscribe;
   subscribeDuplicates(cb: (rows: DuplicateLog[]) => void, onError?: (e: Error) => void): Unsubscribe;
   /** Block (true) or unblock (false) participants. */

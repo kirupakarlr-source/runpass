@@ -40,6 +40,38 @@ async function api<T>(path: string, init: RequestInit = {}, okStatuses: number[]
 const post = <T>(path: string, data?: unknown, ok: number[] = []) =>
   api<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) }, ok);
 
+/**
+ * Conditional GET for the big admin lists: sends the last ETag, so an unchanged list costs a
+ * tiny 304 instead of re-downloading (and re-parsing) every participant. `force` (manual
+ * Refresh) skips the ETag. The server's ETag keys on its revision/document version, so it can
+ * never wrongly say "unchanged" across a change.
+ */
+const listCache = new Map<string, { etag: string; rows: unknown }>();
+async function conditionalGet<T>(path: string, force = false): Promise<T> {
+  const hit = force ? undefined : listCache.get(path);
+  const headers: Record<string, string> = { 'x-runpass-lang': storedLanguage() ?? 'en' };
+  if (hit) headers['if-none-match'] = hit.etag;
+  let res: Response | undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(path, { credentials: 'include', headers });
+      if (![502, 503, 504].includes(res.status) || attempt >= 4) break;
+    } catch (e) {
+      if (attempt >= 4) throw new ApiError(0, 'Can’t reach RunPass – check that it is running and you are online.');
+    }
+    await new Promise((r) => setTimeout(r, [300, 700, 1500, 3000][attempt]));
+  }
+  if (res!.status === 304 && hit) return hit.rows as T; // unchanged: same array, no re-render churn
+  if (!res!.ok) {
+    const body = await res!.json().catch(() => ({} as Record<string, unknown>));
+    throw new ApiError(res!.status, (body.error as string) ?? `Request failed (${res!.status})`, body);
+  }
+  const rows = (await res!.json()) as T;
+  const etag = res!.headers.get('etag');
+  if (etag) listCache.set(path, { etag, rows });
+  return rows;
+}
+
 const POLL_MS = 3000;
 function poll<T>(path: string, cb: (rows: T) => void, onError?: (e: Error) => void): Unsubscribe {
   let stopped = false;
@@ -246,11 +278,11 @@ export class MockDataService implements DataService {
   issueCertificate(barcode: string) {
     return post<ScanResult>('/api/scan/certificate', { barcode });
   }
-  getParticipants() {
-    return api<Participant[]>('/api/admin/participants');
+  getParticipants(force = false) {
+    return conditionalGet<Participant[]>('/api/admin/participants', force);
   }
-  getDuplicates() {
-    return api<DuplicateLog[]>('/api/admin/duplicates');
+  getDuplicates(force = false) {
+    return conditionalGet<DuplicateLog[]>('/api/admin/duplicates', force);
   }
   subscribeParticipants(cb: (rows: Participant[]) => void, onError?: (e: Error) => void) {
     return poll('/api/admin/participants', cb, onError);

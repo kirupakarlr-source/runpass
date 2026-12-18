@@ -37,7 +37,7 @@ const STRIP_H = 84; // px – the name's band above the bars
 const BASELINE = STRIP_H - 14;
 const BIG = 52; // px – name size when it fits
 const SMALL = 34; // px – smallest it shrinks to before being shortened with …
-const INK = '#0f172a';
+const INK = '#000000'; // pure black: the name on a saved QR picture must read as black
 
 /** Shortens text to its first n letters as the reader sees them (a Tamil letter + its vowel sign stay together). */
 const graphemes = (t: string) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(t)].map((g) => g.segment);

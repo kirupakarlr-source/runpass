@@ -105,6 +105,34 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   design had no hosted URL (`undefined !== undefined` guard) — files leaked on disk. Fixed with
   an explicit shared-image check. Regression tests: `tests/cert-download-stream.spec.ts`.
 
+**Later that day — update speed, auto-refresh, remaining thumbnails, black QR name:**
+
+- **Why updates felt slow:** hosted, every scan journalled with a **whole-document CAS persist**
+  (a 1,000-code bulk batch = 1,000 full DB writes), and the Admin list re-downloaded in full on
+  every Refresh (the client never sent the ETag the server already supported). Fixes:
+  - `scanBatch` now defers persistence (`journal(…, { defer: true })` — a no-op locally, where
+    journal appends are ~1 ms) and ends with **one** `flushNow()`: one document write per batch.
+    Single scans still persist before responding. The bib-number `db.write()` shortcut in
+    `recordScan` is likewise deferred inside batches.
+  - The participants list cache keys on the **Postgres document version** (`docVersion`, unique
+    across instances) instead of the per-instance rev counter, rebuilds **once** per change
+    (not up to 3× under a scan flood), and `beginRequest` reloads now bump `rev` so other
+    instances' writes invalidate local caches. `/duplicates` gained the same ETag/304.
+  - **Indexes don't apply** to the single-JSONB-document model (and aren't needed at marathon
+    scale with the above); the normalised-table migration is the documented scale-out path if
+    runner counts grow far beyond ~10⁵. Reads already version-check (4 s TTL) instead of
+    pulling the document per request.
+- **Auto-refresh every 5 s:** Admin Registrations/Duplicates (conditional ETag fetch — unchanged
+  lists cost a 304; manual Refresh forces), vendor orders (5 s interval, was 10 s), and volunteer
+  scan points (5 s + revision feed). Hand-scans in Admin flip their badge **optimistically**
+  (overlay, reconciled by the next refresh). Regression tests: `tests/admin-updates.spec.ts`.
+- **Admin → Scratch cards previews** (`scratch-image-preview`, `scratch-product-preview`) used the
+  raw stored values — private Blob URLs 403 in an `<img>`. They now route through
+  `/api/scratch/:id/image` / `…/products/:i/image` like every other view (data URLs and public
+  URLs still load directly).
+- **QR pictures:** the name (and code text) on saved QR PNGs is now **pure black** (`#000000`)
+  in both the client download canvas and the server picture (`INK`), on screen too.
+
 ## 3. Architecture at a glance
 
 ```
