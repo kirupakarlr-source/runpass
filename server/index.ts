@@ -41,7 +41,10 @@ process.on('uncaughtException', (e) => {
 const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'staff123'];
 
 export async function createApp(db: Db): Promise<express.Express> {
-  // Watch db.rev and broadcast changes to SSE listeners (see /api/events above).
+  // Live revision feed state (declared before the watcher below — const TDZ order matters).
+  const revisionListeners = new Set<(rev: number) => void>();
+  const notifyRevision = (rev: number) => { for (const fn of [...revisionListeners]) { try { fn(rev); } catch { /* keep serving */ } } };
+  // Watch db.rev and broadcast changes to SSE listeners (see /api/events below).
   let lastRev = db.rev;
   const watcher = setInterval(() => {
     if (db.rev !== lastRev) { lastRev = db.rev; notifyRevision(db.rev); }
@@ -58,8 +61,6 @@ const app = express();
 // ---- live revision feed -------------------------------------------------------
 // db.rev bumps on every write/journal. Locally we push it over SSE (/api/events);
 // on Vercel the feed is the ETag'd /api/revision poll (serverless cannot hold SSE).
-const revisionListeners = new Set<(rev: number) => void>();
-const notifyRevision = (rev: number) => { for (const fn of [...revisionListeners]) { try { fn(rev); } catch { /* keep serving */ } } };
 app.get('/api/revision', (req, res) => {
   const rev = db.rev;
   const etag = `"rev-${rev}"`;
