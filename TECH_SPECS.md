@@ -148,6 +148,15 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   - Screen previews rasterise at a capped resolution for big sheets (A3) instead of full
     300dpi — printing itself is unchanged. Regression test in `tests/printing.spec.ts`
     ("certificate editing: an oversized resize clamps…").
+- **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
+  under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
+  on-screen name → QR → code exactly.
+- **Shared-cookie portal flips:** admin/volunteer/vendor share one session cookie per browser,
+  so signing into another portal in another tab flips it mid-flight. Vendor (and Admin list)
+  background refreshes previously plastered the raw 403 ("Forbidden for admin accounts…")
+  over still-working pages. They now recheck the session on 403: still the same portal →
+  stay silent; genuinely switched → hand over to the page guard (clean redirect to that
+  portal's login). Regression test in `tests/admin-updates.spec.ts`.
 
 ## 3. Architecture at a glance
 

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { data } from '../data/index.ts';
+import { ApiError } from '../data/MockDataService.ts';
 import { useSession } from '../useSession.ts';
 import { Logo, Notice, fmtDateTime } from '../components/ui.tsx';
 import { LanguageButton, useLanguage } from '../i18n.tsx';
@@ -23,15 +24,29 @@ export default function Vendor() {
   const nav = useNavigate();
   const { lang } = useLanguage();
   const [orders, setOrders] = useState<VendorOrderView[] | null>(null);
+  const ordersRef = useRef<VendorOrderView[] | null>(null);
   const [err, setErr] = useState('');
-
 
   useEffect(() => {
     if (user?.role !== 'vendor') return;
-    // Live: revision feed (instant locally, ~1.5 s polling hosted) + a 10 s safety poll so a
+    const show = (o: VendorOrderView[]) => { ordersRef.current = o; setOrders(o); setErr(''); };
+    // A 403 here almost always means the shared staff cookie now holds a DIFFERENT portal's
+    // session (e.g. the admin tab was used in this browser): the page must not hang a scary
+    // "Forbidden for admin accounts" banner over still-good orders. Recheck the session:
+    // if it really changed, hand over to the page guard (clean redirect to vendor login);
+    // if we're still the vendor, it was transient — stay silent and let the next refresh land.
+    const onError = async (e: Error) => {
+      if (e instanceof ApiError && e.status === 403) {
+        const me = await data.me().catch(() => null);
+        if (me?.role !== 'vendor') { setUser(me); return; }
+        return;
+      }
+      if (ordersRef.current === null) setErr(e.message); // keep showing loaded orders on later hiccups
+    };
+    // Live: revision feed (instant locally, ~5 s polling hosted) + a 5 s safety poll so a
     // missed feed tick on serverless can never hide a new order for long.
-    const off = data.subscribeVendorOrders((o) => { setOrders(o); setErr(''); }, (e) => setErr(e.message));
-    const t = setInterval(() => { data.getVendorOrders().then((r) => { setOrders(r.orders); setErr(''); }).catch(() => {}); }, 5_000); // marathon auto-refresh
+    const off = data.subscribeVendorOrders(show, (e) => { void onError(e); });
+    const t = setInterval(() => { data.getVendorOrders().then((r) => show(r.orders)).catch(() => {}); }, 5_000); // marathon auto-refresh
     return () => { off(); clearInterval(t); };
   }, [user, lang]); // lang: the WhatsApp reply texts are rendered by the server in the chosen language
 

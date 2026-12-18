@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { data } from '../data/index.ts';
+import { ApiError } from '../data/MockDataService.ts';
 import { useSession } from '../useSession.ts';
 import { DEFAULT_BOX_LABELS, type BoxLabels, type DuplicateLog, type Participant, type RunnerCredentials, type ScanPoint, type VolunteerActivity, type VolunteerUser } from '../../shared/types.ts';
 import { LoginForm } from '../components/LoginForm.tsx';
@@ -114,7 +115,11 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
       }
       setErr('');
     } catch (e) {
-      setErr((e as Error).message);
+      // A 403 while another portal holds the shared staff cookie (e.g. the vendor tab was used
+      // in this browser) must not plaster a scary banner over the already-loaded list; the
+      // 5 s auto-refresh recovers silently when the session flips back.
+      const transient403 = e instanceof ApiError && e.status === 403 && (rowsRef.current.length > 0 || dupsRef.current.length > 0);
+      if (!transient403) setErr((e as Error).message);
     } finally {
       refreshingRef.current = false;
       setRefreshing(false);

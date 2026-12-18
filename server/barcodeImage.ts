@@ -165,13 +165,16 @@ const BAR_OPTS = {
   backgroundcolor: 'FFFFFF', paddingwidth: 24, paddingheight: 18,
 } as const;
 const CUT = 0; // a QR code needs its full quiet zone on every side – nothing is cropped
+const CODE_H = 64; // band under the QR for the code text (RUN-XXXXXX-SWADESHI), as shown on screen
 
 /**
- * QR code as a white-background PNG (the runner's "Save QR picture"), with the runner's name above it.
- * The QR encodes the runner's code string (e.g. RUN-7K3QX9MP), exactly what the scanner resolves.
+ * QR code as a white-background PNG (the runner's "Save QR picture"): name above, QR, code below –
+ * exactly as the runner sees it on their page. The QR encodes the runner's code string
+ * (e.g. RUN-7K3QX9MP), exactly what the scanner resolves.
  *
- * Built as one SVG – the QR and code text from bwip-js, the name as glyph outlines from HarfBuzz – and turned into a
- * PNG by resvg on a background thread, so drawing it never holds up check-in scans (~10 ms of main-thread work).
+ * Built as one SVG – the QR from bwip-js, the name as glyph outlines from HarfBuzz, the code as
+ * SVG text (bwip ignores includetext for QR codes) – and turned into a PNG by resvg on a
+ * background thread, so drawing it never holds up check-in scans (~10 ms of main-thread work).
  */
 export async function barcodePicture(barcode: string, name = ''): Promise<Buffer> {
   const bars = bwipjs.toSVG({ ...BAR_OPTS, text: barcode } as Parameters<typeof bwipjs.toSVG>[0]);
@@ -179,12 +182,17 @@ export async function barcodePicture(barcode: string, name = ''): Promise<Buffer
   const inner = bars.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 80);
   let top = clean ? shapedBody(clean, w, 48) : null;
-  let font: ResvgRenderOptions['font'] = { loadSystemFonts: false }; // outlines only: no fonts to load
-  if (clean && top === null && !SCRIPTS.some((x) => x.re.test(clean))) { top = latinBody(clean, w, 48); font = LATIN_FONT; }
-  const H = top ? STRIP_H + h - CUT : h;
+  if (clean && top === null && !SCRIPTS.some((x) => x.re.test(clean))) top = latinBody(clean, w, 48);
+  // LATIN_FONT carries the bundled Inter fallback, so the code text renders on hosted containers too.
+  const font: ResvgRenderOptions['font'] = LATIN_FONT;
+  const qrY = top ? STRIP_H - CUT : 0;
+  const H = qrY + h + CODE_H;
+  const codeText = `<text x="${w / 2}" y="${qrY + h + 44}" text-anchor="middle" font-family="Inter, ui-monospace, Menlo, Consolas, monospace" font-size="34" font-weight="700" fill="${INK}" xml:space="preserve">${esc(barcode)}</text>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${H}" viewBox="0 0 ${w} ${H}">`
-    + `<svg x="0" y="${top ? STRIP_H - CUT : 0}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`
+    + `<rect width="${w}" height="${H}" fill="#ffffff"/>`
+    + `<svg x="0" y="${qrY}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`
     + (top ? `<rect width="${w}" height="${STRIP_H}" fill="#fff"/>${top}` : '')
+    + codeText
     + '</svg>';
   return (await renderAsync(svg, { background: 'white', font })).asPng();
 }

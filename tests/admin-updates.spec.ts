@@ -77,6 +77,32 @@ test('saved QR picture carries the name in pure black', async ({ request }) => {
     }
   }
   expect(pureBlackInNameStrip, 'name strip of the saved QR picture contains pure-black pixels').toBe(true);
+
+  // …and the code (RUN-…) is printed under the QR, as on the runner's page
+  let pureBlackInCodeStrip = false;
+  for (let y = Math.max(0, img.height - 64); y < img.height && !pureBlackInCodeStrip; y++) {
+    for (let x = 0; x < img.width; x++) {
+      const i = (y * img.width + x) * 4;
+      if (img.data[i] === 0 && img.data[i + 1] === 0 && img.data[i + 2] === 0) { pureBlackInCodeStrip = true; break; }
+    }
+  }
+  expect(pureBlackInCodeStrip, 'code strip under the QR contains pure-black pixels').toBe(true);
+});
+
+test('vendor page: another portal taking the shared session cookie must not leave a Forbidden banner', async ({ page }) => {
+  await page.goto('/vendor');
+  await page.getByLabel('Username').fill('vendor1'); // the seeded test vendor
+  await page.getByLabel('Password').fill('vendor123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Cash on Delivery orders')).toBeVisible();
+  await expect(page.getByTestId('vendor-empty')).toBeVisible(); // fresh test DB: no orders yet
+  // another tab signs in as admin: the shared staff cookie flips to admin
+  const flip = await page.request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } });
+  expect(flip.ok()).toBeTruthy();
+  // within one refresh cycle the vendor session recheck sends the page cleanly to vendor login —
+  // and at no point is a raw "Forbidden for admin accounts…" banner plastered over the page
+  await expect.poll(() => page.url(), { timeout: 15000 }).toContain('/vendor/login');
+  await expect(page.getByText(/Forbidden/)).toHaveCount(0);
 });
 
 test('admin scratch cards: card and product preview thumbnails load', async ({ page, request }) => {
