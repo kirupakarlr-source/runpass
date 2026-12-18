@@ -19,7 +19,23 @@ import type { Schema } from './db.ts';
  * saves within one warm instance.
  */
 
-export const neonUrl = () => (process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || '').trim();
+/**
+ * Connection string, in priority order:
+ *  1. DATABASE_URL / NEON_DATABASE_URL (standard Vercel<->Neon integration names)
+ *  2. DB_CONN_DATABASE_URL / DB_CONN_POSTGRES_URL (prefixed integration env — e.g. when the
+ *     Neon integration was connected with a custom env prefix)
+ *  3. DB_CONN_DATABASE_URL_UNPOOLED / DB_CONN_POSTGRES_URL_NON_POOLING (direct, unpooled fallback)
+ */
+export const neonUrl = () =>
+  (
+    process.env.DATABASE_URL ||
+    process.env.NEON_DATABASE_URL ||
+    process.env.DB_CONN_DATABASE_URL ||
+    process.env.DB_CONN_POSTGRES_URL ||
+    process.env.DB_CONN_DATABASE_URL_UNPOOLED ||
+    process.env.DB_CONN_POSTGRES_URL_NON_POOLING ||
+    ''
+  ).trim();
 export const neonEnabled = () => Boolean(neonUrl());
 
 type Sql = ReturnType<typeof neon>;
@@ -86,7 +102,7 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
 
 export async function openNeonDb() {
   const url = neonUrl();
-  if (!url) throw new Error('DATABASE_URL is not set on this deployment. In Vercel: Storage → Neon (connect the project), or Settings → Environment Variables → add DATABASE_URL, then Redeploy.');
+  if (!url) throw new Error('No Neon connection string found (checked DATABASE_URL, NEON_DATABASE_URL, DB_CONN_DATABASE_URL, DB_CONN_POSTGRES_URL). In Vercel: Storage → Neon → Connect to Project, then Redeploy.');
   const sql: Sql = neon(url);
   await sql.query(TABLE_DDL);
 
