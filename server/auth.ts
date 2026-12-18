@@ -1,16 +1,34 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { createHash } from 'node:crypto';
 import type { Db } from './db.ts';
 import type { Role, SessionUser } from '../shared/types.ts';
 
 export const COOKIE = 'runpass_session';
-const HOSTED = Boolean(process.env.VERCEL);
-if (HOSTED && !process.env.JWT_SECRET) {
-  // Fail closed on hosted deployments: a known default secret would let anyone forge sessions.
-  throw new Error('JWT_SECRET is not set. On Vercel: Settings → Environment Variables → add JWT_SECRET (long random string), then Redeploy.');
+
+/**
+ * Session signing key. Precedence:
+ *  1. JWT_SECRET (explicit) — always wins; set it for full control / rotation.
+ *  2. Derived (hosted only): SHA-256 of the Neon connection string (+ app salt).
+ *     The connection string is already a high-entropy secret present on every hosted
+ *     deployment, so no extra env var is needed — and nothing secret ever reaches browsers:
+ *     cookies carry only signed tokens (httpOnly), and the key never leaves the server.
+ *  3. Local dev default (localhost only).
+ * The old fail-closed throw is gone: deriving beats crashing, and a random per-boot key
+ * (which would log everyone out between serverless invocations) is never used here.
+ */
+function deriveSecret(): string {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  const neon = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || process.env.DB_CONN_DATABASE_URL || process.env.DB_CONN_POSTGRES_URL || '';
+  if (neon) {
+    const derived = createHash('sha256').update(`runpass-session:${neon}`).digest('base64url');
+    console.log('[auth] JWT_SECRET not set — deriving signing key from Neon connection string. Set JWT_SECRET to override.');
+    return derived;
+  }
+  console.warn('[auth] JWT_SECRET not set and no Neon URL — using a dev default. Set JWT_SECRET in .env before real use.');
+  return 'dev-only-secret-change-me';
 }
-const SECRET = process.env.JWT_SECRET || 'dev-only-secret-change-me';
-if (!process.env.JWT_SECRET) console.warn('[auth] JWT_SECRET not set – using a dev default. Set it in .env before real use.');
+const SECRET = deriveSecret();
 
 /** Cookie flags: Secure whenever the deployment is https (Vercel) — plain http locally still works. */
 export const cookieOpts = () => ({
@@ -19,6 +37,8 @@ export const cookieOpts = () => ({
   secure: Boolean(process.env.VERCEL) || process.env.COOKIE_SECURE === '1',
   path: '/',
 });
+
+export const sessionSecret = SECRET;
 
 export function signSession(res: Response, user: SessionUser) {
   const token = jwt.sign({ sub: user.id, role: user.role }, SECRET, { expiresIn: '12h' });

@@ -141,11 +141,11 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`credentials: 'include'`) and sends the chosen UI language as `x-runpass-lang` on every request.
   Safe methods (GET/PUT/DELETE) auto-retry dropped connections/server restarts; POSTs are never
   auto-retried. `FirebaseDataService` is an unconnected stub.
-- **Storage & secrets hardening (hosted):** `JWT_SECRET` is **required** on Vercel (fail-closed —
-  without it startup throws with setup guidance instead of using a known default, surfacing as
-  FUNCTION_INVOCATION_FAILED until set). Session cookies are `Secure` on hosted deployments
-  (`COOKIE_SECURE=1` forces it locally). Ad links are normalized to absolute `https://` URLs on
-  save **and** serve (bare `www.example.com` previously resolved against the app origin).
+- **Storage & secrets hardening (hosted):** session signing key = `JWT_SECRET` if set, else
+  **derived from the Neon connection string** (SHA-256) — the connection string is already a
+  high-entropy secret, so hosted deployments need no extra var by default. Browsers only ever hold
+  httpOnly signed-token cookies; secrets never leave the server. Cookie `Secure` on hosted
+  (`COOKIE_SECURE=1` forces locally). Ad links normalized to absolute `https://` on save/serve.
 - **Admin bootstrap:** `ADMIN_USERNAME`/`ADMIN_PASS` (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`;
   values trimmed) create the named admin on first boot in both Neon and local modes, plus
   `volunteer1/2` + `vendor1` defaults; existing passwords are never overwritten. Hosted
@@ -286,7 +286,7 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 | `BLOB_READ_WRITE_TOKEN` | — | Vercel Blob store token; set ⇒ hosted image uploads |
 | `PUBLIC_BASE_URL` | request host / localhost | Base URL for generated public links/QR posters |
 | `ADMIN_USERNAME` / `ADMIN_PASS` | — | First-run admin bootstrap (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`) |
-| `JWT_SECRET` | *(dev default locally; **required on Vercel**)* | Staff/runner session signing |
+| `JWT_SECRET` | *(derived from Neon URL on Vercel; dev default locally)* | Staff/runner session signing — set explicitly to override/rotate |
 | `COOKIE_SECURE` | auto (Vercel) | Force `Secure` session cookies (local https setups) |
 | `RATE_LIMIT_FORM` / login limits | `300`/min etc. | Abuse throttling (scans exempt) |
 | `PRINT_TEMPLATE_DIR`, `PRINT_AGENT_KEY_FILE`, `PRINT_LEASE_MS`, `PRINT_AGENT_STALE_MS` | `data/templates`, `data/agent.key`, … | Printing |

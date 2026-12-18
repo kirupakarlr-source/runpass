@@ -6,7 +6,7 @@ import { rateLimit } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { assignedScratchCard, backfillNotifications, findById, findByPhone, findByUsername, ensureNotificationTranslations, formatTplValues, indianMobile, issueLogin, localizedTemplateText, normEmail, onDuplicate, onRegistered, onScan, renderedMessage, scanAt, scanPoints, scratchFor, templateSnapshotFor, templateVariant, ValidationError } from './logic.ts';
 import { renderTemplate } from '../shared/messages.ts';
-import { cookieOpts } from './auth.ts';
+import { cookieOpts, sessionSecret } from './auth.ts';
 import { bibPicture, isJpeg, pdfFromPng } from './runnerImages.ts';
 import { designVersion, hasUploadedDesign, labelLayers, labelPicture, paperOf, samplePicture } from './print.ts';
 import { picture, pictureKey, sendPicture } from './pictureCache.ts';
@@ -25,7 +25,7 @@ export const DEFAULT_RUNNER_PAGE: Omit<RunnerPageSettings, 'bibFrom'> = {
   eventName: '5 km Run',
 };
 const COOKIE = 'runpass_runner';
-const SECRET = `${process.env.JWT_SECRET || 'dev-only-secret-change-me'}:runner`;
+const SECRET = `${sessionSecret}:runner`;
 const LOCK_AFTER = 5;
 const LOCK_MS = 15 * 60_000;
 const WRONG_LOGIN = 'Username or password is wrong.';
