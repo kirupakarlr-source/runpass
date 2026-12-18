@@ -5,7 +5,21 @@ import type { Db } from './db.ts';
 import { resolvePostgresUrl } from './postgresDb.ts';
 import type { Role, SessionUser } from '../shared/types.ts';
 
+/** Legacy shared cookie (pre per-portal cookies) — still honoured as a fallback so existing
+ *  sign-ins survive the migration, and cleared whenever a portal signs in/out. */
 export const COOKIE = 'runpass_session';
+
+/**
+ * One session cookie PER PORTAL. Admin, volunteer and vendor used to share a single cookie,
+ * so signing into any portal in a browser silently logged the others out (and background
+ * refreshes on the other portals' tabs started 403-ing). With separate cookies a browser can
+ * hold an admin, a volunteer and a vendor session at once — different tabs, same system.
+ */
+export const PORTAL_COOKIES: Record<Role, string> = {
+  admin: 'runpass_admin',
+  volunteer: 'runpass_volunteer',
+  vendor: 'runpass_vendor',
+};
 
 /**
  * Session signing key. Precedence:
@@ -60,11 +74,47 @@ export const sessionSecret = SECRET;
 
 export function signSession(res: Response, user: SessionUser) {
   const token = jwt.sign({ sub: user.id, role: user.role }, SECRET, { expiresIn: '12h' });
-  res.cookie(COOKIE, token, { ...cookieOpts(), maxAge: 12 * 3600 * 1000 });
+  res.cookie(PORTAL_COOKIES[user.role], token, { ...cookieOpts(), maxAge: 12 * 3600 * 1000 });
+  res.clearCookie(COOKIE, cookieOpts()); // migrate off the legacy shared cookie
 }
 
-export function clearSession(res: Response) {
+/** Clear one portal's cookie (other portals stay signed in), or all of them when no role is given. */
+export function clearSession(res: Response, role?: Role) {
   res.clearCookie(COOKIE, cookieOpts());
+  if (role && PORTAL_COOKIES[role]) res.clearCookie(PORTAL_COOKIES[role], cookieOpts());
+  else for (const name of Object.values(PORTAL_COOKIES)) res.clearCookie(name, cookieOpts());
+}
+
+/** The signed-in user a token belongs to (valid signature AND user still exists and is enabled). */
+function userFromToken(db: Db, token: string | undefined): SessionUser | undefined {
+  if (!token) return undefined;
+  try {
+    const payload = jwt.verify(token, SECRET) as { sub: string };
+    const u = db.data.users.find((x) => x.id === payload.sub);
+    return u && !u.disabled ? { id: u.id, username: u.username, role: u.role } : undefined;
+  } catch {
+    return undefined; // invalid/expired token → anonymous
+  }
+}
+
+/** Every portal identity this browser carries (admin + volunteer + vendor at once is normal now). */
+export function identitiesFrom(req: Request, db: Db): Partial<Record<Role, SessionUser>> {
+  const out: Partial<Record<Role, SessionUser>> = {};
+  for (const role of ['admin', 'volunteer', 'vendor'] as Role[]) {
+    const u = userFromToken(db, req.cookies?.[PORTAL_COOKIES[role]]);
+    if (u && u.role === role) out[role] = u;
+  }
+  const legacy = userFromToken(db, req.cookies?.[COOKIE]); // pre-migration sign-ins keep working
+  if (legacy && !out[legacy.role]) out[legacy.role] = legacy;
+  return out;
+}
+
+/** Which portal's session a path belongs to (drives identity choice when several exist). */
+function portalForPath(p: string): Role | undefined {
+  if (p.startsWith('/api/vendor')) return 'vendor';
+  if (p.startsWith('/api/admin')) return 'admin';
+  if (p.startsWith('/api/scan')) return 'volunteer'; // also covers /api/scan-points (admin fallback below)
+  return undefined;
 }
 
 declare module 'express-serve-static-core' {
@@ -73,19 +123,16 @@ declare module 'express-serve-static-core' {
   }
 }
 
-/** Attaches req.user if the cookie is valid AND the user still exists and is enabled. */
+/**
+ * Attaches req.user: the identity for this path's portal when the browser carries several
+ * (e.g. admin + vendor tabs at once), else any signed-in portal's identity — so a wrong-portal
+ * caller still gets a precise 403 from requireRole instead of a misleading 401.
+ */
 export function loadUser(db: Db) {
   return (req: Request, _res: Response, next: NextFunction) => {
-    const token = req.cookies?.[COOKIE];
-    if (token) {
-      try {
-        const payload = jwt.verify(token, SECRET) as { sub: string };
-        const u = db.data.users.find((x) => x.id === payload.sub);
-        if (u && !u.disabled) req.user = { id: u.id, username: u.username, role: u.role };
-      } catch {
-        /* invalid/expired token → anonymous */
-      }
-    }
+    const ids = identitiesFrom(req, db);
+    const preferred = portalForPath(req.path);
+    req.user = (preferred ? ids[preferred] : undefined) ?? ids.admin ?? ids.volunteer ?? ids.vendor;
     next();
   };
 }

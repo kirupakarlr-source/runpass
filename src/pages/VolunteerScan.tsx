@@ -71,7 +71,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
   const title = pt ? pointTitle(pt) : mode === 'tshirt' ? 'Issue T-Shirt' : mode === 'certificate' ? 'Issue Certificate' : 'Scan';
   const titleRef = useRef(title);
   titleRef.current = title;
-  const [user] = useSession();
+  const [user] = useSession('volunteer');
   const [sessionEnded, setSessionEnded] = useState(false);
   // Unlock audio on first interaction (see unlockAudio) — camera scans have no gesture.
   useEffect(() => {

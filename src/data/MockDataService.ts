@@ -250,14 +250,14 @@ export class MockDataService implements DataService {
   login(username: string, password: string, portal: Role) {
     return post<SessionUser>('/api/auth/login', { username, password, portal });
   }
-  async logout() {
-    await post('/api/auth/logout');
+  async logout(portal?: Role) {
+    await post('/api/auth/logout', portal ? { portal } : {});
   }
   async changePassword(current: string, next: string) {
     await post('/api/auth/password', { current, next });
   }
-  me() {
-    return api<SessionUser | null>('/api/auth/me');
+  me(portal?: Role) {
+    return api<SessionUser | null>(`/api/auth/me${portal ? `?portal=${portal}` : ''}`);
   }
   issueTshirt(barcode: string) {
     return post<ScanResult>('/api/scan/tshirt', { barcode });

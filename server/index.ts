@@ -11,7 +11,7 @@ import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
 import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
 import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
-import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
+import { clearSession, identitiesFrom, loadUser, requireRole, signSession } from './auth.ts';
 import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
 import { BARCODE_PREFIX_RE, BARCODE_SUFFIX_RE, DEFAULT_BARCODE_PREFIX, DEFAULT_BOX_LABELS, DEFAULT_FORM_QUESTIONS, type AccountWarnings, type Advertisement, type BoxLabels, type RegQuestion, type Role, type VolunteerActivity, type VolunteerActivityRow, type VolunteerUser } from '../shared/types.ts';
@@ -247,11 +247,24 @@ app.post('/api/auth/login', h(async (req, res) => {
   signSession(res, user);
   res.json(user);
 }));
-app.post('/api/auth/logout', (_req, res) => {
-  clearSession(res);
+app.post('/api/auth/logout', (req, res) => {
+  // Portal-scoped: logging out of Vendor must not log out an admin tab in the same browser.
+  const portal = String(req.body?.portal ?? '');
+  clearSession(res, (['admin', 'volunteer', 'vendor'] as const).find((r) => r === portal));
   res.json({ ok: true });
 });
-app.get('/api/auth/me', (req, res) => res.json(req.user ?? null));
+app.get('/api/auth/me', (req, res) => {
+  // Portal-scoped: ?portal=vendor asks for the vendor session specifically (a browser may
+  // legitimately hold several portal sessions at once now).
+  const ids = identitiesFrom(req, db);
+  const want = String(req.query.portal ?? '');
+  // An explicit portal asks for THAT portal's session only (null when signed out of it);
+  // the no-portal default falls back across portals for legacy callers.
+  const u = want === 'admin' || want === 'volunteer' || want === 'vendor'
+    ? (ids[want] ?? null)
+    : (ids.admin ?? ids.volunteer ?? ids.vendor ?? null);
+  res.json(u);
+});
 app.post('/api/auth/password', h(async (req, res) => {
   if (!req.user) return res.status(401).json({ error: 'Not logged in' });
   const u = db.data.users.find((x) => x.id === req.user!.id)!;

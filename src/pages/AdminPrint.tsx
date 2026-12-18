@@ -7,7 +7,7 @@ import { QrCode } from '../components/QrCode.tsx';
 import { Button } from '../components/ui.tsx';
 
 export default function AdminPrint() {
-  const [user] = useSession();
+  const [user] = useSession('admin');
   const [rows, setRows] = useState<Participant[] | null>(null);
 
   useEffect(() => {

@@ -151,12 +151,19 @@ Admin → Share link now renders the stable domain links + QR posters directly.
 - **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
   under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
   on-screen name → QR → code exactly.
-- **Shared-cookie portal flips:** admin/volunteer/vendor share one session cookie per browser,
-  so signing into another portal in another tab flips it mid-flight. Vendor (and Admin list)
-  background refreshes previously plastered the raw 403 ("Forbidden for admin accounts…")
-  over still-working pages. They now recheck the session on 403: still the same portal →
-  stay silent; genuinely switched → hand over to the page guard (clean redirect to that
-  portal's login). Regression test in `tests/admin-updates.spec.ts`.
+- **Shared-cookie portal flips:** admin/volunteer/vendor initially shared one session cookie per
+  browser, so signing into another portal in another tab flipped it mid-flight (background
+  refreshes plastered raw 403s over still-working pages, and each login logged the others out).
+  **Sessions are now per-portal cookies** (`runpass_admin` / `runpass_volunteer` /
+  `runpass_vendor` in `server/auth.ts`): one browser can hold all three sign-ins at once.
+  `loadUser` picks the identity matching the path's portal (falling back to any signed-in
+  portal so wrong-portal callers still get a precise 403); `/api/auth/me?portal=` is
+  portal-scoped and returns only that portal's session (null when signed out of it);
+  logout clears only the given portal's cookie. The legacy `runpass_session` cookie is still
+  honoured as a fallback and cleared on sign-in/out, so existing sign-ins migrate seamlessly.
+  (Two accounts of the *same* portal in one browser still share that portal's cookie — use a
+  separate browser profile/incognito for that.) Regression tests: `tests/multi-login.spec.ts`,
+  `tests/admin-updates.spec.ts`.
 
 ## 3. Architecture at a glance
 

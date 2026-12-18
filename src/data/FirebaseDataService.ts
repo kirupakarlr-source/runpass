@@ -48,11 +48,11 @@ export class FirebaseDataService implements DataService {
   // TODO: signInWithEmailAndPassword, then verify role === portal
   async login(_u: string, _p: string, _portal: Role) { return notConnected('login'); }
   // TODO: signOut(auth)
-  async logout() { return notConnected('logout'); }
+  async logout(_portal?: Role) { return notConnected('logout'); }
   // TODO: updatePassword(auth.currentUser, next) after reauthenticate
   async changePassword(_c: string, _n: string) { return notConnected('changePassword'); }
   // TODO: onAuthStateChanged + role lookup
-  async me() { return notConnected('me'); }
+  async me(_portal?: Role) { return notConnected('me'); }
   // TODO: callable function → Firestore transaction
   async issueTshirt(_barcode: string) { return notConnected('issueTshirt'); }
   // TODO: callable function → Firestore transaction (requires tshirtIssuedAt)

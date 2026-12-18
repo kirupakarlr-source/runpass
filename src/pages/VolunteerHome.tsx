@@ -14,7 +14,7 @@ const BUILT_IN_LOOK: Record<string, { sub: string; icon: string }> = {
 };
 
 export default function VolunteerHome() {
-  const [user] = useSession();
+  const [user] = useSession('volunteer');
   const nav = useNavigate();
   const [points, err] = useScanPoints();
   const [q, setQ] = useState('');
@@ -27,7 +27,7 @@ export default function VolunteerHome() {
         <span className="ml-auto min-w-0 flex-1 truncate text-right text-sm text-slate-300">{user.username}</span>
         <LanguageButton variant="plain" />
         <button className="btn btn-sm border border-white/20 bg-white/10 text-white hover:bg-white/20"
-          onClick={async () => { await data.logout(); nav('/volunteer/login', { replace: true }); }}>Log out</button>
+          onClick={async () => { await data.logout('volunteer'); nav('/volunteer/login', { replace: true }); }}>Log out</button>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 py-4">
         {err && !points && <p className="rounded-2xl bg-red-500/20 px-4 py-3 text-sm">Couldn't load the scan points: {err}</p>}

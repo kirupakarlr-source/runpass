@@ -20,7 +20,7 @@ const waLink = (o: VendorOrderView) => {
 };
 
 export default function Vendor() {
-  const [user, setUser] = useSession();
+  const [user, setUser] = useSession('vendor');
   const nav = useNavigate();
   const { lang } = useLanguage();
   const [orders, setOrders] = useState<VendorOrderView[] | null>(null);
@@ -37,7 +37,7 @@ export default function Vendor() {
     // if we're still the vendor, it was transient — stay silent and let the next refresh land.
     const onError = async (e: Error) => {
       if (e instanceof ApiError && e.status === 403) {
-        const me = await data.me().catch(() => null);
+        const me = await data.me('vendor').catch(() => null);
         if (me?.role !== 'vendor') { setUser(me); return; }
         return;
       }
@@ -61,7 +61,7 @@ export default function Vendor() {
         <span className="ml-auto" />
         <LanguageButton />
         <span className="pill pill-on min-w-0 max-w-[42vw] truncate font-mono sm:max-w-[220px]" title={user.username}>{user.username}</span>
-        <button type="button" className="btn btn-glass btn-sm" onClick={async () => { await data.logout(); setUser(null); nav('/vendor/login', { replace: true }); }}>Log out</button>
+        <button type="button" className="btn btn-glass btn-sm" onClick={async () => { await data.logout('vendor'); setUser(null); nav('/vendor/login', { replace: true }); }}>Log out</button>
       </header>
 
       <h1 className="px-1 text-2xl font-semibold tracking-tight text-slate-900">Cash on Delivery orders</h1>

@@ -44,11 +44,12 @@ export interface DataService {
   /** Calls back when this runner is checked in / out (live), so the page reloads its data. */
   subscribeRunner(onChange: () => void): Unsubscribe;
 
-  // Auth
+  // Auth — sessions are per-portal cookies, so one browser can hold admin + volunteer +
+  // vendor sign-ins at once; me/logout take the portal they mean.
   login(username: string, password: string, portal: Role): Promise<SessionUser>;
-  logout(): Promise<void>;
+  logout(portal?: Role): Promise<void>;
   changePassword(current: string, next: string): Promise<void>;
-  me(): Promise<SessionUser | null>;
+  me(portal?: Role): Promise<SessionUser | null>;
 
   // Volunteer – server enforces every rule, atomically
   issueTshirt(barcode: string): Promise<ScanResult>;

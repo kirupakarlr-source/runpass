@@ -29,7 +29,7 @@ const LIST_PARAM: Record<string, string> = { tshirt: 'tshirts', certificate: 'ce
 const passLink = (b: string) => `${location.origin}/pass/${b}`;
 
 export default function Admin() {
-  const [user, setUser] = useSession();
+  const [user, setUser] = useSession('admin');
   if (user === undefined) return null;
   if (!user || user.role !== 'admin') return (
     <LoginForm portal="admin" title="RunPass Admin" onDone={setUser}
@@ -47,7 +47,7 @@ export default function Admin() {
         </div>
       )} />
   );
-  return <Dashboard username={user.username} onLogout={async () => { await data.logout(); setUser(null); }} />;
+  return <Dashboard username={user.username} onLogout={async () => { await data.logout('admin'); setUser(null); }} />;
 }
 
 function Dashboard({ username, onLogout }: { username: string; onLogout: () => void }) {

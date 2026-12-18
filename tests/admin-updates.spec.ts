@@ -99,19 +99,19 @@ test('saved QR picture carries the name in pure black', async ({ request }) => {
   expect(maxX, 'code text is not clipped at the right edge').toBeLessThan(img.width - 3);
 });
 
-test('vendor page: another portal taking the shared session cookie must not leave a Forbidden banner', async ({ page }) => {
+test('vendor page: signing into admin in the same browser must not disturb the vendor session', async ({ page }) => {
   await page.goto('/vendor');
   await page.getByLabel('Username').fill('vendor1'); // the seeded test vendor
   await page.getByLabel('Password').fill('vendor123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Cash on Delivery orders')).toBeVisible();
   await expect(page.getByTestId('vendor-empty')).toBeVisible(); // fresh test DB: no orders yet
-  // another tab signs in as admin: the shared staff cookie flips to admin
+  // another tab signs in as admin — with per-portal cookies this must NOT log the vendor out
   const flip = await page.request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } });
   expect(flip.ok()).toBeTruthy();
-  // within one refresh cycle the vendor session recheck sends the page cleanly to vendor login —
-  // and at no point is a raw "Forbidden for admin accounts…" banner plastered over the page
-  await expect.poll(() => page.url(), { timeout: 15000 }).toContain('/vendor/login');
+  await page.waitForTimeout(6500); // past the next 5 s vendor refresh
+  expect(page.url()).toContain('/vendor');
+  await expect(page.getByTestId('vendor-empty')).toBeVisible(); // still signed in, still working
   await expect(page.getByText(/Forbidden/)).toHaveCount(0);
 });
 
