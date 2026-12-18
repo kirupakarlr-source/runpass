@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
 import { checkPassword, hashPassword } from './hashPool.ts';
 import crypto from 'node:crypto';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
 import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
@@ -78,7 +78,9 @@ app.get('/api/events', (req, res) => {
   const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* closed */ } }, 25_000);
   req.on('close', () => { clearInterval(ping); revisionListeners.delete(send); });
 });
-app.set('trust proxy', process.env.VERCEL ? true : 'loopback'); // Vite dev proxy forwards the real client IP (xfwd); Vercel terminates TLS
+// Trust exactly one proxy hop on Vercel (its edge) — `true` makes express-rate-limit THROW
+// ERR_ERL_PERMISSIVE_TRUST_PROXY at startup. Locally, trust only the Vite dev proxy (loopback).
+app.set('trust proxy', process.env.VERCEL ? 1 : 'loopback');
 app.use(['/api/admin/participants', '/api/admin/duplicates'], express.json({ limit: '1mb' })); // block / remove can carry thousands of ids
 app.use('/api/admin/runner-page', express.json({ limit: '2mb' })); // the certificate logo
 app.use('/api/admin/ads', express.json({ limit: '4mb' })); // poster photos arrive as base64 (client compresses them first)
@@ -86,8 +88,15 @@ app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 app.use(loadUser(db));
 
+// Key by the first x-forwarded-for hop when behind a proxy, else the socket address.
+// (express-rate-limit's default ipKeyGenerator already prefers x-forwarded-for under
+// trust proxy; spelling it out keeps behaviour identical across proxy depths.)
+const rateKey = (req: Request): string => {
+  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
+  return fwd ? ipKeyGenerator(fwd) : ipKeyGenerator(req.ip || req.socket.remoteAddress || 'unknown');
+};
 const perMinute = (max: number) =>
-  rateLimit({ windowMs: 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests, slow down.' } });
+  rateLimit({ windowMs: 60_000, limit: max, keyGenerator: rateKey, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests, slow down.' } });
 const formLimit = perMinute(Number(process.env.RATE_LIMIT_FORM ?? 300));
 // Scans are never rate-limited: a fast multi-code scanner may check in many runners a second, and a volunteer
 // must never see "too many scans". Only signed-in volunteers can scan.

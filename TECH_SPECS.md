@@ -167,6 +167,10 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   `volunteer1/2` + `vendor1` defaults; existing passwords are never overwritten. Hosted
   (`api/index.ts`) re-runs it idempotently per request until the admin exists, so a stale warm
   instance can’t lose the account. Presence-only `[bootstrap] env check` logging (no values).
+- **Registrations list is static:** Admin loads participants/duplicates **once** (no polling) and
+  refreshes only via the **↻ Refresh** button (with a “Loaded HH:MM:SS” stamp); totals/badges reflect
+  the last load. Block/remove still update instantly in-row, then reload once. (Printer’s bib-assignment
+  subscription is separate and stays live.)
 - **Live updates (dynamic across pages):** every data write bumps `db.rev`. The server exposes it via
   `GET /api/revision` (ETag'd) and, locally, SSE `GET /api/events`. `MockDataService` maintains one
   shared revision feed (`subscribeEventConfig` / `subscribePublicChanges` / `subscribeVendorOrders`):

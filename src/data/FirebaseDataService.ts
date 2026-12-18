@@ -61,6 +61,8 @@ export class FirebaseDataService implements DataService {
   async scanBatch(_point: string, _barcodes: string[]): Promise<BatchScanItem[]> { return notConnected('scanBatch'); }
   async getScanPoints(): Promise<never> { return notConnected('getScanPoints'); }
   async saveScanPoints(_p: unknown[]): Promise<never> { return notConnected('saveScanPoints'); }
+  async getParticipants(): Promise<Participant[]> { return notConnected('getParticipants'); }
+  async getDuplicates(): Promise<DuplicateLog[]> { return notConnected('getDuplicates'); }
   // TODO: onSnapshot(collection(db, 'participants'))
   subscribeParticipants(_cb: (rows: Participant[]) => void, onError?: (e: Error) => void) {
     onError?.(new Error('Firebase is not connected yet'));

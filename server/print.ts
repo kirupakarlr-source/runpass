@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { onScan, nextBib, resetIndex } from './logic.ts';
 import { rasterize, previewPng, colorPng, elementBoxes, templateSvg, usesTemplate, FONT_OPTS, type Design, type TemplateData, type TemplateKind } from './printLayout.ts';
@@ -431,7 +431,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
 
   // ---------- print agent API (Bearer key) ----------
   const agentApi = express.Router();
-  agentApi.use(rateLimit({ windowMs: 60_000, limit: 2000, standardHeaders: 'draft-8', legacyHeaders: false }));
+  agentApi.use(rateLimit({ windowMs: 60_000, limit: 2000, keyGenerator: (req) => ipKeyGenerator(String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim() || req.ip || req.socket.remoteAddress || 'unknown'), standardHeaders: 'draft-8', legacyHeaders: false }));
   agentApi.use((req, res, next) => {
     const got = Buffer.from(String(req.get('authorization') ?? '').replace(/^Bearer\s+/i, ''));
     const want = Buffer.from(key);

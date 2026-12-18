@@ -35,6 +35,7 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await page.getByLabel('Date of birth').fill(p.dob);
   await page.getByRole('radio', { name: 'L', exact: true }).click();
   await page.getByRole('radio', { name: p.gender }).click();
+  await page.getByRole('radio', { name: 'O+', exact: true }).click();
   await page.getByTestId('register-submit').click();
 
   await expect(page.getByTestId('register-done')).toBeVisible();
@@ -97,7 +98,8 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await expect(res).toContainText('Finished 5 Kms');
   await expect(res).toContainText('Issue Certificate');
 
-  // Admin sees both badges via live polling
+  // Registrations are static now: badges update only after Refresh (no auto-polling)
+  await admin.getByTestId('registrations-refresh').click();
   await expect(row.getByTestId('badge-t-shirt')).toHaveAttribute('data-on', 'true', { timeout: 8000 });
   await expect(row.getByTestId('badge-certificate')).toHaveAttribute('data-on', 'true', { timeout: 8000 });
   await adminCtx.close();
@@ -127,6 +129,7 @@ test('duplicate phone on the form → Already registered (log in / forgot passwo
   await page.getByLabel('Date of birth').fill('2001-02-03');
   await page.getByRole('radio', { name: 'M', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
+  await page.getByRole('radio', { name: 'O+', exact: true }).click();
   await page.getByTestId('register-submit').click();
   await expect(page.getByRole('heading', { name: 'Already registered' })).toBeVisible();
   await expect(page.getByTestId('credentials')).toHaveCount(0);

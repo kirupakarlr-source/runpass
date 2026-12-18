@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { data } from '../data/index.ts';
@@ -91,12 +91,23 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
   const [dups, setDups] = useState<DuplicateLog[]>([]);
   const [err, setErr] = useState('');
 
-  useEffect(() => {
-    const onError = (e: Error) => setErr(e.message);
-    const a = data.subscribeParticipants((r) => { setRows(r); setErr(''); }, onError);
-    const b = data.subscribeDuplicates(setDups, onError);
-    return () => { a(); b(); };
+  // Registrations + Duplicates are STATIC: loaded once, refreshed only on demand
+  // (Refresh button). This avoids constant full-list polling and stale-instance churn.
+  const [loadedAt, setLoadedAt] = useState<string>('');
+  const [refreshing, setRefreshing] = useState(false);
+  const loadStatic = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [r, d] = await Promise.all([data.getParticipants(), data.getDuplicates()]);
+      setRows(r); setDups(d); setErr('');
+      setLoadedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
+  useEffect(() => { void loadStatic(); }, [loadStatic]);
 
   const done = useMemo(() => {
     const m = new Map<string, number>();
@@ -124,7 +135,7 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
             tone={pt.id === 'tshirt' ? 'sky' : pt.id === 'certificate' ? 'brand' : EXTRA_TONES[i % EXTRA_TONES.length]} />
         ))}
       </div>
-      {err && <div className="mb-4"><Notice tone="error">Live update failed: {err}</Notice></div>}
+      {err && <div className="mb-4"><Notice tone="error">Refresh failed: {err}</Notice></div>}
 
       <nav className="segmented mb-5 flex w-full" aria-label="Admin sections">
         {TABS.map((t) => (
@@ -140,7 +151,7 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
           {listLabel(filter)}
         </h2>
       )}
-      {tab === 'registrations' && <Registrations rows={rows} filter={filter} filterLabel={listLabel(filter)} labels={labels} points={points} onShowAll={() => go('registrations')} />}
+      {tab === 'registrations' && <Registrations rows={rows} filter={filter} filterLabel={listLabel(filter)} labels={labels} points={points} onShowAll={() => go('registrations')} onRefresh={loadStatic} refreshing={refreshing} loadedAt={loadedAt} />}
       <Suspense fallback={<p className="py-10 text-center text-slate-500" role="status">Loading…</p>}>
         {tab === 'scan points' && <ScanPointsEditor points={points} done={done} onSaved={(l) => { setPoints(l); data.getBoxLabels().then(setLabels, () => {}); }} />}
         {tab === 'printer' && <Printer />}
@@ -149,7 +160,7 @@ function Dashboard({ username, onLogout }: { username: string; onLogout: () => v
         {tab === 'advertisements' && <Advertisements />}
         {tab === 'messages' && <AdminMessages />}
       </Suspense>
-      {tab === 'duplicates' && <Duplicates rows={dups} />}
+      {tab === 'duplicates' && <Duplicates rows={dups} onRefresh={loadStatic} refreshing={refreshing} loadedAt={loadedAt} />}
       {tab === 'volunteers' && <Volunteers />}
       {tab === 'vendors' && <Vendors />}
       {tab === 'admin reg' && <AdminReg />}
@@ -219,18 +230,19 @@ function Stat({ label, value, testid, tone, of, active, onClick, onRename }: Sta
   );
 }
 
-function Registrations({ rows: polled, filter, filterLabel, labels, points, onShowAll }: { rows: Participant[]; filter: Filter; filterLabel: string; labels: BoxLabels; points: ScanPoint[]; onShowAll: () => void }) {
+function Registrations({ rows: polled, filter, filterLabel, labels, points, onShowAll, onRefresh, refreshing, loadedAt }: { rows: Participant[]; filter: Filter; filterLabel: string; labels: BoxLabels; points: ScanPoint[]; onShowAll: () => void; onRefresh?: () => void; refreshing?: boolean; loadedAt?: string }) {
   const extra = points.filter((x) => x.id !== 'tshirt' && x.id !== 'certificate');
   const has = (id: string) => points.some((x) => x.id === id);
   const [q, setQ] = useState('');
-  // Block / remove show at once; the 3 s live list catches up behind them.
+  // Block / remove show at once; the static list is refreshed on demand (Refresh button).
+  // After a successful action we also refresh once so the table matches the server exactly.
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [blockedNow, setBlockedNow] = useState<Map<string, boolean>>(new Map());
   const rows = useMemo(
     () => polled.filter((r) => !gone.has(r.id)).map((r) => (blockedNow.has(r.id) ? { ...r, blockedAt: blockedNow.get(r.id) ? r.blockedAt ?? new Date().toISOString() : undefined } : r)),
     [polled, gone, blockedNow],
   );
-  useEffect(() => { // forget local changes once the live list shows them
+  useEffect(() => { // forget local changes once a refresh shows them
     const ids = new Set(polled.map((r) => r.id));
     setGone((g) => (g.size && [...g].some((id) => !ids.has(id)) ? new Set([...g].filter((id) => ids.has(id))) : g));
     setBlockedNow((m) => {
@@ -275,6 +287,7 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
         setBlockedNow((m) => new Map([...m, ...ids.map((id) => [id, what === 'block'] as [string, boolean])]));
       }
       setSelected((sel) => new Set([...sel].filter((id) => !ids.includes(id))));
+      onRefresh?.(); // static list: reload once so the table matches the server
     } catch (e) {
       setActErr((e as Error).message);
     } finally {
@@ -327,6 +340,12 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
           </svg>
           <input placeholder="Search name, phone, username or bib…" value={q} onChange={(e) => setQ(e.target.value)} className="field pl-10" aria-label="Search registrations" />
         </div>
+        {onRefresh && (
+          <>
+            <Button variant="glass" onClick={onRefresh} disabled={refreshing} data-testid="registrations-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>
+            {loadedAt && <span className="text-xs text-slate-500" data-testid="registrations-loaded-at">Loaded {loadedAt}</span>}
+          </>
+        )}
         <Button variant="glass" onClick={() => exportCsv(filter === 'all' ? rows : filtered, extra)} data-testid="export-csv">Export Excel / CSV</Button>
         <Button variant="primary" onClick={() => window.open('/admin/print', '_blank')}>Print all QR codes</Button>
       </div>
@@ -556,8 +575,8 @@ function Badge({ kind, on, label, at, by }: { kind: string; on: boolean; label: 
   );
 }
 
-function Duplicates({ rows: polled }: { rows: DuplicateLog[] }) {
-  // Removed entries disappear at once; the 3 s live list catches up behind.
+function Duplicates({ rows: polled, onRefresh, refreshing, loadedAt }: { rows: DuplicateLog[]; onRefresh?: () => void; refreshing?: boolean; loadedAt?: string }) {
+  // Removed entries disappear at once; Refresh reloads the static list.
   const [gone, setGone] = useState<Set<string>>(new Set());
   const rows = polled.filter((d) => !d.id || !gone.has(d.id));
   const sorted = [...rows].sort((a, b) => b.attemptedAt.localeCompare(a.attemptedAt));
@@ -578,6 +597,7 @@ function Duplicates({ rows: polled }: { rows: DuplicateLog[] }) {
       await data.removeDuplicates(list);
       setGone((g) => new Set([...g, ...list]));
       setSelected((sel) => new Set([...sel].filter((id) => !list.includes(id))));
+      onRefresh?.();
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -587,7 +607,8 @@ function Duplicates({ rows: polled }: { rows: DuplicateLog[] }) {
   return (
     <Card flush>
       <div className="border-b divider px-5 py-4">
-        <SectionTitle title="Duplicate attempts" sub="Form entries ignored because the phone number was already registered – no second registration. They were told to log in or use Forgot password." />
+        <SectionTitle title="Duplicate attempts" sub="Form entries ignored because the phone number was already registered – no second registration. They were told to log in or use Forgot password."
+          right={onRefresh ? (<span className="flex items-center gap-2"><Button variant="glass" size="sm" onClick={onRefresh} disabled={refreshing} data-testid="duplicates-refresh">{refreshing ? 'Refreshing…' : '↻ Refresh'}</Button>{loadedAt && <span className="text-xs text-slate-500" data-testid="duplicates-loaded-at">Loaded {loadedAt}</span>}</span>) : undefined} />
       </div>
       {err && <div className="border-b divider px-4 py-2.5"><Notice tone="error">{err}</Notice></div>}
       {selected.size > 0 && (

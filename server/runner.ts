@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response, type Router } from 'express';
 import { hashRunnerPassword, isOldRunnerHash, verifyPassword } from './hashPool.ts';
 import jwt from 'jsonwebtoken';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { assignedScratchCard, backfillNotifications, findById, findByPhone, findByUsername, ensureNotificationTranslations, formatTplValues, indianMobile, issueLogin, localizedTemplateText, normEmail, onDuplicate, onRegistered, onScan, renderedMessage, scanAt, scanPoints, scratchFor, templateSnapshotFor, templateVariant, ValidationError } from './logic.ts';
 import { renderTemplate } from '../shared/messages.ts';
@@ -43,7 +43,11 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     ...(db.data.settings?.runnerPage?.regDescription ? { regDescription: db.data.settings.runnerPage.regDescription } : {}),
     ...(db.data.settings?.runnerPage?.regDescriptions?.length ? { regDescriptions: db.data.settings.runnerPage.regDescriptions } : {}),
   });
-  const perMinute = (max: number) => rateLimit({ windowMs: 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many tries – wait a minute and try again.' } });
+  const rateKey = (req: Request): string => {
+    const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
+    return fwd || req.ip || req.socket.remoteAddress || 'unknown';
+  };
+  const perMinute = (max: number) => rateLimit({ windowMs: 60_000, limit: max, keyGenerator: rateKey, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many tries – wait a minute and try again.' } });
   const loginLimit = perMinute(Number(process.env.RATE_LIMIT_LOGIN ?? 300));
 
   // ---------- session ----------

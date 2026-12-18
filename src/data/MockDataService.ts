@@ -238,6 +238,12 @@ export class MockDataService implements DataService {
   issueCertificate(barcode: string) {
     return post<ScanResult>('/api/scan/certificate', { barcode });
   }
+  getParticipants() {
+    return api<Participant[]>('/api/admin/participants');
+  }
+  getDuplicates() {
+    return api<DuplicateLog[]>('/api/admin/duplicates');
+  }
   subscribeParticipants(cb: (rows: Participant[]) => void, onError?: (e: Error) => void) {
     return poll('/api/admin/participants', cb, onError);
   }
