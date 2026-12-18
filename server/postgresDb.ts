@@ -20,17 +20,43 @@ import type { Schema } from './db.ts';
  * connections and PgBouncer in transaction mode multiplexes them safely.
  */
 
-export const postgresUrl = () =>
-  (
-    process.env.DATABASE_URL ||
-    process.env.SUPABASE_DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.DB_CONN_DATABASE_URL ||
-    process.env.DB_CONN_POSTGRES_URL ||
-    process.env.DB_CONN_DATABASE_URL_UNPOOLED ||
-    process.env.DB_CONN_POSTGRES_URL_NON_POOLING ||
-    ''
-  ).trim();
+/**
+ * Supabase-first precedence. The Vercel Supabase integration injects POSTGRES_URL /
+ * SUPABASE_* names; a leftover Neon integration may still expose DATABASE_URL /
+ * DB_CONN_* pointing at Neon — those must never win over an explicit Supabase URL.
+ * Classification is by hostname so stale Neon vars are ignored once Supabase is connected.
+ */
+const URL_KEYS = [
+  'SUPABASE_DATABASE_URL', 'POSTGRES_URL',
+  'DATABASE_URL',
+  'DB_CONN_SUPABASE_DATABASE_URL', 'DB_CONN_POSTGRES_URL',
+  'DB_CONN_DATABASE_URL',
+  'NEON_DATABASE_URL',
+  'DB_CONN_DATABASE_URL_UNPOOLED', 'DB_CONN_POSTGRES_URL_NON_POOLING',
+] as const;
+
+function hostOf(raw: string): string {
+  try { return new URL(raw.replace(/^postgres(ql)?:\/\//, 'http://')).hostname; } catch { return ''; }
+}
+const isSupabaseHost = (h: string) => /(^|\.)supabase\.(com|co)$/.test(h) || h.includes('.pooler.supabase.');
+const isNeonHost = (h: string) => h.includes('neon.tech') || h.includes('neon.build');
+
+export function resolvePostgresUrl(): { url: string; source: string; provider: 'supabase' | 'neon' | 'other' | 'none' } {
+  const found: Array<{ key: string; url: string; host: string }> = [];
+  for (const key of URL_KEYS) {
+    const v = (process.env[key] || '').trim();
+    if (v) found.push({ key, url: v, host: hostOf(v) });
+  }
+  // 1) Supabase-hosted URL wins regardless of key name.
+  const supa = found.find((f) => isSupabaseHost(f.host));
+  if (supa) return { url: supa.url, source: supa.key, provider: 'supabase' };
+  // 2) Otherwise first set URL in priority order (local dev / direct Postgres / legacy Neon).
+  const first = found[0];
+  if (first) return { url: first.url, source: first.key, provider: isNeonHost(first.host) ? 'neon' : 'other' };
+  return { url: '', source: '', provider: 'none' };
+}
+
+export const postgresUrl = () => resolvePostgresUrl().url;
 export const postgresEnabled = () => Boolean(postgresUrl());
 
 const TABLE_DDL = `CREATE TABLE IF NOT EXISTS runpass_state (
@@ -112,7 +138,8 @@ export async function openPostgresDb() {
   // Override with PG_SSL_REJECT_UNAUTHORIZED=1 to force strict verification.
   const isLocal = url.includes('localhost') || url.includes('127.0.0.1');
   const strictTls = process.env.PG_SSL_REJECT_UNAUTHORIZED === '1';
-  console.log(`[postgres] connecting (ssl: ${isLocal ? 'off (local)' : strictTls ? 'strict' : 'pooler-accept'})`);
+  const resolved = resolvePostgresUrl();
+  console.log(`[postgres] provider=${resolved.provider} source=${resolved.source || '(none)'} ssl=${isLocal ? 'off (local)' : strictTls ? 'strict' : 'pooler-accept'}`);
   const pool = new pg.Pool({
     connectionString: url,
     ssl: isLocal ? false : { rejectUnauthorized: strictTls },

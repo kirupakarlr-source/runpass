@@ -43,8 +43,10 @@ Vercel serverless function (`api/index.ts` → `server/index.ts` via `createApp`
 | Images (ads, scratch, products, print designs) | **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) | base64 in DB / `data/templates/` files |
 | Public links | Deployment domain (`PUBLIC_BASE_URL` or the request host) | `PUBLIC_BASE_URL` or `localhost:<port>` |
 
-**Backend selection:** a Postgres URL (`DATABASE_URL`, `SUPABASE_DATABASE_URL`, `POSTGRES_URL`,
-or legacy `DB_CONN_*` prefixed names) set → Supabase; otherwise the local JSON store.
+**Backend selection:** Supabase-first by **hostname** (`*.supabase.com` / `*.pooler.supabase.*`
+wins over any legacy Neon `DB_CONN_*` vars still present in env). `resolvePostgresUrl()` logs
+`provider=… source=<ENV_KEY>` at startup; error responses append `[db: <provider> via <KEY>]`
+so Vercel Logs identify the winning connection at a glance. Otherwise the local JSON store.
 Both expose the same in-memory `Db` contract (`server/postgresDb.ts` vs `server/db.ts`).
 
 **Supabase concurrency:** the whole schema is one version-checked JSON document (`runpass_state`).

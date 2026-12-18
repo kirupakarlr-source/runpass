@@ -1,6 +1,6 @@
 import '../server/env.ts';
 import { createApp } from '../server/index.ts';
-import { openPostgresDb } from '../server/postgresDb.ts';
+import { openPostgresDb, resolvePostgresUrl } from '../server/postgresDb.ts';
 import { dbHasBeginRequest } from '../server/db.ts';
 import { ensureBootstrapAdmin } from '../server/adminBootstrap.ts';
 import type { Db } from '../server/db.ts';
@@ -34,9 +34,11 @@ export default async function handler(req: any, res: any) {
     console.error('[api] failed to start:', e);
     if (!res.headersSent) {
       const quota = /402|exceeded the quota/i.test(detail);
+      const resolved = resolvePostgresUrl();
+      const where = resolved.provider !== 'none' ? ` [db: ${resolved.provider} via ${resolved.source}]` : '';
       res.status(quota ? 503 : 500).json(quota
-        ? { error: 'Database quota exceeded. Check your Supabase project usage/plan, then retry.', detail }
-        : { error: 'Server error', detail });
+        ? { error: 'Database quota exceeded. Check your Supabase project usage/plan, then retry.', detail: detail + where }
+        : { error: 'Server error', detail: detail + where });
     }
   }
 }

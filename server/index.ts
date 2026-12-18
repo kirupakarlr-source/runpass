@@ -10,7 +10,7 @@ import { rateLimit } from 'express-rate-limit';
 import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
 import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
-import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl } from './blobImages.ts';
+import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob } from './blobImages.ts';
 import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
 import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
@@ -48,6 +48,11 @@ export async function createApp(db: Db): Promise<express.Express> {
   }, 250);
   (watcher as any).unref?.();
 await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
+// Hosted: move any legacy base64 images inside the document out to Blob (one-time, idempotent).
+try {
+  const n = await migrateImagesToBlob(db.data as never);
+  if (n) { await db.write(); console.log(`[blob] migrated ${n} legacy image(s) to Blob`); }
+} catch (e) { console.error('[blob] image migration sweep failed (will retry next boot):', e); }
 const app = express();
 
 // ---- live revision feed -------------------------------------------------------
@@ -143,7 +148,7 @@ const validAdLink = (raw: unknown): string | null => {
 };
 app.get('/api/ads', (req, res) => {
   const ads = (db.data.advertisements ?? []).filter((a) => a.active);
-  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl: absolutizeAdLink(linkUrl), duration, active: true })));
+  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: /^https?:\/\//.test(imageUrl) ? imageUrl : `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl: absolutizeAdLink(linkUrl), duration, active: true })));
   const etag = `"ads-${adVersion(body)}"`;
   res.set({ etag, 'cache-control': 'private, no-cache' });
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
