@@ -222,10 +222,12 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   journal entries newer than the file are replayed — crash/power-loss safe. SIGINT/SIGTERM flush first.
 - **Images:** locally, ad posters / scratch images / product photos are base64 data URLs in `db.json`,
   and print designs are files in `data/templates/`. Hosted (Blob token set), **all** image paths —
-  ads, scratch cards, products, print templates — upload to **Vercel Blob** (`server/blobImages.ts`)
-  and only the HTTPS URL is stored in Postgres; `/api/ads` returns hosted URLs directly, legacy
-  data URLs keep working via the image endpoints, and a boot-time sweep (`migrateImagesToBlob`)
-  moves any legacy base64 images already inside the migrated document out to Blob (idempotent).
+  ads, scratch cards, products, print templates — upload to **Vercel Blob private storage**
+  (`server/blobImages.ts`, `access: 'private'` — the default for new stores) and only the private
+  blob URL is stored in Postgres. Delivery: image endpoints redirect to short-lived **presigned
+  GET URLs** (10 min; store→browser direct, no function bandwidth), falling back to authenticated
+  streaming. Public stores still work (direct URLs). Legacy base64 inside the document keeps
+  working, and a boot-time sweep (`migrateImagesToBlob`) moves it out to Blob (idempotent).
 - **Files beside the DB (`data/`, all gitignored):** uploaded print label/certificate designs
   (`data/templates/`, `PRINT_TEMPLATE_DIR`), printer-agent key (`data/agent.key`), share-link state
   (`data/share.json`) and its secret tunnel token (`data/share-config.json` — never sent to browsers),

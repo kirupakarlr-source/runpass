@@ -9,7 +9,7 @@ import { rasterize, previewPng, colorPng, elementBoxes, templateSvg, usesTemplat
 import { fmtTime } from './time.ts';
 import { drawOnThread } from './renderPool.ts';
 import { pictureKey } from './pictureCache.ts';
-import { blobEnabled, storeImage, deleteStoredImage } from './blobImages.ts';
+import { blobEnabled, storeImage, deleteStoredImage, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
 import { put as blobPut } from '@vercel/blob';
 import { PNG } from 'pngjs';
 import jpeg from 'jpeg-js';
@@ -706,6 +706,27 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   // One image per label at a time (bib design for entry, certificate design for exit); uploading replaces it.
   // PNG or JPEG, up to 30 MB (4K / 8K artwork).  ?for=exit → the certificate.
   const imgKey = (req: Request) => (req.query.for === 'exit' ? 'exitImage' : 'image') as 'image' | 'exitImage';
+  /** Redirect browsers to a short-lived signed URL for private blobs; public blobs redirect directly. */
+  const redirectHostedImage = async (req: Request, res: Response, url: string) => {
+    const isPrivate = /\.private\.blob\.vercel-storage\.com/.test(url) || Boolean(pathnameOfBlobUrl(url));
+    if (isPrivate && blobEnabled()) {
+      const signed = await presignedGetUrl(url);
+      if (signed) return res.redirect(302, signed);
+      // Fallback: stream through the function (authenticated route).
+      try {
+        const { get } = await import('@vercel/blob');
+        const got = await get(url, { access: 'private', ifNoneMatch: req.headers['if-none-match'] as string | undefined });
+        if (!got) return res.status(404).json({ error: 'Not found' });
+        if (got.statusCode === 304) return res.status(304).set({ etag: got.blob.etag, 'cache-control': 'private, no-cache' }).end();
+        res.set({ 'content-type': got.blob.contentType, 'cache-control': 'private, no-cache', etag: got.blob.etag, 'x-content-type-options': 'nosniff' });
+        const { Readable } = await import('node:stream');
+        return Readable.fromWeb(got.stream as never).pipe(res);
+      } catch (e) {
+        return res.status(502).json({ error: 'Image unavailable', detail: (e as Error).message });
+      }
+    }
+    return res.redirect(302, url);
+  };
   admin.post('/print/template/image', express.raw({ type: ['image/png', 'image/jpeg'], limit: TEMPLATE_MAX_BYTES + 1024 }), h(async (req, res) => {
     const buf = req.body as Buffer;
     if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'Upload a PNG or JPEG image' });
@@ -721,7 +742,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     if (blobEnabled()) {
       const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 24);
       const pathname = `print-templates/${k === 'exitImage' ? 'exit' : 'entry'}/${hash}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
-      const blob = await blobPut(pathname, buf, { access: 'public', contentType: info.mime, addRandomSuffix: false, cacheControlMaxAge: 3600 });
+      const blob = await blobPut(pathname, buf, { access: 'private', contentType: info.mime, addRandomSuffix: false, cacheControlMaxAge: 3600 });
       image = { file: pathname, url: blob.url, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
       if (old?.url && old.url !== blob.url && other?.url !== old.url) void deleteStoredImage(old.url);
     } else {
@@ -739,7 +760,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   admin.get('/print/template/image', (req, res) => {
     const img = template()[imgKey(req)];
     if (!img) return res.status(404).json({ error: 'No image' });
-    if (img.url) return res.redirect(302, img.url);
+    if (img.url) return void redirectHostedImage(req, res, img.url);
     res.type(img.mime).set('cache-control', 'no-store').sendFile(path.join(TEMPLATE_DIR, img.file));
   });
   admin.delete('/print/template/image', h(async (req, res) => {

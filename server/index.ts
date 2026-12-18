@@ -10,7 +10,7 @@ import { rateLimit } from 'express-rate-limit';
 import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
 import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
-import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob } from './blobImages.ts';
+import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
 import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
 import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
@@ -149,17 +149,40 @@ const validAdLink = (raw: unknown): string | null => {
 };
 app.get('/api/ads', (req, res) => {
   const ads = (db.data.advertisements ?? []).filter((a) => a.active);
-  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: /^https?:\/\//.test(imageUrl) ? imageUrl : `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl: absolutizeAdLink(linkUrl), duration, active: true })));
+  const body = JSON.stringify(ads.map(({ id, imageUrl, linkUrl, duration }) => ({ id, imageUrl: /^https?:\/\//.test(imageUrl) && !/\.private\.blob\.vercel-storage\.com/.test(imageUrl) ? imageUrl : `/api/ads/${id}/image?v=${adVersion(imageUrl)}`, linkUrl: absolutizeAdLink(linkUrl), duration, active: true })));
   const etag = `"ads-${adVersion(body)}"`;
   res.set({ etag, 'cache-control': 'private, no-cache' });
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
   res.type('json').send(body);
 });
+/** Serve a hosted image: presigned redirect for private blobs, direct redirect for public ones. */
+async function redirectHostedImage(req: Request, res: Response, url: string): Promise<void> {
+  const isPrivate = /\.private\.blob\.vercel-storage\.com/.test(url) || Boolean(pathnameOfBlobUrl(url));
+  if (isPrivate && (process.env.BLOB_READ_WRITE_TOKEN || '').trim()) {
+    const signed = await presignedGetUrl(url);
+    if (signed) { res.redirect(302, signed); return; }
+    try {
+      const { get } = await import('@vercel/blob');
+      const got = await get(url, { access: 'private', ifNoneMatch: req.headers['if-none-match'] as string | undefined });
+      if (!got) { res.status(404).json({ error: 'Not found' }); return; }
+      if (got.statusCode === 304) { res.status(304).set({ etag: got.blob.etag, 'cache-control': 'private, no-cache' }).end(); return; }
+      res.set({ 'content-type': got.blob.contentType, 'cache-control': 'private, no-cache', etag: got.blob.etag, 'x-content-type-options': 'nosniff' });
+      const { Readable } = await import('node:stream');
+      Readable.fromWeb(got.stream as never).pipe(res);
+      return;
+    } catch (e) {
+      res.status(502).json({ error: 'Image unavailable', detail: (e as Error).message });
+      return;
+    }
+  }
+  res.redirect(302, url);
+}
+
 /** One poster image (binary, immutable-cached by its content version). */
-app.get('/api/ads/:id/image', (req, res) => {
+app.get('/api/ads/:id/image', h(async (req, res) => {
   const ad = (db.data.advertisements ?? []).find((a) => a.id === String(req.params.id) && a.active);
   if (!ad) return res.status(404).json({ error: 'Not found' });
-  if (/^https?:\/\//.test(ad.imageUrl)) return res.redirect(302, ad.imageUrl);
+  if (/^https?:\/\//.test(ad.imageUrl)) return redirectHostedImage(req, res, ad.imageUrl);
   const m = ad.imageUrl.match(/^data:([^;]+);base64,([\s\S]*)$/);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const etag = `"adimg-${adVersion(ad.imageUrl)}"`;
@@ -167,13 +190,13 @@ app.get('/api/ads/:id/image', (req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   res.set({ 'content-type': m[1], 'cache-control': 'public, max-age=31536000, immutable', etag, 'content-length': String(buf.length) });
   res.send(buf);
-});
+}))
 /** One scratch card's revealed image (binary, immutable-cached by content version). */
-app.get('/api/scratch/:id/image', (req, res) => {
+app.get('/api/scratch/:id/image', h(async (req, res) => {
   const card = (db.data.settings?.scratchCards ?? []).find((c) => c.id === String(req.params.id) && c.active);
   const dataUrl = card?.imageDataUrl;
   if (!card || !dataUrl) return res.status(404).json({ error: 'Not found' });
-  if (/^https?:\/\//.test(dataUrl)) return res.redirect(302, dataUrl);
+  if (/^https?:\/\//.test(dataUrl)) return redirectHostedImage(req, res, dataUrl);
   const m = dataUrl.match(/^data:([^;]+);base64,([\s\S]*)$/);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const etag = `"scratch-${assetVersion(dataUrl)}"`;
@@ -181,14 +204,14 @@ app.get('/api/scratch/:id/image', (req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   res.set({ 'content-type': m[1], 'cache-control': 'public, max-age=31536000, immutable', etag, 'content-length': String(buf.length) });
   res.send(buf);
-});
+}))
 /** One of a scratch card's product images (up to 3; binary, immutable-cached by content version). */
-app.get('/api/scratch/:id/products/:index/image', (req, res) => {
+app.get('/api/scratch/:id/products/:index/image', h(async (req, res) => {
   const card = (db.data.settings?.scratchCards ?? []).find((c) => c.id === String(req.params.id) && c.active);
   const idx = Number(req.params.index);
   const dataUrl = card && Number.isInteger(idx) && idx >= 0 && idx < 3 ? card.products?.[idx] : undefined;
   if (!card || !dataUrl) return res.status(404).json({ error: 'Not found' });
-  if (/^https?:\/\//.test(dataUrl)) return res.redirect(302, dataUrl);
+  if (/^https?:\/\//.test(dataUrl)) return redirectHostedImage(req, res, dataUrl);
   const m = dataUrl.match(/^data:([^;]+);base64,([\s\S]*)$/);
   if (!m) return res.status(404).json({ error: 'Not found' });
   const etag = `"scratch-product-${assetVersion(dataUrl)}"`;
@@ -196,7 +219,7 @@ app.get('/api/scratch/:id/products/:index/image', (req, res) => {
   const buf = Buffer.from(m[2], 'base64');
   res.set({ 'content-type': m[1], 'cache-control': 'public, max-age=31536000, immutable', etag, 'content-length': String(buf.length) });
   res.send(buf);
-});
+}))
 
 // ---------- Auth ----------
 app.post('/api/auth/login', h(async (req, res) => {

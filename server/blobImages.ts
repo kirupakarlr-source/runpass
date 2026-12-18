@@ -6,13 +6,15 @@ import { put as blobPut, del as blobDel } from '@vercel/blob';
  *
  * Behaviour by environment:
  *  - `BLOB_READ_WRITE_TOKEN` set (Vercel Blob store connected): base64 images sent by the admin UI
- *    are uploaded to Blob and the returned HTTPS URL is what gets stored in the DB document.
+ *    are uploaded to Blob **privately** (stores are private by default) and the private blob URL
+ *    is stored; browsers fetch via short-lived presigned GET URLs issued by the API endpoints.
+ *    (Public stores remain supported: their URLs are served directly.)
  *  - No token (local Mac): the original data URL is returned unchanged, preserving today's
  *    local behaviour exactly (images served by /api/ads/:id/image etc.).
  *
  * Stored values may therefore be either a data URL (local/legacy) or an https:// Blob URL.
- * Readers already handle both: hosted URLs are used directly, data URLs are decoded by the
- * image endpoints.
+ * Readers handle all three: public URLs directly, private URLs via presigned redirect,
+ * data URLs decoded by the image endpoints.
  */
 export const blobEnabled = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
 
@@ -37,7 +39,7 @@ export async function storeImage(dataUrl: string, pathnamePrefix: string): Promi
   const hash = crypto.createHash('sha256').update(decoded.buf).digest('hex').slice(0, 24);
   const pathname = `${pathnamePrefix}/${hash}.${ext}`;
   const blob = await blobPut(pathname, decoded.buf, {
-    access: 'public',
+    access: 'private',
     contentType: decoded.mime,
     addRandomSuffix: false,
     cacheControlMaxAge: 31536000,
@@ -88,4 +90,34 @@ export async function migrateImagesToBlob(data: {
     if (card.products) card.products = await Promise.all(card.products.map((img) => sweep(img, 'scratch-products')));
   }
   return migrated;
+}
+
+/** Extract the store pathname from a Blob URL (…vercel-storage.com/<pathname>), or null. */
+export function pathnameOfBlobUrl(value: string): string | null {
+  try {
+    const u = new URL(value);
+    if (!/vercel-storage\.com$/.test(u.hostname)) return null;
+    return decodeURIComponent(u.pathname.replace(/^\//, ''));
+  } catch { return null; }
+}
+
+/**
+ * Short-lived signed GET URL for a private-store blob (browser fetches store→browser
+ * directly; no function bandwidth). Returns null when Blob is disabled, the value is
+ * not a Blob URL, or signing fails — callers fall back to streaming via `get`.
+ */
+export async function presignedGetUrl(value: string, ttlMs = 10 * 60_000): Promise<string | null> {
+  if (!blobEnabled()) return null;
+  const pathname = pathnameOfBlobUrl(value);
+  if (!pathname) return null;
+  try {
+    const { issueSignedToken, presignUrl } = await import('@vercel/blob');
+    const validUntil = Date.now() + ttlMs;
+    const token = await issueSignedToken({ pathname, operations: ['get'], validUntil });
+    const { presignedUrl } = await presignUrl(token, { operation: 'get', pathname, validUntil, access: 'private' });
+    return presignedUrl;
+  } catch (e) {
+    console.warn('[blob] presign failed, falling back to streamed fetch:', (e as Error).message);
+    return null;
+  }
 }
