@@ -1,18 +1,18 @@
 import '../server/env.ts';
 import { createApp } from '../server/index.ts';
-import { openNeonDb } from '../server/neonDb.ts';
+import { openPostgresDb } from '../server/postgresDb.ts';
 import { dbHasBeginRequest } from '../server/db.ts';
 import { ensureBootstrapAdmin } from '../server/adminBootstrap.ts';
 import type { Db } from '../server/db.ts';
 
-// Vercel serverless entrypoint: same Express app as local mode, backed by Neon.
+// Vercel serverless entrypoint: same Express app as local mode, backed by Supabase Postgres.
 // One warm instance caches the app + db; every request refreshes from Neon first
 // (beginRequest) and persists through the normal write/journal calls.
 let cached: Promise<{ app: Awaited<ReturnType<typeof createApp>>; db: Db }> | null = null;
 
 async function getApp() {
   cached ??= (async () => {
-    const db = await openNeonDb();
+    const db = await openPostgresDb();
     const app = await createApp(db);
     return { app, db };
   })();
@@ -35,7 +35,7 @@ export default async function handler(req: any, res: any) {
     if (!res.headersSent) {
       const quota = /402|exceeded the quota/i.test(detail);
       res.status(quota ? 503 : 500).json(quota
-        ? { error: 'Database quota exceeded (Neon free tier). Upgrade the Neon plan or wait for the quota window to reset, then retry.', detail }
+        ? { error: 'Database quota exceeded. Check your Supabase project usage/plan, then retry.', detail }
         : { error: 'Server error', detail });
     }
   }

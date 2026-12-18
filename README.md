@@ -193,7 +193,7 @@ ends any live Share link. If `npm run dev` is already running, the app reuses it
 
 ## Public links – Vercel domain (no tunnel)
 
-RunPass is hosted on **Vercel** (frontend + serverless API), with data in **Neon Postgres** and
+RunPass is hosted on **Vercel** (frontend + serverless API), with data in **Supabase Postgres** and
 images in **Vercel Blob**. **Admin → Share link** shows the stable deployment address with QR codes
 for Volunteers, Registration and Admin (Copy / Share on WhatsApp / printable poster) — the address
 never changes. Set `PUBLIC_BASE_URL` in Vercel env to pin your own domain.

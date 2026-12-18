@@ -25,7 +25,7 @@ export interface Schema {
   orders?: ProductOrder[]; // Cash on Delivery orders from scratch-card products – each belongs to one vendor
   transactions?: ScanTransaction[]; // every successful entry / exit scan – append-only
   print?: { nextNumber?: number; template?: PrintTemplate; settings?: PrintSettings; printers?: PrinterConfig[]; printer?: Omit<PrinterConfig, 'id' | 'role'> & Partial<PrinterConfig>; reconnectAt?: string };
-  /** Deleted-record tombstones (Neon merge safety): ids removed on purpose, so a stale
+  /** Deleted-record tombstones (hosted merge safety): ids removed on purpose, so a stale
    *  warm instance cannot resurrect them by union-merging its older snapshot. */
   tombstones?: { users?: string[]; advertisements?: string[]; participants?: string[]; duplicates?: string[] };
   printJobs?: PrintJob[];
@@ -257,13 +257,15 @@ function migrateStaffToVolunteer(data: Schema): boolean {
   }
   return changed;
 }
-import type { NeonDb } from './neonDb.ts';
+import type { PostgresDb } from './postgresDb.ts';
 
 /**
  * The database handle used everywhere: either the local JSON+journal store
- * (Mac/event-day mode) or the Neon document store (Vercel mode). Both expose the
- * same surface; `openDb` in neonDb.ts additionally provides `beginRequest()`,
- * which the Vercel entrypoint calls before each request.
+ * (Mac/event-day mode) or the Supabase Postgres document store (Vercel mode).
+ * Both expose the same surface; the hosted store additionally provides
+ * `beginRequest()`, which the Vercel entrypoint calls before each request.
+ * (Neon was the previous hosted backend — see server/neonDb.ts, now only used
+ * by server/migrate-neon-to-supabase.ts as the migration source reader.)
  */
-export type Db = Awaited<ReturnType<typeof openDb>> | NeonDb;
-export const dbHasBeginRequest = (db: Db): db is NeonDb => 'beginRequest' in db && typeof (db as NeonDb).beginRequest === 'function';
+export type Db = Awaited<ReturnType<typeof openDb>> | PostgresDb;
+export const dbHasBeginRequest = (db: Db): db is PostgresDb => 'beginRequest' in db && typeof (db as PostgresDb).beginRequest === 'function';

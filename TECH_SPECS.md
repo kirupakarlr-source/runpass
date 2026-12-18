@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026 (Vercel+Neon+Blob hosting; dynamic live updates; admin bootstrap; storage/secrets hardening; quota discipline).
+> Last updated: 18 Dec 2026 (Vercel+Supabase+Blob hosting; migrated from Neon; dynamic live updates; admin bootstrap; storage/secrets hardening).
 
 ---
 
@@ -21,25 +21,33 @@ An event-day registration and runner-tracking app (built for the SWADESHI RUN, S
 It is a **single-node, local-first** system: a React frontend served by a Node/Express backend on one
 machine (typically the organiser’s Mac), with the database as JSON files on that machine’s disk.
 
-## 2. Hosted deployment (Vercel + Neon + Blob) — and the old 404
+## 2. Hosted deployment (Vercel + Supabase + Blob) — and the old 404
 
 **Why registration used to 404 on Vercel:** the deployment was frontend-only (static `dist/`).
 The frontend calls same-origin `/api/*`; with no backend at that origin, Vercel returned
 404 NOT_FOUND itself — no app code or database was ever reached. Fixed by serving the API as a
-Vercel serverless function (`api/index.ts` → `server/index.ts` via `createApp`) backed by Neon.
+Vercel serverless function (`api/index.ts` → `server/index.ts` via `createApp`) backed by Supabase Postgres.
+
+> **Provider history:** hosted storage ran on Neon until 18 Dec 2026, when its Free quota
+> (100 CU-hours / 5 GB egress per project) suspended the compute (HTTP 402 on every query).
+> The runtime now uses **Supabase Postgres** (`server/postgresDb.ts`, `pg` pooler); the one-time
+> copy lives in `server/migrate-neon-to-supabase.ts` (source Neon → target Supabase, same
+> `runpass_state` document, counts verified). `server/neonDb.ts` is retained only as that
+> migration's source reader.
 
 | Piece | Hosted (Vercel) | Local (Mac) |
 |---|---|---|
 | Frontend | Vercel static + SPA rewrite (`vercel.json`) | Express serves `dist/` on `:4000` (or Vite dev/proxy) |
 | API | `api/index.ts` (Node serverless, 60 s) | `server/index.ts` listen on `:4000` |
-| Database | **Neon Postgres** via `@neondatabase/serverless` | `data/db.json` + journal files |
+| Database | **Supabase Postgres** (pooler URL, `pg` driver) | `data/db.json` + journal files |
 | Images (ads, scratch, products, print designs) | **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) | base64 in DB / `data/templates/` files |
 | Public links | Deployment domain (`PUBLIC_BASE_URL` or the request host) | `PUBLIC_BASE_URL` or `localhost:<port>` |
 
-**Backend selection:** `DATABASE_URL` (or `NEON_DATABASE_URL`) set → Neon; otherwise the local
-JSON store. Both expose the same in-memory `Db` contract (`server/neonDb.ts` vs `server/db.ts`).
+**Backend selection:** a Postgres URL (`DATABASE_URL`, `SUPABASE_DATABASE_URL`, `POSTGRES_URL`,
+or legacy `DB_CONN_*` prefixed names) set → Supabase; otherwise the local JSON store.
+Both expose the same in-memory `Db` contract (`server/postgresDb.ts` vs `server/db.ts`).
 
-**Neon concurrency:** the whole schema is one version-checked JSON document (`runpass_state`).
+**Supabase concurrency:** the whole schema is one version-checked JSON document (`runpass_state`).
 Saves are compare-and-swap on `version`; on conflict the writer reloads, merges (append-only lists
 by id, participant patches field-wise, scalar blocks last-write-wins) and retries. The Vercel
 entrypoint calls `beginRequest()` before each request to refresh a stale warm instance.
@@ -62,7 +70,7 @@ Admin → Share link now renders the stable domain links + QR posters directly.
                          ┌─────────────────────────────────────────────────────────────┐
   Phones / browsers ───▶ │  Public ingress                                           │
                          │  • LAN Wi-Fi:  https://<mac-ip>:5443  (Vite, LAN mode)      │
-                         │  • Internet:   https://<vercel-domain> (Vercel + Neon)     │
+                         │  • Internet:   https://<vercel-domain> (Vercel + Supabase) │
                          │  • This Mac:   http://localhost:4000 (Express + dist/)     │
                          └──────────────┬──────────────────────────────────────────────┘
                                         │  /api/*  (same-origin, cookies)
@@ -76,7 +84,7 @@ Admin → Share link now renders the stable domain links + QR posters directly.
               ┌─────────────────────────┼──────────────────────────┐
               ▼                         ▼                          ▼
      Express API (server/)     JSON database (data/)      External services
-     REST + SSE streams        Neon / JSON files          (none — see §8)
+     REST + SSE streams        Supabase / JSON files      (none — see §8)
      JWT cookie auth           templates/, keys, logs     Google Sheet webhook
                                                       Web Push · Translators · CUPS printers
 
@@ -117,7 +125,8 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   ├── logic.ts             Validation, registration, scan, scratch, messages, backfill
 │   ├── db.ts                JSON file DB + journal (see §7)
 │   ├── auth.ts              Staff JWT cookie sessions
-│   ├── neonDb.ts / blobImages.ts  Neon store + Blob image storage (§2, §7)
+│   ├── postgresDb.ts / blobImages.ts  Supabase store + Blob image storage (§2, §7)
+│   ├── neonDb.ts / migrate-neon-to-supabase.ts  Legacy Neon reader + one-time migration
 │   ├── translate.ts         Auto-translation (MyMemory → Google fallback)
 │   ├── print.ts / printLayout.ts / pictureCache.ts   Print jobs, label/certificate rendering
 │   ├── runnerImages.ts / barcodeImage.ts             Bib/certificate/QR pictures
@@ -141,18 +150,18 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`credentials: 'include'`) and sends the chosen UI language as `x-runpass-lang` on every request.
   Safe methods (GET/PUT/DELETE) auto-retry dropped connections/server restarts; POSTs are never
   auto-retried. `FirebaseDataService` is an unconnected stub.
-- **Quota discipline (Neon free tier):** `beginRequest` does a *version-only* SELECT (cached
+- **Quota discipline (hosted Postgres):** `beginRequest` does a *version-only* SELECT (cached
   `NEON_CHECK_TTL_MS`, default 4 s) instead of pulling the full multi-MB document per request;
   the client revision poller runs at 5 s steady-state hosted with exponential backoff to 30 s on
-  errors. Neon 402/quota errors surface as a clear **503** (“Database quota exceeded…”) instead of
+  errors. Provider quota errors (HTTP 402) surface as a clear **503** instead of
   opaque 500s. Images in Blob (not base64 in the document) keep the hosted document small.
 - **Storage & secrets hardening (hosted):** session signing key = `JWT_SECRET` if set, else
-  **derived from the Neon connection string** (SHA-256) — the connection string is already a
+  **derived from the Postgres connection string** (SHA-256) — the connection string is already a
   high-entropy secret, so hosted deployments need no extra var by default. Browsers only ever hold
   httpOnly signed-token cookies; secrets never leave the server. Cookie `Secure` on hosted
   (`COOKIE_SECURE=1` forces locally). Ad links normalized to absolute `https://` on save/serve.
 - **Admin bootstrap:** `ADMIN_USERNAME`/`ADMIN_PASS` (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`;
-  values trimmed) create the named admin on first boot in both Neon and local modes, plus
+  values trimmed) create the named admin on first boot in both hosted and local modes, plus
   `volunteer1/2` + `vendor1` defaults; existing passwords are never overwritten. Hosted
   (`api/index.ts`) re-runs it idempotently per request until the admin exists, so a stale warm
   instance can’t lose the account. Presence-only `[bootstrap] env check` logging (no values).
@@ -218,7 +227,7 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   (`data/share.json`) and its secret tunnel token (`data/share-config.json` — never sent to browsers),
   pid files, logs, and manual backups (`backup-*.json` copies made by tooling).
 - **Local mode is single-writer in-memory** (hundreds of thousands of records). Hosted mode uses
-  Neon CAS+merge, so multiple serverless instances stay consistent for the document-shaped writes.
+  Postgres CAS+merge, so multiple serverless instances stay consistent for document-shaped writes.
 - **Backups:** CSV/Excel export + optional automatic Google Sheet copy of each registration
   (Apps Script webhook, `server/sheetBackup.ts`). Copying `data/` is a full backup.
 
@@ -267,7 +276,7 @@ with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
 | Service | Used for | Required? |
 |---|---|---|
-| Neon Postgres (`DATABASE_URL`) | Hosted database (document store) | Yes, on Vercel |
+| Supabase Postgres (`DATABASE_URL`, pooler) | Hosted database (document store) | Yes, on Vercel |
 | Vercel Blob (`BLOB_READ_WRITE_TOKEN`) | Hosted ad/scratch/product/print-template images | Yes, on Vercel |
 | Vercel | Frontend + `api/index.ts` serverless API (`swadeshisalemrunpass.vercel.app`) | Yes, hosted mode |
 | Google Apps Script webhook | Optional Sheet backup of registrations | Optional (Admin → Reg form) |
@@ -287,13 +296,13 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
 | `WEB_PORT` | `5173` | Vite dev server |
 | `PHONE_PORT` | `5443` | LAN HTTPS phone link |
 | `DB_FILE` | `data/db.json` | Database file (local mode) |
-| `DATABASE_URL` / `NEON_DATABASE_URL` | — | Neon connection string; set ⇒ Neon backend |
+| `DATABASE_URL` / `SUPABASE_DATABASE_URL` / `POSTGRES_URL` | — | Supabase pooler URL; set ⇒ Postgres backend (legacy `NEON_DATABASE_URL`/`DB_CONN_*` also accepted) |
 | `BLOB_READ_WRITE_TOKEN` | — | Vercel Blob store token; set ⇒ hosted image uploads |
 | `PUBLIC_BASE_URL` | request host / localhost | Base URL for generated public links/QR posters |
 | `ADMIN_USERNAME` / `ADMIN_PASS` | — | First-run admin bootstrap (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`) |
-| `JWT_SECRET` | *(derived from Neon URL on Vercel; dev default locally)* | Staff/runner session signing — set explicitly to override/rotate |
+| `JWT_SECRET` | *(derived from Postgres URL on Vercel; dev default locally)* | Staff/runner session signing — set explicitly to override/rotate |
 | `COOKIE_SECURE` | auto (Vercel) | Force `Secure` session cookies (local https setups) |
-| `NEON_CHECK_TTL_MS` | `4000` | How long a warm instance trusts its Neon version check |
+| `POSTGRES_CHECK_TTL_MS` (alias `NEON_CHECK_TTL_MS`) | `4000` | How long a warm instance trusts its Postgres version check |
 | `RATE_LIMIT_FORM` / login limits | `300`/min etc. | Abuse throttling (scans exempt) |
 | `PRINT_TEMPLATE_DIR`, `PRINT_AGENT_KEY_FILE`, `PRINT_LEASE_MS`, `PRINT_AGENT_STALE_MS` | `data/templates`, `data/agent.key`, … | Printing |
 | `RUNPASS_AUTO_TRANSLATE` | on | `off` disables message auto-translation |
@@ -316,9 +325,9 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
   storage migration first.
 - Vercel deployment is a static frontend preview; registration and all `/api` calls need the
   Node backend (§2).
-- Hosted mode needs Neon (`DATABASE_URL`) + Blob (`BLOB_READ_WRITE_TOKEN`) env vars configured in
+- Hosted mode needs Supabase (`DATABASE_URL` pooler) + Blob (`BLOB_READ_WRITE_TOKEN`) env vars in
   Vercel; without them the serverless API fails closed (500) instead of falling back to ephemeral files.
-- Preview deployments get their own Neon branch/DB via the integration when configured per-deployment;
+- Preview deployments get their own Supabase branch/DB via the integration when so configured;
   registrations on a preview URL do **not** appear on Production (separate `runpass_state` document).
 - Local mode still depends on the organiser’s Mac being awake/on the same network (or a public
   `PUBLIC_BASE_URL` tunnel of your own) — Cloudflare tunnels are no longer bundled.

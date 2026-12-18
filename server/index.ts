@@ -8,7 +8,7 @@ import { checkPassword, hashPassword } from './hashPool.ts';
 import crypto from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { openDb, DB_FILE, dbHasBeginRequest, type Db } from './db.ts';
-import { openNeonDb, neonEnabled } from './neonDb.ts';
+import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
 import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl } from './blobImages.ts';
 import { clearSession, loadUser, requireRole, signSession } from './auth.ts';
@@ -362,7 +362,7 @@ admin.post('/participants/remove', h(async (req, res) => {
 const toAccount = (u: { id: string; username: string; disabled?: boolean }, me?: string): VolunteerUser => ({
   id: u.id, username: u.username, disabled: !!u.disabled, ...(me === u.id ? { isYou: true } : {}),
 });
-/** Record a deletion so hosted merges can never resurrect the row (see neonDb mergeSchemas). */
+/** Record a deletion so hosted merges can never resurrect the row (see postgresDb mergeSchemas). */
 function tombstone(kind: 'users' | 'advertisements' | 'participants' | 'duplicates', id: string) {
   const t = (db.data.tombstones ??= {});
   const list = (t[kind] ??= []);
@@ -806,7 +806,7 @@ return app;
 }
 
 export async function listen(): Promise<void> {
-  const db: Db = neonEnabled() ? await openNeonDb() : await openDb();
+  const db: Db = postgresEnabled() ? await openPostgresDb() : await openDb();
   await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
   // Stopping RunPass (Ctrl+C / restart): save everything first, so the next start needs no journal replay.
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
@@ -818,7 +818,7 @@ export async function listen(): Promise<void> {
   const app = await createApp(db);
   // backlog: room for thousands of phones connecting in the same second (macOS caps it at kern.ipc.somaxconn, 128 by default)
   const server = app.listen({ port: PORT, backlog: 4096 }, () => {
-    console.log(`[api] RunPass API on http://localhost:${PORT} (data: ${neonEnabled() ? 'Neon' : DB_FILE})`);
+    console.log(`[api] RunPass API on http://localhost:${PORT} (data: ${postgresEnabled() ? 'Supabase Postgres' : DB_FILE})`);
   });
   server.keepAliveTimeout = 65_000; // phones keep their connection between requests (fewer new connections in a rush)
   server.headersTimeout = 66_000;

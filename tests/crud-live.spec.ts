@@ -1,8 +1,8 @@
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test';
-import { mergeSchemas } from '../server/neonDb.ts';
+import { mergeSchemas } from '../server/postgresDb.ts';
 import type { Schema } from '../server/db.ts';
 
-// CRUD consistency: deletions must stay deleted (Neon merge tombstones) and Admin account
+// CRUD consistency: deletions must stay deleted (hosted merge tombstones) and Admin account
 // lists must refresh live (revision feed) instead of resurrecting rows or going stale.
 const BASE = 'http://localhost:5180';
 const device = async (browser: Browser) => (await browser.newContext({ baseURL: BASE })).request;

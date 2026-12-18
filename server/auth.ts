@@ -9,7 +9,7 @@ export const COOKIE = 'runpass_session';
 /**
  * Session signing key. Precedence:
  *  1. JWT_SECRET (explicit) — always wins; set it for full control / rotation.
- *  2. Derived (hosted only): SHA-256 of the Neon connection string (+ app salt).
+ *  2. Derived (hosted only): SHA-256 of the Postgres connection string (+ app salt).
  *     The connection string is already a high-entropy secret present on every hosted
  *     deployment, so no extra env var is needed — and nothing secret ever reaches browsers:
  *     cookies carry only signed tokens (httpOnly), and the key never leaves the server.
@@ -19,10 +19,10 @@ export const COOKIE = 'runpass_session';
  */
 function deriveSecret(): string {
   if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
-  const neon = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL || process.env.DB_CONN_DATABASE_URL || process.env.DB_CONN_POSTGRES_URL || '';
-  if (neon) {
-    const derived = createHash('sha256').update(`runpass-session:${neon}`).digest('base64url');
-    console.log('[auth] JWT_SECRET not set — deriving signing key from Neon connection string. Set JWT_SECRET to override.');
+  const pgUrl = process.env.DATABASE_URL || process.env.SUPABASE_DATABASE_URL || process.env.POSTGRES_URL || process.env.DB_CONN_DATABASE_URL || process.env.DB_CONN_POSTGRES_URL || process.env.NEON_DATABASE_URL || '';
+  if (pgUrl) {
+    const derived = createHash('sha256').update(`runpass-session:${pgUrl}`).digest('base64url');
+    console.log('[auth] JWT_SECRET not set — deriving signing key from the Postgres connection string. Set JWT_SECRET to override.');
     return derived;
   }
   console.warn('[auth] JWT_SECRET not set and no Neon URL — using a dev default. Set JWT_SECRET in .env before real use.');
