@@ -73,7 +73,7 @@ export const cookieOpts = () => ({
 export const sessionSecret = SECRET;
 
 export function signSession(res: Response, user: SessionUser) {
-  const token = jwt.sign({ sub: user.id, role: user.role }, SECRET, { expiresIn: '12h' });
+  const token = jwt.sign({ sub: user.id, role: user.role, v: user.sessionVersion ?? 0 }, SECRET, { expiresIn: '12h' });
   res.cookie(PORTAL_COOKIES[user.role], token, { ...cookieOpts(), maxAge: 12 * 3600 * 1000 });
   res.clearCookie(COOKIE, cookieOpts()); // migrate off the legacy shared cookie
 }
@@ -85,13 +85,19 @@ export function clearSession(res: Response, role?: Role) {
   else for (const name of Object.values(PORTAL_COOKIES)) res.clearCookie(name, cookieOpts());
 }
 
-/** The signed-in user a token belongs to (valid signature AND user still exists and is enabled). */
+/**
+ * The signed-in user a token belongs to. Valid signature AND user exists/enabled AND the token's
+ * version matches the user's current sessionVersion — logout (and password change) bump that
+ * version, so every outstanding token for the user dies immediately, even if a copy of the
+ * cookie survives somewhere. Tokens issued before versioning carry no `v` and count as v0.
+ */
 function userFromToken(db: Db, token: string | undefined): SessionUser | undefined {
   if (!token) return undefined;
   try {
-    const payload = jwt.verify(token, SECRET) as { sub: string };
+    const payload = jwt.verify(token, SECRET) as { sub: string; v?: number };
     const u = db.data.users.find((x) => x.id === payload.sub);
-    return u && !u.disabled ? { id: u.id, username: u.username, role: u.role } : undefined;
+    if (!u || u.disabled || (u.sessionVersion ?? 0) !== (payload.v ?? 0)) return undefined;
+    return { id: u.id, username: u.username, role: u.role, sessionVersion: u.sessionVersion ?? 0 };
   } catch {
     return undefined; // invalid/expired token → anonymous
   }

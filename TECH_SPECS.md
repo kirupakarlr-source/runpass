@@ -303,6 +303,10 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   `?portal=`), `POST /api/auth/password`. Staff sessions are JWTs in per-portal httpOnly cookies
   (`runpass_admin` / `runpass_volunteer` / `runpass_vendor`, 12 h, `JWT_SECRET` env) so one
   browser can hold all three portals at once; the legacy shared cookie is honoured as a fallback.
+  Tokens carry a version claim checked against the user's `sessionVersion`: **logout and password
+  change bump it (durably, awaited write), revoking every outstanding token for that account
+  immediately** — clearing the cookie alone would leave a copied JWT valid until expiry. Runner
+  logout revokes the same way via the runner `sessionVersion`.
   `requireRole(...)` guards routes.
 - **Scanning (volunteer):** `POST /api/scan/:point`, `POST /api/scan/batch`, `GET /api/scan-points`.
   Scans are never rate-limited; everything else is (`RATE_LIMIT_FORM`, login limits).

@@ -118,7 +118,17 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     sign(res, p!);
     res.json({ ok: true });
   }));
-  app.post('/api/runner/logout', (_req, res) => { res.clearCookie(COOKIE, cookieOpts()); res.json({ ok: true }); });
+  app.post('/api/runner/logout', h(async (req, res) => {
+    // Revoke server-side too: bump sessionVersion so the just-used token (60-day JWT) is dead
+    // everywhere, not merely removed from this browser's cookie jar. Awaited write for durability.
+    const p = runnerOf(req);
+    if (p) {
+      p.sessionVersion = (p.sessionVersion ?? 0) + 1;
+      await db.write();
+    }
+    res.clearCookie(COOKIE, cookieOpts());
+    res.json({ ok: true });
+  }));
 
   /** Forgot password: phone + date of birth → the username and a NEW password (the old one stops working). */
   app.post('/api/runner/forgot', loginLimit, h(async (req, res) => {

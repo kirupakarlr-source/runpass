@@ -241,18 +241,30 @@ app.post('/api/auth/login', h(async (req, res) => {
     const where = ({ volunteer: 'Volunteer login', vendor: 'Vendor login', admin: 'Admin login' } as const)[u.role];
     return res.status(403).json({ error: `This is a ${u.role} account. Use the ${where} page.`, role: u.role });
   }
-  const user = { id: u.id, username: u.username, role: u.role };
+  const user = { id: u.id, username: u.username, role: u.role, sessionVersion: u.sessionVersion ?? 0 };
   u.lastLoginAt = new Date().toISOString();
   db.writeSoon(); // just the login time – saved in the background
   signSession(res, user);
   res.json(user);
 }));
-app.post('/api/auth/logout', (req, res) => {
+app.post('/api/auth/logout', h(async (req, res) => {
   // Portal-scoped: logging out of Vendor must not log out an admin tab in the same browser.
-  const portal = String(req.body?.portal ?? '');
-  clearSession(res, (['admin', 'volunteer', 'vendor'] as const).find((r) => r === portal));
+  // The token is also REVOKED server-side (sessionVersion bump): clearing the cookie alone
+  // leaves a copied JWT valid until its 12h expiry. Awaited write so the revocation is durable
+  // before we respond (a merely-debounced save could be lost with a frozen serverless instance).
+  const portal = (['admin', 'volunteer', 'vendor'] as const).find((r) => r === String(req.body?.portal ?? ''));
+  const ids = identitiesFrom(req, db);
+  const who = (portal ? ids[portal] : undefined) ?? req.user;
+  if (who) {
+    const rec = db.data.users.find((x) => x.id === who.id);
+    if (rec) {
+      rec.sessionVersion = (rec.sessionVersion ?? 0) + 1;
+      await db.write();
+    }
+  }
+  clearSession(res, portal);
   res.json({ ok: true });
-});
+}));
 app.get('/api/auth/me', (req, res) => {
   // Portal-scoped: ?portal=vendor asks for the vendor session specifically (a browser may
   // legitimately hold several portal sessions at once now).
@@ -274,7 +286,10 @@ app.post('/api/auth/password', h(async (req, res) => {
   if (next.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters' });
   if (DEFAULT_PASSWORDS.includes(next)) return res.status(400).json({ error: 'Pick a password other than the default ones' });
   u.passwordHash = await hashPassword(next, 10);
+  // Revoke every other session for this account; keep this browser signed in with a fresh token.
+  u.sessionVersion = (u.sessionVersion ?? 0) + 1;
   await db.write();
+  signSession(res, { id: u.id, username: u.username, role: u.role, sessionVersion: u.sessionVersion });
   res.json({ ok: true });
 }));
 

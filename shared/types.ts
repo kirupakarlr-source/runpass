@@ -208,6 +208,7 @@ export interface User {
   role: Role;
   disabled?: boolean; // needed for "disable volunteer"
   lastLoginAt?: string; // last successful sign-in (Volunteers tab: who is present)
+  sessionVersion?: number; // bumped on logout/password change: invalidates all outstanding staff tokens for this user
 }
 
 export interface DuplicateLog {
@@ -291,6 +292,7 @@ export interface SessionUser {
   id: string;
   username: string;
   role: Role;
+  sessionVersion?: number; // token version at issue time (revocation check server-side)
 }
 
 /** An account in the Volunteers or Admin Reg tab. */
