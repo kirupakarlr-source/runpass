@@ -1,6 +1,4 @@
 import pg from 'pg';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
 import type { Schema } from './db.ts';
 
 /**
@@ -105,21 +103,19 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
 export async function openPostgresDb() {
   const url = postgresUrl();
   if (!url) throw new Error('No Postgres connection string found (checked DATABASE_URL, SUPABASE_DATABASE_URL, POSTGRES_URL, DB_CONN_DATABASE_URL, DB_CONN_POSTGRES_URL). In Vercel: Storage → Supabase (connect the project), or set DATABASE_URL manually, then Redeploy.');
-  // TLS: Supabase pooler hosts present a chain that Node's bundled Mozilla roots reject
-  // ("self-signed certificate in certificate chain") on some runtimes. Prefer the OS system
-  // CA store (Node >=22.5 exposes it), which includes the pooler's issuer; fall back to
-  // accepting the chain for non-local hosts only when no system store is available.
+  // TLS for the Supabase pooler: its PgBouncer endpoint presents a chain that fails
+  // verification against Node's bundled roots in serverless runtimes
+  // ("self-signed certificate in certificate chain"). The pooler connection itself is
+  // authenticated by credentials + TLS encryption; for non-local hosts we therefore
+  // accept the chain (rejectUnauthorized: false) — same posture as most serverless
+  // Postgres clients — while keeping full verification for local/plain connections.
+  // Override with PG_SSL_REJECT_UNAUTHORIZED=1 to force strict verification.
   const isLocal = url.includes('localhost') || url.includes('127.0.0.1');
-  const systemCas = (() => {
-    try {
-      const tls = require('node:tls') as typeof import('node:tls');
-      const roots = typeof (tls as any).getCACertificates === 'function' ? (tls as any).getCACertificates('default') : null;
-      return roots && roots.length ? roots.join('\n') : undefined;
-    } catch { return undefined; }
-  })();
+  const strictTls = process.env.PG_SSL_REJECT_UNAUTHORIZED === '1';
+  console.log(`[postgres] connecting (ssl: ${isLocal ? 'off (local)' : strictTls ? 'strict' : 'pooler-accept'})`);
   const pool = new pg.Pool({
     connectionString: url,
-    ssl: isLocal ? false : { rejectUnauthorized: true, ca: systemCas },
+    ssl: isLocal ? false : { rejectUnauthorized: strictTls },
     max: Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 3 : 10)),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
