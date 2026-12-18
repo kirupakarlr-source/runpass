@@ -59,7 +59,18 @@ function pump() {
     w.postMessage({ id: job.id, op: job.op, a: job.a, b: job.b });
   }
 }
+const INLINE = Boolean(process.env.VERCEL); // serverless: run bcrypt inline (small pool, short calls)
+
 function run<T>(op: Job['op'], a: string, b: string | number): Promise<T> {
+  if (INLINE) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const bcrypt = (createRequire(import.meta.url)('bcryptjs') as any).default ?? createRequire(import.meta.url)('bcryptjs');
+    try {
+      return Promise.resolve(op === 'hash' ? bcrypt.hashSync(a, b) : bcrypt.compareSync(a, b));
+    } catch (e) {
+      return Promise.reject(e);
+    }
+  }
   if (!started) start();
   return new Promise<T>((resolve, reject) => {
     queue.push({ id: nextId++, op, a, b, resolve: resolve as (v: unknown) => void, reject });

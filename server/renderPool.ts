@@ -144,8 +144,78 @@ function pump() {
     w.postMessage({ id: t.id, job: t.job });
   }
 }
-/** Draws on a free drawing thread (waits in line when all are busy). */
+const INLINE = Boolean(process.env.VERCEL); // serverless: no worker_threads — draw inline via resvg
+
+function drawInline(job: Job): Drawn {
+  // Reuse the worker code path by evaluating the same draw functions locally.
+  const { Resvg } = req('@resvg/resvg-js') as typeof import('@resvg/resvg-js');
+  const PNGjs = req('pngjs') as typeof import('pngjs');
+  const jpegLib = req('jpeg-js') as any;
+  const jpeg = jpegLib.default || jpegLib;
+  const draw = (svg: string, width: number, font: Font, white?: boolean) => {
+    const r = new Resvg(svg, { fitTo: { mode: 'width', value: width }, font, ...(white ? { background: 'white' } : {}) }).render();
+    const px = r.pixels as Buffer;
+    return { w: r.width, h: r.height, px: Buffer.isBuffer(px) ? px : Buffer.from(px) };
+  };
+  const encode = (img: { w: number; h: number; px: Buffer }, format: string, quality?: number): Buffer => {
+    if (format === 'jpeg') return Buffer.from(jpeg.encode({ data: img.px, width: img.w, height: img.h }, quality || 85).data);
+    if (format === 'rgba') return img.px;
+    const png = new PNGjs.PNG({ width: img.w, height: img.h, colorType: 6 });
+    img.px.copy(png.data);
+    return PNGjs.PNG.sync.write(png, { deflateLevel: 6 });
+  };
+  if (job.op === 'svg') {
+    const img = draw(job.svg, job.width, job.font, job.white !== false);
+    return { buf: encode(img, job.format, job.quality), w: img.w, h: img.h };
+  }
+  if (job.op === 'layers') {
+    const bg = draw(job.bgSvg, job.width, job.font, true);
+    const fg = draw(job.fgSvg, job.width, job.font, false);
+    const out = Buffer.from(bg.px);
+    const a = fg.px;
+    for (let i = 0; i < out.length; i += 4) {
+      const al = a[i + 3];
+      if (!al) continue;
+      const k = 255 - al;
+      out[i] = a[i] + ((out[i] * k + 127) / 255 | 0);
+      out[i + 1] = a[i + 1] + ((out[i + 1] * k + 127) / 255 | 0);
+      out[i + 2] = a[i + 2] + ((out[i + 2] * k + 127) / 255 | 0);
+      out[i + 3] = 255;
+    }
+    return { buf: encode({ w: bg.w, h: bg.h, px: out }, job.format, job.quality), w: bg.w, h: bg.h };
+  }
+  // overlay
+  const fg = draw(job.fgSvg, job.width, job.font, false);
+  const { w, h, px } = fg;
+  const a32 = new Uint32Array(px.buffer, px.byteOffset, px.length >> 2);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let first = -1, last = -1;
+    for (let x = 0; x < w; x++) if (a32[row + x]) { first = x; break; }
+    if (first < 0) continue;
+    for (let x = w - 1; x >= first; x--) if (a32[row + x]) { last = x; break; }
+    if (first < x0) x0 = first;
+    if (last > x1) x1 = last;
+    if (y < y0) y0 = y;
+    y1 = y;
+  }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = 0; y1 = 0; }
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  const cut = Buffer.alloc(cw * ch * 4);
+  for (let y = 0; y < ch; y++) px.copy(cut, y * cw * 4, ((y0 + y) * w + x0) * 4, ((y0 + y) * w + x1 + 1) * 4);
+  for (let i = 0; i < cut.length; i += 4) {
+    const a = cut[i + 3];
+    if (a && a < 255) { cut[i] = Math.min(255, Math.round(cut[i] * 255 / a)); cut[i + 1] = Math.min(255, Math.round(cut[i + 1] * 255 / a)); cut[i + 2] = Math.min(255, Math.round(cut[i + 2] * 255 / a)); }
+  }
+  return { buf: encode({ w: cw, h: ch, px: cut }, 'png'), w: cw, h: ch, box: { x: x0, y: y0, w: cw, h: ch } };
+}
+
+/** Draws on a free drawing thread (waits in line when all are busy). Inline on Vercel. */
 export function drawOnThread(job: Job): Promise<Drawn> {
+  if (INLINE) {
+    try { return Promise.resolve(drawInline(job)); } catch (e) { return Promise.reject(e); }
+  }
   if (!started) { started = true; for (let i = 0; i < SIZE; i++) spawn(); }
   return new Promise((resolve, reject) => { queue.push({ id: nextId++, job, resolve, reject }); pump(); });
 }

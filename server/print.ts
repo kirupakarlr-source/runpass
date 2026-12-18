@@ -45,6 +45,13 @@ const h = (fn: Handler) => (req: Request, res: Response, next: NextFunction) => 
 
 /** Shared secret for print agents (Authorization: Bearer <key>). Created once, kept in data/agent.key (chmod 600). */
 export function agentKey(regenerate = false): string {
+  // Hosted/serverless: the filesystem is read-only and per-instance — use the env secret,
+  // else an ephemeral per-process key (printing agents then need PRINT_AGENT_KEY set to match).
+  if (process.env.VERCEL) {
+    const fromEnv = (process.env.PRINT_AGENT_KEY || '').trim();
+    if (fromEnv.length >= 32) return fromEnv;
+    return (agentKey as any).__ephemeral ??= (() => { const k = crypto.randomBytes(24).toString('base64url'); (agentKey as any).__ephemeral = k; return k; })();
+  }
   if (!regenerate && fs.existsSync(KEY_FILE)) {
     const k = fs.readFileSync(KEY_FILE, 'utf8').trim();
     if (k.length >= 32) return k;
@@ -238,7 +245,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
         if (imageCache.size > 4) imageCache.clear();
         imageCache.set(img.file, `data:${img.mime};base64,${fs.readFileSync(path.join(TEMPLATE_DIR, img.file)).toString('base64')}`);
       } catch {
-        return { template: t, fit }; // file missing: print without the background
+        return { template: t, fit }; // file missing (or read-only serverless fs): print without the background
       }
     }
     return { template: t, imageHref: imageCache.get(img.file), fit };
