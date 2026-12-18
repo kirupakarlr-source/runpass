@@ -34,7 +34,7 @@ export function Printer() {
     appliedRev.current = rv;
     setO(r);
   };
-  const load = () => data.getPrint().then((r) => { applyOverview(r); setLoadErr(''); }, (e) => setLoadErr(e.message));
+  const load = () => { if (document.hidden) return; data.getPrint().then((r) => { applyOverview(r); setLoadErr(''); }, (e) => setLoadErr(e.message)); };
   useEffect(() => {
     load();
     const t = setInterval(load, 2000);

@@ -202,7 +202,7 @@ Admin → Share link now renders the stable domain links + QR posters directly.
 
 The AppleScript launcher source is `mac/Kannula Kadhal Camera.applescript` (bundle
 `mac/Kannula Kadhal Camera.app`, icon `mac/KannulaKadhalCamera.icns` from `mac/make-icon.mjs`);
-it hard-codes the install directory (`/Users/kirupakar/Desktop/QR/runpass`) and runs
+it hard-codes the install directory (the RunPass checkout path on the organiser's Mac) and runs
 `node scripts/app.mjs`.
 
 ## 4. Repository layout
@@ -299,9 +299,11 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
 
 - **Public:** `POST /api/register`, `GET /api/event` (form config), `GET /api/pass/:barcode`,
   `GET /api/ads` + binary ad images, scratch-card images (`/api/scratch/.../image`).
-- **Staff auth:** `POST /api/auth/login|logout`, `GET /api/auth/me`,
-  `POST /api/auth/password`. Staff (admin/volunteer/vendor) sessions are JWTs in the httpOnly
-  `runpass_session` cookie (12 h, `JWT_SECRET` env). `requireRole(...)` guards routes.
+- **Staff auth:** `POST /api/auth/login|logout`, `GET /api/auth/me` (portal-scoped via
+  `?portal=`), `POST /api/auth/password`. Staff sessions are JWTs in per-portal httpOnly cookies
+  (`runpass_admin` / `runpass_volunteer` / `runpass_vendor`, 12 h, `JWT_SECRET` env) so one
+  browser can hold all three portals at once; the legacy shared cookie is honoured as a fallback.
+  `requireRole(...)` guards routes.
 - **Scanning (volunteer):** `POST /api/scan/:point`, `POST /api/scan/batch`, `GET /api/scan-points`.
   Scans are never rate-limited; everything else is (`RATE_LIMIT_FORM`, login limits).
 - **Runner:** `POST /api/runner/login|logout|forgot`, `GET /api/runner/me` (QR/bib/certificate
@@ -425,8 +427,11 @@ Loaded by `server/env.ts` from `.env` (real env vars win). Defaults shown.
   `bin/`, `screenshots/`, `test-results/`. Enforced by `runpass/.gitignore`.
 - Secrets live only in `.env` / `data/share-config.json` / `data/agent.key` on the event machine.
 - GitHub repo `kirupakarlr-source/runpass` contains the `runpass/` folder contents at its root.
-  The QR monorepo (`/Users/kirupakar/Desktop/QR`) keeps the same code under `runpass/`; sync by
-  committing there and pushing the subtree (archive/clone method) — see `AGENTS.md`.
+  The QR monorepo keeps the same code under `runpass/`; sync by committing there and pushing
+  the subtree (archive/clone method) — see `AGENTS.md`.
+- Operational guides (deployment from DB setup, journeys/flows, architecture & memory, skills,
+  capacity analysis) live in `docs/` — start at `docs/README.md`. No secret values in any `.md`;
+  reference settings by env-var name only.
 
 ## 14. Known limitations
 

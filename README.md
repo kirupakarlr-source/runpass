@@ -46,16 +46,13 @@ Open http://localhost:5173 – the API runs on :4000 and Vite proxies `/api` to 
 
 ## Logins (seeded)
 
-> ⚠️ **Change these before real use.** Create new volunteers in Admin → Volunteers and disable `volunteer1`/`volunteer2`;
-> set a strong `JWT_SECRET` in `.env`.
+> ⚠️ **Seeded accounts are for local development only.** `npm run seed` creates sample
+> accounts (an admin, two volunteers, one vendor) with development-only passwords defined in
+> `server/seed.ts` (not reproduced here). Before any real event: create your own accounts in
+> Admin → Volunteers/Vendors/Admin Reg, disable the seeded ones, use strong passwords, and set
+> a strong `JWT_SECRET` in `.env`.
 
-| Username | Password | Role |
-|---|---|---|
-| `admin` | `admin123` | admin |
-| `volunteer1` | `volunteer123` | volunteer |
-| `volunteer2` | `volunteer123` | volunteer |
-
-`npm run seed` **wipes** `data/db.json` and creates the 3 users, 25 participants
+`npm run seed` **wipes** `data/db.json` and creates the seeded users, 25 participants
 (10 with nothing issued, 8 with T-shirt only, 7 with both) and 2 duplicate attempts.
 
 ## Phone link (same Wi-Fi)
@@ -82,8 +79,8 @@ prints the links, e.g.:
 ## Test the full flow by hand
 
 1. `/register` → fill the form → copy the username and password → **Log in** → the QR code shows on `/me`.
-2. Second device/window: `/admin` (admin/admin123) → the new row shows **Name | Ph. Number | QR code**.
-3. Phone: `/volunteer/login` (volunteer1) → **Issue T-Shirt** → scan the pass (or type the code) →
+2. Second device/window: `/admin` (signed in as the seeded admin) → the new row shows **Name | Ph. Number | QR code**.
+3. Phone: `/volunteer/login` (seeded volunteer) → **Issue T-Shirt** → scan the pass (or type the code) →
    GREEN *Entry Made | time | name | T-Shirt: size*. Scan again → AMBER.
 4. **Issue Certificate** → scan a pass with no T-shirt → RED *Entry Not Made*; scan the one from
    step 3 → GREEN *Finished 5 Kms*.
@@ -198,7 +195,7 @@ images in **Vercel Blob**. **Admin → Share link** shows the stable deployment 
 for Volunteers, Registration and Admin (Copy / Share on WhatsApp / printable poster) — the address
 never changes. Set `PUBLIC_BASE_URL` in Vercel env to pin your own domain.
 
-- Change the admin password from `admin123` before the event (the Share tab warns about it).
+- Replace every seeded password with your own before the event (the Share tab warns about defaults).
 - Local Mac mode (no `DATABASE_URL`) still works exactly as before: JSON file DB on `:4000`.
 
 ## Automated tests

@@ -141,7 +141,7 @@ function startLive() {
   // raced the initial fetch against the loop and aborted requests on slow cold starts).
   let stopped = false;
   liveAbort = new AbortController();
-  const steadyMs = isHosted ? 5000 : LIVE_EVENT_MS; // hosted: gentler on serverless/DB quota
+  const steadyMs = isHosted ? 10_000 : LIVE_EVENT_MS; // hosted: gentler on serverless/DB quota (see docs/capacity.md)
   const tick = async () => {
     let delay = steadyMs;
     while (!stopped) {
@@ -151,7 +151,11 @@ function startLive() {
       } catch {
         delay = Math.min(delay * 2, 30_000); // back off hard on errors (e.g. DB quota 402) — stop hammering
       }
-      await new Promise((r) => setTimeout(r, delay));
+      // A backgrounded tab (runner saved their QR and pocketed the phone) polls at most every
+      // 30 s — with thousands of phones open this is the difference between fitting the free
+      // invocation quota and blowing through it on revision polls alone.
+      const hidden = typeof document !== 'undefined' && document.hidden;
+      await new Promise((r) => setTimeout(r, hidden ? Math.max(delay, 30_000) : delay));
     }
   };
   void tick();
