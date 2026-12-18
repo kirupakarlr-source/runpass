@@ -221,9 +221,11 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   background (`writeSoon`, throttled by file size) in pieces with an atomic rename. On startup,
   journal entries newer than the file are replayed — crash/power-loss safe. SIGINT/SIGTERM flush first.
 - **Images:** locally, ad posters / scratch images / product photos are base64 data URLs in `db.json`,
-  and print designs are files in `data/templates/`. Hosted (Blob token set), uploads go to
-  **Vercel Blob** (`server/blobImages.ts`) and only the HTTPS URL is stored; legacy data URLs
-  keep working, and the image endpoints redirect to hosted URLs (
+  and print designs are files in `data/templates/`. Hosted (Blob token set), **all** image paths —
+  ads, scratch cards, products, print templates — upload to **Vercel Blob** (`server/blobImages.ts`)
+  and only the HTTPS URL is stored in Postgres; `/api/ads` returns hosted URLs directly, legacy
+  data URLs keep working via the image endpoints, and a boot-time sweep (`migrateImagesToBlob`)
+  moves any legacy base64 images already inside the migrated document out to Blob (idempotent).
 - **Files beside the DB (`data/`, all gitignored):** uploaded print label/certificate designs
   (`data/templates/`, `PRINT_TEMPLATE_DIR`), printer-agent key (`data/agent.key`), share-link state
   (`data/share.json`) and its secret tunnel token (`data/share-config.json` — never sent to browsers),

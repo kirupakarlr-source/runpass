@@ -140,8 +140,19 @@ export async function openPostgresDb() {
   const strictTls = process.env.PG_SSL_REJECT_UNAUTHORIZED === '1';
   const resolved = resolvePostgresUrl();
   console.log(`[postgres] provider=${resolved.provider} source=${resolved.source || '(none)'} ssl=${isLocal ? 'off (local)' : strictTls ? 'strict' : 'pooler-accept'}`);
+  // Strip sslmode from the URL: `pg` lets sslmode override the explicit `ssl` option below,
+  // which re-enabled strict verification and failed against the Supabase pooler chain
+  // ("self-signed certificate in certificate chain") despite rejectUnauthorized:false.
+  const cleanUrl = (() => {
+    try {
+      const u = new URL(url.replace(/^postgres(ql)?:\/\//, 'http://'));
+      u.searchParams.delete('sslmode');
+      u.searchParams.delete('ssl');
+      return url.replace(/^postgres(ql)?:\/\//, 'http://').split('?')[0] + (u.search ? `?${u.searchParams.toString()}` : '');
+    } catch { return url; }
+  })();
   const pool = new pg.Pool({
-    connectionString: url,
+    connectionString: cleanUrl.startsWith('http://') ? cleanUrl.replace(/^http:\/\//, 'postgres://') : cleanUrl,
     ssl: isLocal ? false : { rejectUnauthorized: strictTls },
     max: Number(process.env.PG_POOL_MAX ?? (process.env.VERCEL ? 3 : 10)),
     idleTimeoutMillis: 30_000,
