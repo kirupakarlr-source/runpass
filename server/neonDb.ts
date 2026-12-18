@@ -77,8 +77,17 @@ function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] 
  * patches from the other writer are applied field-wise onto ours.
  */
 export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema {
+  // Deletions win: union our/their tombstones and strip those ids from every list, so a
+  // stale instance holding a pre-delete snapshot can never resurrect a removed record.
+  const tomb = (k: 'users' | 'advertisements' | 'participants' | 'duplicates') =>
+    new Set([...(ours.tombstones?.[k] ?? []), ...(theirs.tombstones?.[k] ?? [])]);
+  const drop = <T extends { id?: string }>(list: T[], dead: Set<string>) => list.filter((x) => !x.id || !dead.has(x.id));
   const merged: Schema = { ...theirs, ...ours };
-  merged.participants = mergeById(theirs.participants ?? [], ours.participants ?? []);
+  merged.tombstones = {
+    users: [...tomb('users')], advertisements: [...tomb('advertisements')],
+    participants: [...tomb('participants')], duplicates: [...tomb('duplicates')],
+  };
+  merged.participants = drop(mergeById(theirs.participants ?? [], ours.participants ?? []), tomb('participants'));
   // Apply concurrent participant field patches (e.g. a scan recorded elsewhere) onto ours.
   const oursById = new Map(merged.participants.map((p) => [p.id, p]));
   for (const tp of theirs.participants ?? []) {
@@ -91,9 +100,9 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
       }
     }
   }
-  merged.users = mergeById(theirs.users ?? [], ours.users ?? []);
-  merged.duplicates = mergeById(theirs.duplicates ?? [], ours.duplicates ?? []);
-  merged.advertisements = mergeById(theirs.advertisements ?? [], ours.advertisements ?? []);
+  merged.users = drop(mergeById(theirs.users ?? [], ours.users ?? []), tomb('users'));
+  merged.duplicates = drop(mergeById(theirs.duplicates ?? [], ours.duplicates ?? []), tomb('duplicates'));
+  merged.advertisements = drop(mergeById(theirs.advertisements ?? [], ours.advertisements ?? []), tomb('advertisements'));
   merged.orders = mergeById(theirs.orders ?? [], ours.orders ?? []);
   merged.transactions = mergeById(theirs.transactions ?? [], ours.transactions ?? []);
   merged.printJobs = mergeById(theirs.printJobs ?? [], ours.printJobs ?? []);

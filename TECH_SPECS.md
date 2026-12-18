@@ -43,6 +43,10 @@ JSON store. Both expose the same in-memory `Db` contract (`server/neonDb.ts` vs 
 Saves are compare-and-swap on `version`; on conflict the writer reloads, merges (append-only lists
 by id, participant patches field-wise, scalar blocks last-write-wins) and retries. The Vercel
 entrypoint calls `beginRequest()` before each request to refresh a stale warm instance.
+**Deletions use tombstones** (`tombstones: {users, advertisements, participants, duplicates}`):
+every remove records the id, and merges strip tombstoned ids from all lists — so a stale warm
+instance can never resurrect a deleted vendor/volunteer/admin/ad/participant (regression-tested
+in `tests/crud-live.spec.ts`). Removed-account rows also disappear optimistically in Admin.
 
 **Env (Vercel → Settings → Environment Variables):** `DATABASE_URL`, `BLOB_READ_WRITE_TOKEN`,
 `JWT_SECRET` required; `PUBLIC_BASE_URL` optional (see `.env.vercel.example`). Without

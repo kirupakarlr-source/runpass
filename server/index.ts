@@ -335,7 +335,9 @@ admin.post('/duplicates/remove', h(async (req, res) => {
   if (!ids) return res.status(400).json({ error: 'Choose at least one entry' });
   const set = new Set(ids);
   const before = db.data.duplicates.length;
+  const removedDupIds = db.data.duplicates.filter((d) => d.id && set.has(d.id)).map((d) => d.id!);
   db.data.duplicates = db.data.duplicates.filter((d) => !d.id || !set.has(d.id)); // only the log entry – registrations are untouched
+  for (const rid of removedDupIds) tombstone('duplicates', rid);
   await db.write();
   res.json({ removed: before - db.data.duplicates.length });
 }));
@@ -345,7 +347,9 @@ admin.post('/participants/remove', h(async (req, res) => {
   const set = new Set(ids);
   const before = db.data.participants.length;
   // Gone for good: their barcode stops working. Scan / print history stays as it was.
+  const removedIds = db.data.participants.filter((p) => set.has(p.id)).map((p) => p.id);
   db.data.participants = db.data.participants.filter((p) => !set.has(p.id));
+  for (const rid of removedIds) tombstone('participants', rid);
   // bib numbers carry on from the highest one still in use (remove everyone → the next runner gets the first number again)
   if (db.data.print) delete db.data.print.nextNumber;
   await db.write();
@@ -358,6 +362,13 @@ admin.post('/participants/remove', h(async (req, res) => {
 const toAccount = (u: { id: string; username: string; disabled?: boolean }, me?: string): VolunteerUser => ({
   id: u.id, username: u.username, disabled: !!u.disabled, ...(me === u.id ? { isYou: true } : {}),
 });
+/** Record a deletion so hosted merges can never resurrect the row (see neonDb mergeSchemas). */
+function tombstone(kind: 'users' | 'advertisements' | 'participants' | 'duplicates', id: string) {
+  const t = (db.data.tombstones ??= {});
+  const list = (t[kind] ??= []);
+  if (!list.includes(id)) list.push(id);
+  if (list.length > 5000) t[kind] = list.slice(-5000);
+}
 function accountRoutes(path: string, role: Role, minPassword: number) {
   const find = (id: string) => db.data.users.find((x) => x.id === id && x.role === role);
   const guard = (req: Request, u: { id: string; disabled?: boolean }) => {
@@ -400,6 +411,7 @@ function accountRoutes(path: string, role: Role, minPassword: number) {
     const blocked = guard(req, u);
     if (blocked) return res.status(409).json({ error: blocked });
     db.data.users = db.data.users.filter((x) => x.id !== u.id); // gone: can never sign in again
+    tombstone('users', u.id);
     await db.write();
     res.json({ ok: true });
   }));
@@ -553,7 +565,7 @@ admin.delete('/ads/:id', h(async (req, res) => {
   const removed = (db.data.advertisements ?? []).find((a) => a.id === id);
   db.data.advertisements = (db.data.advertisements ?? []).filter((a) => a.id !== id);
   if (db.data.advertisements.length === before) return res.status(404).json({ error: 'Not found' });
-  if (removed) void deleteStoredImage(removed.imageUrl);
+  if (removed) { void deleteStoredImage(removed.imageUrl); tombstone('advertisements', removed.id); }
   await db.write();
   res.json({ ok: true });
 }));

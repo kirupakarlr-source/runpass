@@ -645,7 +645,11 @@ function Accounts({ kind, api, title, sub, createTitle, createSub, minPassword, 
   const [err, setErr] = useState('');
   const [rowErr, setRowErr] = useState<{ id: string; text: string } | null>(null);
   const load = () => api.list().then((l) => { setList(l); onChange?.(); }, (e) => setErr(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    // Live: accounts created/disabled/removed in any session appear here at once.
+    return data.subscribePublicChanges(load);
+  }, []);
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -658,11 +662,14 @@ function Accounts({ kind, api, title, sub, createTitle, createSub, minPassword, 
       setErr((e as Error).message);
     }
   }
-  async function act(id: string, fn: () => Promise<void>) {
+  async function act(id: string, fn: () => Promise<void>, optimisticRemove = false) {
     setRowErr(null);
+    const snapshot = list;
+    if (optimisticRemove) setList((all) => all.filter((u) => u.id !== id)); // gone from the table instantly
     try {
       await fn();
     } catch (e) {
+      if (optimisticRemove) setList(snapshot); // server refused: put the row back with the error
       setRowErr({ id, text: (e as Error).message });
     }
     load();
@@ -689,7 +696,7 @@ function Accounts({ kind, api, title, sub, createTitle, createSub, minPassword, 
                   <div className="flex justify-end gap-1.5">
                     {u.disabled && !u.isYou && (
                       <Button variant="ghost" size="sm" className="!text-red-600 hover:!bg-red-50"
-                        onClick={() => { if (confirm(`Remove ${kind} "${u.username}" for good?\n\nThey can never sign in with this account again. This can't be undone.`)) act(u.id, () => api.remove(u.id)); }}>
+                        onClick={() => { if (confirm(`Remove ${kind} "${u.username}" for good?\n\nThey can never sign in with this account again. This can't be undone.`)) act(u.id, () => api.remove(u.id), true); }}>
                         Remove
                       </Button>
                     )}

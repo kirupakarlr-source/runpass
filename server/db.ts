@@ -25,6 +25,9 @@ export interface Schema {
   orders?: ProductOrder[]; // Cash on Delivery orders from scratch-card products – each belongs to one vendor
   transactions?: ScanTransaction[]; // every successful entry / exit scan – append-only
   print?: { nextNumber?: number; template?: PrintTemplate; settings?: PrintSettings; printers?: PrinterConfig[]; printer?: Omit<PrinterConfig, 'id' | 'role'> & Partial<PrinterConfig>; reconnectAt?: string };
+  /** Deleted-record tombstones (Neon merge safety): ids removed on purpose, so a stale
+   *  warm instance cannot resurrect them by union-merging its older snapshot. */
+  tombstones?: { users?: string[]; advertisements?: string[]; participants?: string[]; duplicates?: string[] };
   printJobs?: PrintJob[];
   printLog?: PrintLogEntry[];
   journalSeq?: number; // last fast-journal entry already contained in this file (see openDb)
