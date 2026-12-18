@@ -97,17 +97,23 @@ function startLive() {
     es.onerror = () => { /* browser retries SSE; polling below is the safety net */ };
   } catch { /* no EventSource: polling only */ }
   // Polling safety net (also the primary mechanism on Vercel): cheap ETag checks.
+  // Single-flight: never start a second poll while one is in flight (the previous version
+  // raced the initial fetch against the loop and aborted requests on slow cold starts).
   let stopped = false;
   liveAbort = new AbortController();
   const tick = async () => {
+    let delay = LIVE_EVENT_MS;
     while (!stopped) {
-      try { notifyLive(await pollRevision(liveAbort?.signal)); } catch { /* offline blip: keep trying */ }
-      await new Promise((r) => setTimeout(r, LIVE_EVENT_MS));
+      try {
+        notifyLive(await pollRevision(liveAbort?.signal));
+        delay = LIVE_EVENT_MS;
+      } catch {
+        delay = Math.min(delay * 1.5, 15_000); // back off on errors instead of hammering
+      }
+      await new Promise((r) => setTimeout(r, delay));
     }
   };
   void tick();
-  // Initial revision so a change made before we subscribed still fires on first poll.
-  pollRevision().then((rev) => { if (rev >= 0) liveRev = rev; }).catch(() => {});
 }
 
 /** Subscribe to data-revision bumps. Returns unsubscribe. */

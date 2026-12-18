@@ -2,6 +2,7 @@ import '../server/env.ts';
 import { createApp } from '../server/index.ts';
 import { openNeonDb } from '../server/neonDb.ts';
 import { dbHasBeginRequest } from '../server/db.ts';
+import { ensureBootstrapAdmin } from '../server/adminBootstrap.ts';
 import type { Db } from '../server/db.ts';
 
 // Vercel serverless entrypoint: same Express app as local mode, backed by Neon.
@@ -22,6 +23,8 @@ export default async function handler(req: any, res: any) {
   try {
     const { app, db } = await getApp();
     if (dbHasBeginRequest(db)) await db.beginRequest();
+    // Self-healing bootstrap: if a stale instance ever overwrote the admin away, recreate it.
+    await ensureBootstrapAdmin(db).catch((e) => console.error('[bootstrap] failed:', e));
     return app(req, res);
   } catch (e) {
     // Never cache a failed startup: a rejected promise would poison every later request

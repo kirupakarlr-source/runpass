@@ -205,18 +205,20 @@ export async function openNeonDb() {
     if (inFlight) { try { await inFlight; } catch { /* surfaced by the request itself */ } }
     const current = await load();
     if (current.version === version) return;
+    // Always re-baseline to the loaded version first: a stale `version` here would make the
+    // next CAS update fail (safe) — but a stale `persisted` without re-baselining caused
+    // lost updates in the opposite direction. Keep version+persisted in lockstep with `load()`.
     if (JSON.stringify(data) === persisted) {
       data = current.state;
       persisted = JSON.stringify(current.state);
+      version = current.version;
     } else {
       const base = JSON.parse(persisted) as Schema;
       data = mergeSchemas(data, current.state, base);
       persisted = JSON.stringify(current.state);
       version = current.version;
       await persist();
-      return;
     }
-    version = current.version;
   };
 
   const out = Object.assign({ data }, { write, writeSoon, journal, flushNow, beginRequest, rev: 0, backend: 'neon' as const });
