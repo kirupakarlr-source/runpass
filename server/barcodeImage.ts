@@ -17,12 +17,16 @@ import { Blob, Buffer as HbBuffer, Face, Font, shape } from 'harfbuzzjs';
  */
 const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
 const existing = (list: string[]) => list.filter((f) => fs.existsSync(f));
-const LATIN = existing(['/System/Library/Fonts/Helvetica.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']);
+/** Bundled Latin sans (Inter) — hosted containers have NO system fonts, so without a bundled
+ *  fallback the name on a saved QR picture rendered invisibly on Vercel. */
+const INTER_BOLD = path.join(FONT_DIR, 'Inter-Bold.ttf');
+const INTER_REGULAR = path.join(FONT_DIR, 'Inter-Regular.ttf');
+const LATIN = existing(['/System/Library/Fonts/Helvetica.ttc', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', INTER_BOLD, INTER_REGULAR]);
 const LATIN_FONT = LATIN.length ? { loadSystemFonts: false, fontFiles: LATIN, defaultFontFamily: 'Helvetica' } : { loadSystemFonts: true, defaultFontFamily: 'Helvetica' };
-const LATIN_FAMILY = 'Helvetica, DejaVu Sans, sans-serif';
+const LATIN_FAMILY = 'Helvetica, Inter, DejaVu Sans, sans-serif';
 /** The same Latin font for HarfBuzz (face 1 of Helvetica.ttc is Helvetica Bold), for Latin letters inside a mixed name. */
-const LATIN_HB: [string, number][] = [['/System/Library/Fonts/Helvetica.ttc', 1], ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 0]];
-const LATIN_HB_REGULAR: [string, number][] = [['/System/Library/Fonts/Helvetica.ttc', 0], ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 0]];
+const LATIN_HB: [string, number][] = [['/System/Library/Fonts/Helvetica.ttc', 1], ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 0], [INTER_BOLD, 0]];
+const LATIN_HB_REGULAR: [string, number][] = [['/System/Library/Fonts/Helvetica.ttc', 0], ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 0], [INTER_REGULAR, 0]];
 const noto = (script: string) => [path.join(FONT_DIR, `NotoSans${script}-Bold.ttf`), `/usr/share/fonts/truetype/noto/NotoSans${script}-Bold.ttf`];
 const SCRIPTS: { id: string; re: RegExp; files: string[] }[] = [
   { id: 'Tamil', re: /[஀-௿]/, files: noto('Tamil') },

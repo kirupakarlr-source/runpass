@@ -131,7 +131,10 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   `/api/scratch/:id/image` / `…/products/:i/image` like every other view (data URLs and public
   URLs still load directly).
 - **QR pictures:** the name (and code text) on saved QR PNGs is now **pure black** (`#000000`)
-  in both the client download canvas and the server picture (`INK`), on screen too.
+  in both the client download canvas and the server picture (`INK`), on screen too. The server
+  picture's Latin shaping also gained the bundled **Inter** fallback (`barcodeImage.ts` +
+  `printLayout.ts`): on Vercel's font-less containers the name previously rendered invisibly
+  (the same system-font root cause as the blank certificate, in the QR path).
 
 ## 3. Architecture at a glance
 
