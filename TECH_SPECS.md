@@ -317,7 +317,7 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   Scans are never rate-limited; everything else is (`RATE_LIMIT_FORM`, login limits).
 - **Runner:** `POST /api/runner/login|logout|forgot`, `GET /api/runner/me` (QR/bib/certificate
   state, notifications re-rendered in the viewer’s language, scratch assignment, ad slot),
-  bib/QR/certificate picture endpoints (`/api/runner/qr.png`, legacy alias `/api/runner/barcode.png`), scratch reveal + product orders, push subscribe,
+  bib/QR/certificate picture endpoints (`/api/runner/qr.png`, legacy alias `/api/runner/barcode.png`), scratch reveal + product orders (the card pulses a gentle vibration while unscratched, then for Display Products until first tapped; reduced-motion/hidden tabs respected), push subscribe,
   SSE stream for live updates. Runner login uses its own JWT cookie + per-runner `sessionVersion`.
 - **Vendor:** `GET /api/vendor/orders` — orders for their linked items, oldest first, with a
   server-rendered WhatsApp reply text (`wa.me` link; no WhatsApp API sending).
