@@ -165,6 +165,12 @@ Admin → Share link now renders the stable domain links + QR posters directly.
     values jump and overwrite each other. Canvas drags commit only past ~3mm of movement
     (taps/scroll attempts don't move fields), and a cancelled pointer (touch scroll takeover)
     never commits.
+  - **Hosted settings merge is three-way** (`mergeSchemas` in `postgresDb.ts`): scalar blocks
+    (`print`, `settings`, `messages`) merge per-key against the common base — a stale instance's
+    incidental write (lease expiry every 5s, login timestamps) no longer clobbers newer settings
+    saved elsewhere. This was the "certificate landscape reverts to portrait" bug: the landscape
+    PUT saved correctly, then a stale instance's next write restored its outdated print block
+    wholesale. Regression tests: `tests/merge-schemas.spec.ts`.
 - **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
   under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
   on-screen name → QR → code exactly.

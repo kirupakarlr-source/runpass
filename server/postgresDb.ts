@@ -90,11 +90,34 @@ function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] 
   return out;
 }
 
+const isPlainObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const jsonEq = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Three-way merge for scalar/settings blocks (print, settings, messages): a key only WE
+ * changed wins for us, a key only THEY changed wins for them, both-changed scalars go to the
+ * writer. Without this, any write from a stale instance (lease expiry, a login timestamp)
+ * overwrote the whole block with its outdated copy — e.g. a certificate paper switched to
+ * landscape on one instance silently reverted to portrait when another instance next saved.
+ */
+function mergeThreeWay(ours: unknown, theirs: unknown, base: unknown): unknown {
+  if (jsonEq(ours, theirs)) return ours;
+  if (jsonEq(base, ours)) return theirs; // only they changed it
+  if (jsonEq(base, theirs)) return ours; // only we changed it
+  if (isPlainObj(ours) && isPlainObj(theirs)) {
+    const b: Record<string, unknown> = isPlainObj(base) ? base : {};
+    const out: Record<string, unknown> = { ...theirs };
+    for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)])) out[k] = mergeThreeWay(ours[k], theirs[k], b[k]);
+    return out;
+  }
+  return ours; // both changed a scalar/array: writer wins (as before)
+}
+
 /**
  * Merge a concurrently-saved document (`theirs`) with ours (`ours`, the writer):
- * our scalar/settings blocks win, append-only histories are unioned by id, participant
- * patches from the other writer are applied field-wise, and tombstoned ids are stripped
- * from every list so a stale instance can never resurrect a deleted record.
+ * scalar/settings blocks three-way merge (see above), append-only histories are unioned by id,
+ * participant patches from the other writer are applied field-wise, and tombstoned ids are
+ * stripped from every list so a stale instance can never resurrect a deleted record.
  */
 export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema {
   const tomb = (k: 'users' | 'advertisements' | 'participants' | 'duplicates') =>
@@ -123,6 +146,9 @@ export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema
   merged.orders = mergeById(theirs.orders ?? [], ours.orders ?? []);
   merged.transactions = mergeById(theirs.transactions ?? [], ours.transactions ?? []);
   merged.printJobs = mergeById(theirs.printJobs ?? [], ours.printJobs ?? []);
+  merged.print = mergeThreeWay(ours.print, theirs.print, base.print) as Schema['print'];
+  merged.settings = mergeThreeWay(ours.settings, theirs.settings, base.settings) as Schema['settings'];
+  merged.messages = mergeThreeWay(ours.messages, theirs.messages, base.messages) as Schema['messages'];
   return merged;
 }
 
