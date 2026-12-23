@@ -142,10 +142,11 @@ Admin → Share link now renders the stable domain links + QR posters directly.
 - **Scratch-card attention:** while unscratched, the foil gets a shimmer sweep, sparkles, a
   shaking + glowing card, and a bobbing "👆 Scratch here to reveal" chip; after reveal the
   shake moves to Display Products until first tapped (all off under `prefers-reduced-motion`).
-- **Certificate cursive font:** stack is now `'Lauren Hansley', 'Great Vibes', cursive` —
-  drop `LaurenHansley-Regular.ttf` into `server/fonts/` (see its README there; licence per
-  the font's FreeFontDL listing) and it becomes the certificate handwriting automatically;
-  Great Vibes remains the fallback until the file is present.
+- **Certificate cursive font:** stack is `'Cattalague', 'Great Vibes', cursive` —
+  `server/fonts/Cattalague.ttf` (Basnistudio, via 1001Fonts; bundled with its EULA as
+  `Cattalague-EULA.txt` — free for personal/non-commercial use incl. charity/non-profit event
+  prints; commercial/paid-admission use needs the author's written permission) is the
+  certificate handwriting; Great Vibes remains the fallback.
 - **Certificate/bib editing reliability** (drag/resize/fine-tune felt broken):
   - Client resize/size clamps now match the server's `TEMPLATE_LIMITS` (font ≤300pt, QR
     width ≤1000mm, height ≤500mm). Previously the client allowed 400pt while the server
