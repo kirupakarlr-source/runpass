@@ -34,6 +34,18 @@ test('certificate preview renders the name even with an oversized field width', 
   expect(nonWhite(img.data), 'certificate name must be drawn (not a blank page)').toBeGreaterThan(1000);
 });
 
+test('certificate preview still draws the name when its field sits off-paper (clamped onto the sheet)', async ({ request }) => {
+  const login = await request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } });
+  expect(login.ok()).toBeTruthy();
+  const overview = await (await request.get('/api/admin/print')).json();
+  const tpl = structuredClone(overview.template);
+  tpl.exitElements = (tpl.exitElements ?? []).map((e: any) => (e.kind === 'name' ? { ...e, enabled: true, xMm: 1000, yMm: 100, fontPt: 48 } : { ...e, enabled: false }));
+  const res = await request.get(`/api/admin/print/preview?template=exit&tpl=${encodeURIComponent(JSON.stringify(tpl))}`);
+  expect(res.ok()).toBeTruthy();
+  const img = PNG.sync.read(await res.body());
+  expect(nonWhite(img.data), 'off-paper name field is clamped onto the page, not invisible').toBeGreaterThan(1000);
+});
+
 test('certificate scan returns the runner name; QR download is named <Name>-<code>.png; certificate picture is not blank', async ({ request }) => {
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const name = `Dl Test ${id}`;

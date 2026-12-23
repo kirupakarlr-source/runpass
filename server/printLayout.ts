@@ -201,10 +201,12 @@ function designBody(kind: TemplateKind, data: TemplateData, l: PaperLayout, d: D
       if (!data.barcode) continue;
       if (e.showBars === false && !e.showText) continue;
       const it = barcodeItem(data.barcode, l, Math.max(5, W), { widthMm: e.widthMm || l.barcodeWidthMm, heightMm: e.heightMm || l.barcodeHeightMm, showText: e.showText, textPt: e.textPt || 0, showBars: e.showBars !== false });
-      const x = e.align === 'left' ? e.xMm : e.align === 'right' ? e.xMm - it.w : e.xMm - it.w / 2;
-      boxes?.push({ id: e.id, kind: e.kind, x: r3(x), y: r3(e.yMm), w: r3(it.w), h: r3(it.h), rotate: 0 });
-      let part = e.whiteBox ? box(x, e.yMm, it.w, it.h) : '';
-      part += `<g fill="${esc(e.color || '#000000')}">${it.draw(x, e.yMm)}</g>`;
+      const rawBx = e.align === 'left' ? e.xMm : e.align === 'right' ? e.xMm - it.w : e.xMm - it.w / 2;
+      const x = Math.min(Math.max(rawBx, 0), Math.max(0, W - it.w)); // keep on the paper after paper changes
+      const by = Math.min(Math.max(e.yMm, 0), Math.max(0, H - it.h));
+      boxes?.push({ id: e.id, kind: e.kind, x: r3(x), y: r3(by), w: r3(it.w), h: r3(it.h), rotate: 0 });
+      let part = e.whiteBox ? box(x, by, it.w, it.h) : '';
+      part += `<g fill="${esc(e.color || '#000000')}">${it.draw(x, by)}</g>`;
       body += part; // barcodes are never turned (scanners read them straight)
       continue;
     }
@@ -219,18 +221,23 @@ function designBody(kind: TemplateKind, data: TemplateData, l: PaperLayout, d: D
     const sideways = e.rotate === 90 || e.rotate === 270;
     const lo = sideways ? l.marginTopMm : l.marginLeftMm;
     const hi = sideways ? H - l.marginBottomMm : W - l.marginRightMm;
-    const at = sideways ? e.yMm + sizeMm * 0.6 : e.xMm;
+    // Clamp the anchor onto the paper first: a field left off-page by a paper change (e.g. the
+    // certificate name at X=227mm on a 210mm sheet) must render at the edge, not vanish.
+    const at = Math.min(Math.max(sideways ? e.yMm + sizeMm * 0.6 : e.xMm, lo), hi);
     const room = Math.max(5, e.align === 'left' ? hi - at : e.align === 'right' ? at - lo : 2 * Math.min(at - lo, hi - at));
     const maxW = e.widthMm > 0 ? Math.min(Math.min(e.widthMm, room), W) : room;
     const w0 = measure(text, size, e.bold, fieldFamily);
     if (w0 > maxW) size = Math.max(6 * PT_TO_MM, Math.floor(((size * maxW) / w0) * 0.98 * 100) / 100);
     const anchor = e.align === 'left' ? 'start' : e.align === 'right' ? 'end' : 'middle';
     const tw = measure(text, size, e.bold, fieldFamily);
-    const tx = e.align === 'left' ? e.xMm : e.align === 'right' ? e.xMm - tw : e.xMm - tw / 2;
-    boxes?.push({ id: e.id, kind: e.kind, x: r3(tx), y: r3(e.yMm), w: r3(tw), h: r3(sizeMm * 1.2), rotate: e.rotate ?? 0 });
-    let part = e.whiteBox ? box(tx, e.yMm, tw, sizeMm * 1.2) : '';
-    part += `<text x="${r3(e.xMm)}" y="${r3(e.yMm + sizeMm * 0.6 + size * 0.36)}" text-anchor="${anchor}" font-family="${fieldFamily}" font-size="${r3(size)}" font-weight="${e.bold && e.kind !== 'name' ? 700 : 400}" fill="${esc(e.color || '#000000')}">${esc(text)}</text>`;
-    body += turn(part, e.rotate, tx + tw / 2, e.yMm + sizeMm * 0.6);
+    const rawTx = e.align === 'left' ? at : e.align === 'right' ? at - tw : at - tw / 2;
+    const tx = sideways ? e.xMm : Math.min(Math.max(rawTx, 0), Math.max(0, W - tw));
+    const topY = Math.min(Math.max(e.yMm, 0), Math.max(0, H - sizeMm * 1.2));
+    const anchorX = e.align === 'left' ? tx : e.align === 'right' ? tx + tw : tx + tw / 2;
+    boxes?.push({ id: e.id, kind: e.kind, x: r3(tx), y: r3(topY), w: r3(tw), h: r3(sizeMm * 1.2), rotate: e.rotate ?? 0 });
+    let part = e.whiteBox ? box(tx, topY, tw, sizeMm * 1.2) : '';
+    part += `<text x="${r3(anchorX)}" y="${r3(topY + sizeMm * 0.6 + size * 0.36)}" text-anchor="${anchor}" font-family="${fieldFamily}" font-size="${r3(size)}" font-weight="${e.bold && e.kind !== 'name' ? 700 : 400}" fill="${esc(e.color || '#000000')}">${esc(text)}</text>`;
+    body += turn(part, e.rotate, tx + tw / 2, topY + sizeMm * 0.6);
   }
   return body;
 }

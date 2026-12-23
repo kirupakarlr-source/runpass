@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { data } from '../data/index.ts';
 import { Button, Card, Notice, SectionTitle } from '../components/ui.tsx';
 import {
-  EXIT_FIELDS, PAPER_PRESETS, TEMPLATE_FIELDS, applyPreset, defaultExitElements, type PaperLayout, TEMPLATE_MAX_BYTES, TEMPLATE_MAX_PX, UNIT_STEP, defaultElements, fromUnit, toUnit,
+  EXIT_FIELDS, PAPER_PRESETS, TEMPLATE_FIELDS, applyPreset, defaultExitElements, scaleElementsToPaper, type PaperLayout, TEMPLATE_MAX_BYTES, TEMPLATE_MAX_PX, UNIT_STEP, defaultElements, fromUnit, toUnit,
   type HAlign, type LengthUnit, type PrintOverview, type PrintTemplate, type TemplateElement,
 } from '../../shared/print.ts';
 import { Toggle } from './AdminPrinter.tsx';
@@ -102,16 +102,14 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
     if (ok) setMsg({ ok: true, text: 'Template saved. New labels print with it.' });
     else setMsg({ ok: false, text: 'Template could NOT be saved — see the red message at the top of the Printer section. Your edits are still here; fix the problem and Save again.' });
   }
-  /** Portrait ↔ landscape: swaps the paper and moves the fields to the same relative spots (save to keep). */
+  /** Portrait ↔ landscape: swaps THIS label's paper and carries its fields to the same relative
+   *  spots on the new sheet (the other label's fields/paper are untouched). */
   function orient(toLandscape: boolean) {
     const W = layout.paperWidthMm;
     const H = layout.paperHeightMm;
     if ((W > H) === toLandscape || W === H) return;
     setL({ paperWidthMm: H, paperHeightMm: W, printableWidthMm: layout.commandSet === 'driver' ? H : Math.min(layout.printableWidthMm, H) });
-    const fx = H / W;
-    const fy = W / H;
-    const move = (l: TemplateElement[] = []) => l.map((e) => ({ ...e, xMm: r1(e.xMm * fx), yMm: r1(e.yMm * fy), widthMm: e.kind === 'barcode' ? r1(Math.min(e.widthMm, H * 0.8)) : e.widthMm }));
-    setDraft((d) => ({ ...d, elements: move(d.elements), exitElements: move(d.exitElements) }));
+    setList((cur) => scaleElementsToPaper(cur, W, H, H, W));
   }
   function replace() {
     const fresh = (view === 'exit' ? defaultExitElements : defaultElements)(layout.paperWidthMm, layout.paperHeightMm);
@@ -235,7 +233,7 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
             <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
               <label className="block min-w-0">
                 <span className="field-label">Paper size</span>
-                <select className="field" data-testid="tpl-paper-preset" value={layout.paperPreset ?? 'custom'} onChange={(e) => setLayout((l) => applyPreset(l, e.target.value))}>
+                <select className="field" data-testid="tpl-paper-preset" value={layout.paperPreset ?? 'custom'} onChange={(e) => { const nl = applyPreset(layout, e.target.value); setLayout(nl); setList((cur) => scaleElementsToPaper(cur, layout.paperWidthMm, layout.paperHeightMm, nl.paperWidthMm, nl.paperHeightMm)); setMsg(null); }}>
                   <optgroup label="Thermal rolls">{PAPER_PRESETS.filter((p) => p.kind === 'thermal').map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
                   <optgroup label="Labels">{PAPER_PRESETS.filter((p) => p.kind === 'label').map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>
                   <optgroup label="Sheets (office printer)">{PAPER_PRESETS.filter((p) => p.kind === 'sheet').map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>

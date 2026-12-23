@@ -63,6 +63,25 @@ export function applyPreset(d: PaperLayout, id: string): PaperLayout {
   };
 }
 
+/**
+ * Move a label's fields onto a resized/rotated paper: positions (and barcode sizes) scale
+ * proportionally with the paper and clamp inside it, so changing paper size or orientation
+ * never strands fields off-page (the invisible certificate-name bug).
+ */
+export function scaleElementsToPaper(els: TemplateElement[], oldW: number, oldH: number, newW: number, newH: number): TemplateElement[] {
+  if (!oldW || !oldH || !newW || !newH || (oldW === newW && oldH === newH)) return els;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const fx = newW / oldW, fy = newH / oldH;
+  const clamp = (v: number, max: number) => Math.min(Math.max(0, v), Math.max(0, max));
+  return els.map((e) => ({
+    ...e,
+    xMm: r2(clamp(e.xMm * fx, newW)),
+    yMm: r2(clamp(e.yMm * fy, newH)),
+    widthMm: e.widthMm > 0 ? r2(e.widthMm * fx) : e.widthMm,
+    heightMm: e.heightMm > 0 ? r2(e.heightMm * fy) : e.heightMm,
+  }));
+}
+
 export interface PaperLayout {
   paperPreset: string; // a PAPER_PRESETS id, or 'custom'
   unit: LengthUnit; // how lengths are shown on the page (stored in mm)

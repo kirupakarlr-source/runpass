@@ -174,7 +174,13 @@ Admin → Share link now renders the stable domain links + QR posters directly.
     at startup; rebinding orphaned it on a stale snapshot forever — its writes went to the orphan
     while persists serialized the new object, so instances diverged at the same version and
     certificate paper oscillated landscape↔portrait across reads. This was the actual
-    "landscape reverts to portrait" root cause.
+    "landscape reverts to portrait" root cause. Reloads also compare the row's `updated_at`
+    (any content change bumps it), so even a same-version divergence heals on the next check.
+  - **Fields survive paper changes:** rendering clamps every field's anchor onto the sheet
+    (an off-paper field renders at the edge instead of vanishing), and paper preset/orientation/
+    custom-size changes in both editors scale the label's fields proportionally onto the new
+    sheet (`scaleElementsToPaper` in `shared/print.ts`) — the "name toggle on but no name
+    anywhere" bug was a field stranded at X=227mm on a 210mm sheet.
 - **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
   under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
   on-screen name → QR → code exactly.

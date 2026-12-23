@@ -3,7 +3,7 @@ import { data } from '../data/index.ts';
 import { Button, Card, Notice } from '../components/ui.tsx';
 import { Toggle } from './AdminPrinter.tsx';
 import type { PreviewBox } from '../data/DataService.ts';
-import { LAYOUT_LIMITS, PAPER_PRESETS, TEMPLATE_MAX_BYTES, applyPreset, fromUnit, toUnit, type LengthUnit, type PaperLayout, type PrintOverview, type TemplateElement } from '../../shared/print.ts';
+import { LAYOUT_LIMITS, PAPER_PRESETS, TEMPLATE_MAX_BYTES, applyPreset, fromUnit, scaleElementsToPaper, toUnit, type LengthUnit, type PaperLayout, type PrintOverview, type TemplateElement } from '../../shared/print.ts';
 
 type Run = (fn: () => Promise<PrintOverview>) => Promise<boolean>;
 
@@ -145,9 +145,17 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
     setBusy(false);
   }
   const savePaper = (l: PaperLayout) => run(() => data.savePrintSettings(exit ? { exitLayout: l } : { layout: l }));
+  /** Paper resize/rotation carries this label's fields onto the new sheet (scaled + clamped),
+   *  so nothing is ever stranded off-page. */
+  async function savePaperScaled(l: PaperLayout): Promise<boolean> {
+    const scaled = scaleElementsToPaper(list, layout.paperWidthMm, layout.paperHeightMm, l.paperWidthMm, l.paperHeightMm);
+    if (!(await savePaper(l))) return false;
+    if (JSON.stringify(scaled) !== JSON.stringify(list)) return run(() => data.saveTemplate(exit ? { exitElements: scaled } : { elements: scaled }));
+    return true;
+  }
   const rotate = (toLandscape: boolean) => {
     if (landscape === toLandscape || layout.paperWidthMm === layout.paperHeightMm) return;
-    savePaper({ ...layout, paperWidthMm: layout.paperHeightMm, paperHeightMm: layout.paperWidthMm, printableWidthMm: layout.commandSet === 'driver' ? layout.paperHeightMm : Math.min(layout.printableWidthMm, layout.paperHeightMm) });
+    void savePaperScaled({ ...layout, paperWidthMm: layout.paperHeightMm, paperHeightMm: layout.paperWidthMm, printableWidthMm: layout.commandSet === 'driver' ? layout.paperHeightMm : Math.min(layout.printableWidthMm, layout.paperHeightMm) });
   };
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files[0]); };
   const previewKey = JSON.stringify([layout, img?.file, list]);
@@ -201,7 +209,7 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}>
           <PaperSelect label="Paper" value={custom ? 'custom' : layout.paperPreset ?? 'custom'} testid={`${kind}-paper`} allowCustom
-            onChange={(v) => { if (v === 'custom') setCustomOpen(true); else { setCustomOpen(false); savePaper(applyPreset(layout, v)); } }} />
+            onChange={(v) => { if (v === 'custom') setCustomOpen(true); else { setCustomOpen(false); void savePaperScaled(applyPreset(layout, v)); } }} />
         </div>
         <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}>
           <span className="field-label">Orientation</span>
@@ -212,7 +220,7 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
         </div>
         <button type="button" className="mb-3 ml-auto text-sm font-medium text-brand-700 underline" data-testid={`${kind}-finetune`} onClick={onFineTune}>Fine-tune positions →</button>
       </div>
-      {custom && <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}><CustomPaper kind={kind} layout={layout} onSave={(w, h, unit) => savePaper({
+      {custom && <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}><CustomPaper kind={kind} layout={layout} onSave={(w, h, unit) => savePaperScaled({
         ...layout, unit, paperPreset: 'custom', paperWidthMm: w, paperHeightMm: h,
         printableWidthMm: layout.commandSet === 'driver' ? w : Math.min(layout.printableWidthMm, w),
       })} /></div>}
@@ -373,7 +381,7 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
                 style={{
                   left: pct(left - pad + ox, W), top: pct(top - pad + oy, H), width: pct(w + 2 * pad, W), height: pct(h + 2 * pad, H),
                   transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined,
-                  zIndex: d ? 2 : 1,
+                  zIndex: d ? 2 : on ? 3 : 1, // selected field's handles (incl. corner) stay reachable
                 }}>
                 {d && <DragSnippet src={src} W={W} H={H} b={b} pad={pad} ox={ox} oy={oy} />}
                 <span className={`pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-emerald-600 px-1.5 py-px text-[10px] font-medium text-white ${on || d ? '' : 'hidden group-hover:block'}`}>

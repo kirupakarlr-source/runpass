@@ -1272,31 +1272,35 @@ test('bib & certificate: drag fields freely on the preview, resize from the corn
     await page.getByTestId('bib-canvas-entry').scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollBy(0, 150));
 
-    // drag the name 6 px right and 80 px down: it moves by the same distance on the paper
     const box = (await handle.boundingBox())!;
     const img = (await page.getByTestId('bib-preview-entry').boundingBox())!;
     const mmPerPx = (await overview()).settings.layout.paperWidthMm / img.width;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+    // corner handle first (while the name is still at the top, clear of the bib-number field
+    // below it whose handle would otherwise cover the corner): bigger
+    await handle.hover();
+    const corner = (await page.getByTestId('size-entry-name').boundingBox())!;
+    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 40, { steps: 4 });
-    await page.mouse.move(box.x + box.width / 2 + 6, box.y + box.height / 2 + 80, { steps: 4 });
+    await page.mouse.move(corner.x + 40, corner.y + 20, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => (await name()).fontPt).toBeGreaterThan(start.fontPt);
+    const resizedPt = (await name()).fontPt;
+
+    // drag the name 6 px right and 80 px down: it moves by the same distance on the paper
+    const box2 = (await handle.boundingBox())!;
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + box2.width / 2 + 3, box2.y + box2.height / 2 + 40, { steps: 4 });
+    await page.mouse.move(box2.x + box2.width / 2 + 6, box2.y + box2.height / 2 + 80, { steps: 4 });
     await page.mouse.up();
     await expect.poll(async () => (await name()).yMm).toBeGreaterThan(start.yMm + 80 * mmPerPx - 1);
     const moved = await name();
     // (a field never leaves the paper: far right stops at the edge)
     expect(moved.xMm).toBeCloseTo(Math.min(start.xMm + 6 * mmPerPx, moved.xMm), 0);
     expect(moved.xMm).toBeGreaterThanOrEqual(start.xMm);
-    expect(moved.fontPt).toBe(start.fontPt);
+    expect(moved.fontPt).toBe(resizedPt);
     await expect(page.getByTestId('pos-entry')).toContainText(`${moved.xMm.toFixed(1)} × ${moved.yMm.toFixed(1)} mm`);
-
-    // corner handle: bigger
-    await expect(page.getByTestId('drag-entry-name')).toHaveCSS('left', /px/);
-    const corner = (await page.getByTestId('size-entry-name').boundingBox())!;
-    await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(corner.x + 40, corner.y + 20, { steps: 5 });
-    await page.mouse.up();
-    await expect.poll(async () => (await name()).fontPt).toBeGreaterThan(moved.fontPt);
 
     // keyboard: arrow nudges 0.5 mm; exact size can be typed; Centre button
     const y0 = (await name()).yMm;
@@ -1391,6 +1395,43 @@ test('certificate editing: an oversized resize clamps to the server font limit i
     await page.waitForTimeout(800);
     expect((await overview()).template.exitElements!.find((e) => e.kind === 'name')!.fontPt).toBe(300);
     await expect(page.getByTestId('print-error')).toBeHidden();
+  } finally {
+    await admin.put('/api/admin/print/settings', { data: { layout: before.layout, exitLayout: null, numbering: before.numbering } });
+    await admin.put('/api/admin/print/template', { data: { enabled: false, elements: beforeTpl.elements, exitElements: beforeTpl.exitElements } });
+  }
+});
+
+test('certificate paper rotation carries the fields onto the new sheet (scaled + clamped, stays landscape)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const before = (await overview()).settings;
+  const beforeTpl = (await overview()).template;
+  try {
+    await admin.post('/api/admin/print/quick-setup', { data: { bibPaper: 'a6', certificatePaper: 'a4' } });
+    // quick-setup makes the certificate landscape; force it back to portrait A4 for this test
+    const o0 = await overview();
+    const portrait = { ...o0.settings.exitLayout!, paperWidthMm: 210, paperHeightMm: 297, printableWidthMm: 210 };
+    expect((await admin.put('/api/admin/print/settings', { data: { exitLayout: portrait } })).ok()).toBe(true);
+    // park the name near the right edge of the portrait sheet
+    const o = await overview();
+    const exitElements = o.template.exitElements!.map((e) => (e.kind === 'name' ? { ...e, enabled: true, xMm: 200 } : e));
+    expect((await admin.put('/api/admin/print/template', { data: { exitElements } })).ok()).toBe(true);
+
+    await page.goto('/admin');
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password').fill('admin123');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await page.goto('/admin?tab=printer&p=template');
+    await page.getByTestId('exit-landscape').click();
+    // landscape sticks (no flip back after poll cycles) and the name field scaled onto the sheet
+    await expect.poll(async () => (await overview()).settings.exitLayout?.paperWidthMm).toBe(297);
+    await page.waitForTimeout(4500); // several 2s overview polls
+    const after = await overview();
+    expect(after.settings.exitLayout).toMatchObject({ paperWidthMm: 297, paperHeightMm: 210 });
+    const nm = after.template.exitElements!.find((e) => e.kind === 'name')!;
+    expect(nm.xMm).toBeLessThanOrEqual(297);
+    expect(nm.xMm).toBeGreaterThan(200); // carried rightwards by the rotation scale, then clamped on-paper
+    await expect(page.getByTestId('exit-landscape')).toHaveAttribute('aria-checked', 'true');
   } finally {
     await admin.put('/api/admin/print/settings', { data: { layout: before.layout, exitLayout: null, numbering: before.numbering } });
     await admin.put('/api/admin/print/template', { data: { enabled: false, elements: beforeTpl.elements, exitElements: beforeTpl.exitElements } });

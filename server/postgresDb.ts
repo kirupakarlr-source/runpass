@@ -191,16 +191,21 @@ export async function openPostgresDb() {
   } catch { console.log('[postgres] target host=(unparsable URL)'); }
   await pool.query(TABLE_DDL);
 
-  const load = async (): Promise<{ state: Schema; version: number }> => {
-    const { rows } = await pool.query<{ version: number | string; state: Schema }>(
-      `SELECT version, state FROM runpass_state WHERE id = 'main'`,
+  const isoOf = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v ?? ''));
+
+  const load = async (): Promise<{ state: Schema; version: number; updatedAt: string }> => {
+    const { rows } = await pool.query<{ version: number | string; state: Schema; updated_at?: string | Date }>(
+      `SELECT version, state, updated_at FROM runpass_state WHERE id = 'main'`,
     );
-    if (!rows.length) return { state: emptySchema(), version: 0 };
-    return { state: ensureArrays(rows[0].state as Schema), version: Number(rows[0].version) };
+    if (!rows.length) return { state: emptySchema(), version: 0, updatedAt: '' };
+    return { state: ensureArrays(rows[0].state as Schema), version: Number(rows[0].version), updatedAt: isoOf(rows[0].updated_at) };
   };
 
   const initial = await load();
   let data: Schema = ensureArrays(initial.state);
+  /** updated_at of the snapshot we hold: any content change bumps it (persist sets now()),
+   *  so comparing it heals the rare case of instances diverging at the same version. */
+  let seenUpdatedAt = initial.updatedAt;
   /**
    * Replace the document's CONTENTS in place — never rebind `data`. Modules that captured
    * `db.data` once at startup (print.ts) hold this exact object reference; rebinding on reload
@@ -227,15 +232,16 @@ export async function openPostgresDb() {
         if (version !== 0) return;
       }
       const base = JSON.parse(persisted) as Schema;
-      const { rows } = await pool.query<{ version: number | string }>(
+      const { rows } = await pool.query<{ version: number | string; updated_at?: string | Date }>(
         `UPDATE runpass_state
             SET version = version + 1, state = $1::jsonb, updated_at = now()
           WHERE id = 'main' AND version = $2
-          RETURNING version`,
+          RETURNING version, updated_at`,
         [payload, version],
       );
       if (rows.length) {
         version = Number(rows[0].version);
+        seenUpdatedAt = isoOf(rows[0].updated_at);
         persisted = payload;
         return;
       }
@@ -248,6 +254,7 @@ export async function openPostgresDb() {
         );
         const after = await load();
         version = after.version;
+        seenUpdatedAt = after.updatedAt;
         persisted = JSON.stringify(after.state);
         if (after.version !== 0) {
           adopt(mergeSchemas(data, after.state, base));
@@ -257,6 +264,7 @@ export async function openPostgresDb() {
         return;
       }
       version = current.version;
+      seenUpdatedAt = current.updatedAt;
       adopt(mergeSchemas(data, current.state, base));
       persisted = JSON.stringify(current.state);
     }
@@ -313,22 +321,25 @@ export async function openPostgresDb() {
     const now = Date.now();
     if (now - lastCheckAt < CHECK_TTL_MS && version !== 0) return;
     lastCheckAt = now;
-    const { rows } = await pool.query<{ version: number | string }>(
-      `SELECT version FROM runpass_state WHERE id = 'main'`,
+    const { rows } = await pool.query<{ version: number | string; updated_at?: string | Date }>(
+      `SELECT version, updated_at FROM runpass_state WHERE id = 'main'`,
     );
     const remoteVersion = rows.length ? Number(rows[0].version) : 0;
-    if (remoteVersion === version) return;
+    const remoteUpdatedAt = rows.length ? isoOf(rows[0].updated_at) : '';
+    if (remoteVersion === version && remoteUpdatedAt === seenUpdatedAt) return;
     const current = await load();
     if (JSON.stringify(data) === persisted) {
       adopt(current.state);
       persisted = JSON.stringify(current.state);
       version = current.version;
+      seenUpdatedAt = current.updatedAt;
       rev++; // data changed under us (another instance wrote): invalidate rev-keyed caches (admin list)
     } else {
       const base = JSON.parse(persisted) as Schema;
       adopt(mergeSchemas(data, current.state, base));
       persisted = JSON.stringify(current.state);
       version = current.version;
+      seenUpdatedAt = current.updatedAt;
       rev++;
       await persist();
     }
