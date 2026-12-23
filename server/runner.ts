@@ -40,6 +40,8 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     ...(db.data.settings?.runnerPage?.bibOn === false ? { bibOn: false } : {}),
     bibFrom: { ...DEFAULT_NUMBERING, ...db.data.print?.settings?.numbering }.from,
     ...(db.data.settings?.runnerPage?.regHeading ? { regHeading: db.data.settings.runnerPage.regHeading } : {}),
+    ...(db.data.settings?.runnerPage?.regEyebrow ? { regEyebrow: db.data.settings.runnerPage.regEyebrow } : {}),
+    ...(db.data.settings?.runnerPage?.regEyebrowSize ? { regEyebrowSize: db.data.settings.runnerPage.regEyebrowSize } : {}),
     ...(db.data.settings?.runnerPage?.regDescription ? { regDescription: db.data.settings.runnerPage.regDescription } : {}),
     ...(db.data.settings?.runnerPage?.regDescriptions?.length ? { regDescriptions: db.data.settings.runnerPage.regDescriptions } : {}),
   });
@@ -439,11 +441,13 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   admin.put('/runner-page', h(async (req, res) => {
     const b = req.body ?? {};
     const cur = settings();
-    const next: { eventName: string; subHeading?: string; bibOn?: boolean; regHeading?: string; regDescription?: string; regDescriptions?: string[] } = {
+    const next: { eventName: string; subHeading?: string; bibOn?: boolean; regHeading?: string; regEyebrow?: string; regEyebrowSize?: number; regDescription?: string; regDescriptions?: string[] } = {
       eventName: cur.eventName,
       ...(cur.subHeading ? { subHeading: cur.subHeading } : {}),
       ...(cur.bibOn === false ? { bibOn: false } : {}),
       ...(cur.regHeading ? { regHeading: cur.regHeading } : {}),
+      ...(cur.regEyebrow ? { regEyebrow: cur.regEyebrow } : {}),
+      ...(cur.regEyebrowSize ? { regEyebrowSize: cur.regEyebrowSize } : {}),
       ...(cur.regDescription ? { regDescription: cur.regDescription } : {}),
       ...(cur.regDescriptions?.length ? { regDescriptions: cur.regDescriptions } : {}),
     }; // older saves also had certificate wording / a logo: dropped
@@ -461,6 +465,15 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     if (b.regHeading !== undefined) {
       const v = String(b.regHeading).replace(/\s+/g, ' ').trim().slice(0, 60);
       if (v) next.regHeading = v; else delete next.regHeading;
+    }
+    if (b.regEyebrow !== undefined) {
+      const v = String(b.regEyebrow).replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (v) next.regEyebrow = v; else delete next.regEyebrow;
+    }
+    if (b.regEyebrowSize !== undefined) {
+      const n = Number(b.regEyebrowSize);
+      if (Number.isFinite(n) && n >= 10) next.regEyebrowSize = Math.min(36, Math.round(n));
+      else delete next.regEyebrowSize; // 0 / invalid = default eyebrow size
     }
     if (b.regDescription !== undefined) {
       const v = String(b.regDescription).replace(/\s+/g, ' ').trim().slice(0, 80);

@@ -135,6 +135,18 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   picture's Latin shaping also gained the bundled **Inter** fallback (`barcodeImage.ts` +
   `printLayout.ts`): on Vercel's font-less containers the name previously rendered invisibly
   (the same system-font root cause as the blank certificate, in the QR path).
+- **Registration eyebrow line** (the small line at the very top of `/register`, e.g.
+  "SWADESHI RUN · REGISTRATION"): fully editable in Admin → Reg form (`regEyebrow` text +
+  `regEyebrowSize` px 10–36 with A−/slider/A+ controls; empty/0 falls back to
+  "<regHeading> · Registration" at the default eyebrow size). Served via `GET /api/event`.
+- **Scratch-card attention:** while unscratched, the foil gets a shimmer sweep, sparkles, a
+  pulsing glow ring on the card, a bobbing "👆 Scratch here to reveal" chip, and a gentle
+  vibration pulse; after reveal the pulse moves to Display Products until first tapped
+  (all off under `prefers-reduced-motion`, paused on hidden tabs).
+- **Certificate cursive font:** stack is now `'Lauren Hansley', 'Great Vibes', cursive` —
+  drop `LaurenHansley-Regular.ttf` into `server/fonts/` (see its README there; licence per
+  the font's FreeFontDL listing) and it becomes the certificate handwriting automatically;
+  Great Vibes remains the fallback until the file is present.
 - **Certificate/bib editing reliability** (drag/resize/fine-tune felt broken):
   - Client resize/size clamps now match the server's `TEMPLATE_LIMITS` (font ≤300pt, QR
     width ≤1000mm, height ≤500mm). Previously the client allowed 400pt while the server

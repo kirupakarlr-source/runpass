@@ -130,6 +130,8 @@ export interface RunnerPageSettings {
   bibOn?: boolean; // Admin → Reg form toggle: show the bib number card on /me (default on)
   bibFrom: number; // the certificate is the one designed in Printer → Bib & certificate
   regHeading?: string; // registration form header, before "· Registration" (e.g. Swadeshi, Karyalaya)
+  regEyebrow?: string; // full eyebrow line at the top of the registration form (overrides "<regHeading> · Registration")
+  regEyebrowSize?: number; // font size (px, 10–36) of that eyebrow line; unset = default eyebrow size
   regDescription?: string; // legacy single description pill (e.g. 5 Kms)
   regDescriptions?: string[]; // unlimited description pills (e.g. 5 Kms, 10 Kms, 21 Kms) — supersedes regDescription
 }

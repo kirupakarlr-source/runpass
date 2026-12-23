@@ -115,6 +115,38 @@ test('vendor page: signing into admin in the same browser must not disturb the v
   await expect(page.getByText(/Forbidden/)).toHaveCount(0);
 });
 
+test('registration eyebrow line is editable from Admin → Reg form, with its text size', async ({ page, request }) => {
+  expect((await adminLogin(request)).ok()).toBeTruthy();
+  const before = (await (await request.get('/api/admin/runner-page')).json()).settings as { regEyebrow?: string; regEyebrowSize?: number };
+  try {
+    const put = await request.put('/api/admin/runner-page', { data: { regEyebrow: 'Test Eyebrow Line', regEyebrowSize: 22 } });
+    expect(put.ok()).toBeTruthy();
+    const ev = await (await request.get('/api/event')).json();
+    expect(ev.regEyebrow).toBe('Test Eyebrow Line');
+    expect(ev.regEyebrowSize).toBe(22);
+    await page.goto('/register');
+    const heading = page.getByTestId('reg-heading');
+    await expect(heading).toHaveText('Test Eyebrow Line');
+    await expect.poll(() => heading.evaluate((el) => getComputedStyle(el).fontSize)).toBe('22px');
+
+    // Reg-form controls exist and round-trip a size change
+    await page.goto('/admin');
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password').fill('admin123');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await page.goto('/admin?tab=reg form');
+    await expect(page.getByTestId('rp-regEyebrow')).toHaveValue('Test Eyebrow Line');
+    await page.getByTestId('rp-regEyebrow-size-inc').click();
+    await expect(page.getByTestId('rp-regEyebrow-size-value')).toHaveText('23px');
+    await page.getByTestId('rp-save').click();
+    await expect(page.getByTestId('rp-msg')).toContainText('Saved');
+    expect((await (await request.get('/api/event')).json()).regEyebrowSize).toBe(23);
+  } finally {
+    await request.put('/api/admin/runner-page', { data: { regEyebrow: before.regEyebrow ?? '', regEyebrowSize: before.regEyebrowSize ?? 0 } });
+  }
+});
+
 test('admin scratch cards: card and product preview thumbnails load', async ({ page, request }) => {
   expect((await adminLogin(request)).ok()).toBeTruthy();
   const mk = (r: number, g: number, b: number) => {

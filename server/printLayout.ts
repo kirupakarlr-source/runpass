@@ -19,7 +19,7 @@ const FONT: Record<PaperLayout['fontFamily'], string> = {
   sans: 'Helvetica, Inter, DejaVu Sans, Arial, sans-serif',
   serif: 'Times, Times New Roman, DejaVu Serif, serif',
   mono: 'Menlo, DejaVu Sans Mono, Courier New, monospace',
-  cursive: "'Great Vibes', 'Snell Roundhand', cursive",
+  cursive: "'Lauren Hansley', 'Great Vibes', 'Snell Roundhand', cursive",
 };
 const PT_TO_MM = 25.4 / 72;
 /**
@@ -28,7 +28,8 @@ const PT_TO_MM = 25.4 / 72;
  */
 const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
 export const CURSIVE_FONT_FILE = path.join(FONT_DIR, 'GreatVibes-Regular.ttf');
-const bundledFonts = [CURSIVE_FONT_FILE, path.join(FONT_DIR, 'Inter-Regular.ttf'), path.join(FONT_DIR, 'Inter-Bold.ttf'), path.join(FONT_DIR, 'NotoSansTamil-Bold.ttf'), path.join(FONT_DIR, 'NotoSansDevanagari-Bold.ttf')]
+const LAUREN_HANSLEY_FILE = path.join(FONT_DIR, 'LaurenHansley-Regular.ttf'); // handwriting script for certificates (preferred cursive; Great Vibes remains the fallback)
+const bundledFonts = [LAUREN_HANSLEY_FILE, CURSIVE_FONT_FILE, path.join(FONT_DIR, 'Inter-Regular.ttf'), path.join(FONT_DIR, 'Inter-Bold.ttf'), path.join(FONT_DIR, 'NotoSansTamil-Bold.ttf'), path.join(FONT_DIR, 'NotoSansDevanagari-Bold.ttf')]
   .filter((f) => fs.existsSync(f));
 const FONT_FILES = [...bundledFonts, ...(process.env.PRINT_FONT_FILES?.split(',') ?? [
   '/System/Library/Fonts/Helvetica.ttc',

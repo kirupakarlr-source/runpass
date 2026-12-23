@@ -40,6 +40,10 @@ test('scratch card vibrates until revealed, then Display Products vibrates until
   await page.getByLabel('Password').fill(password);
   await page.getByTestId('runner-login').click();
   await expect(page.getByTestId('scratch-canvas')).toBeVisible();
+  // attention: glowing card + bobbing "scratch here" hint while unscratched
+  await expect(page.getByTestId('scratch-card')).toHaveClass(/scratch-glow/);
+  await expect(page.getByTestId('scratch-hint')).toBeVisible();
+  await expect(page.getByTestId('scratch-hint')).toContainText('Scratch here');
 
   // 1) unscratched foil: pulses keep coming
   await expect.poll(() => vibes(page), { timeout: 8000 }).toBeGreaterThanOrEqual(2);
@@ -58,6 +62,9 @@ test('scratch card vibrates until revealed, then Display Products vibrates until
   await expect(page.getByTestId('scratch-canvas')).toHaveCount(0, { timeout: 8000 });
   const btn = page.getByTestId('scratch-display-products');
   await expect(btn).toBeVisible();
+  // attention handed over: card glow off, Display Products pulsing until first tapped
+  await expect(page.getByTestId('scratch-card')).not.toHaveClass(/scratch-glow/);
+  await expect(btn).toHaveClass(/scratch-btn-pulse/);
 
   // 2) revealed but products not yet opened: pulses continue (now aimed at the button)
   const atReveal = await vibes(page);
@@ -66,6 +73,7 @@ test('scratch card vibrates until revealed, then Display Products vibrates until
 
   // 3) tap Display Products: pulses stop for good
   await btn.click();
+  await expect(btn).not.toHaveClass(/scratch-btn-pulse/);
   await expect(page.getByTestId('scratch-products')).toBeVisible();
   await page.waitForTimeout(600); // let any in-flight pulse land and the cancel fire
   const afterOpen = await vibes(page);

@@ -39,21 +39,21 @@ export function RegForm({ rows }: { rows: Participant[] }) {
   );
 }
 
-type Draft = { eventName: string; subHeading: string; bibOn: boolean; bibFrom: string; regHeading: string; regDescriptions: string[] };
+type Draft = { eventName: string; subHeading: string; bibOn: boolean; bibFrom: string; regHeading: string; regEyebrow: string; regEyebrowSize: number; regDescriptions: string[] };
 /** Event name, bib numbers; the certificate shown is the one designed in Printer → Bib & certificate. */
 function RunnerPage({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (c: RunnerPageAdmin) => void }) {
-  const toDraft = (s: RunnerPageSettings): Draft => ({ eventName: s.eventName, subHeading: s.subHeading ?? '', bibOn: s.bibOn !== false, bibFrom: String(s.bibFrom), regHeading: s.regHeading ?? '', regDescriptions: s.regDescriptions?.length ? [...s.regDescriptions] : s.regDescription ? [s.regDescription] : [''] });
+  const toDraft = (s: RunnerPageSettings): Draft => ({ eventName: s.eventName, subHeading: s.subHeading ?? '', bibOn: s.bibOn !== false, bibFrom: String(s.bibFrom), regHeading: s.regHeading ?? '', regEyebrow: s.regEyebrow ?? '', regEyebrowSize: s.regEyebrowSize ?? 0, regDescriptions: s.regDescriptions?.length ? [...s.regDescriptions] : s.regDescription ? [s.regDescription] : [''] });
   const [d, setD] = useState<Draft>(toDraft(cfg.settings));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState(0); // refreshes the previews after saving
   const saved = toDraft(cfg.settings);
-  const dirty = d.eventName !== saved.eventName || d.subHeading !== saved.subHeading || d.bibOn !== saved.bibOn || d.bibFrom !== saved.bibFrom || d.regHeading !== saved.regHeading || JSON.stringify(d.regDescriptions) !== JSON.stringify(saved.regDescriptions);
+  const dirty = d.eventName !== saved.eventName || d.subHeading !== saved.subHeading || d.bibOn !== saved.bibOn || d.bibFrom !== saved.bibFrom || d.regHeading !== saved.regHeading || d.regEyebrow !== saved.regEyebrow || d.regEyebrowSize !== saved.regEyebrowSize || JSON.stringify(d.regDescriptions) !== JSON.stringify(saved.regDescriptions);
   const set = (k: keyof Draft, val: string) => { setD({ ...d, [k]: val }); setMsg(null); };
   async function save() {
     setBusy(true);
     try {
-      const r = await data.saveRunnerPage({ eventName: d.eventName, subHeading: d.subHeading.trim(), bibOn: d.bibOn, bibFrom: Number(d.bibFrom), regHeading: d.regHeading.trim(), regDescriptions: d.regDescriptions.map((x) => x.trim()).filter(Boolean) });
+      const r = await data.saveRunnerPage({ eventName: d.eventName, subHeading: d.subHeading.trim(), bibOn: d.bibOn, bibFrom: Number(d.bibFrom), regHeading: d.regHeading.trim(), regEyebrow: d.regEyebrow.trim(), regEyebrowSize: d.regEyebrowSize, regDescriptions: d.regDescriptions.map((x) => x.trim()).filter(Boolean) });
       onSaved(r);
       setD(toDraft(r.settings));
       setV((x) => x + 1);
@@ -85,6 +85,28 @@ function RunnerPage({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (c: Runne
             <input className="field" maxLength={60} value={d.regHeading} placeholder="Swadeshi" onChange={(e) => set('regHeading', e.target.value)} data-testid="rp-regHeading" />
             <span className="mt-1 block text-xs text-slate-500">Shown at the top of the registration form, before “· Registration” (e.g. Swadeshi, Karyalaya).</span>
           </label>
+          <label className="block min-w-0">
+            <span className="field-label">Eyebrow line (very top of the form)</span>
+            <input className="field" maxLength={80} value={d.regEyebrow} placeholder="Swadeshi Run · Registration" onChange={(e) => set('regEyebrow', e.target.value)} data-testid="rp-regEyebrow" />
+            <span className="mt-1 block text-xs text-slate-500">The small line at the very top (e.g. “SWADESHI RUN · REGISTRATION”). Leave empty to use the heading above + “· Registration”.</span>
+          </label>
+          <div className="min-w-0">
+            <span className="field-label">Eyebrow text size</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-glass btn-sm !px-3" aria-label="Decrease eyebrow text size" data-testid="rp-regEyebrow-size-dec"
+                onClick={() => { setD({ ...d, regEyebrowSize: Math.max(10, (d.regEyebrowSize || 12) - 1) }); setMsg(null); }}>A−</button>
+              <input type="range" min={10} max={36} step={1} value={d.regEyebrowSize || 12} aria-label="Eyebrow text size"
+                onChange={(e) => { setD({ ...d, regEyebrowSize: Number(e.target.value) }); setMsg(null); }} data-testid="rp-regEyebrow-size-range" className="w-44 accent-emerald-600" />
+              <button type="button" className="btn btn-glass btn-sm !px-3" aria-label="Increase eyebrow text size" data-testid="rp-regEyebrow-size-inc"
+                onClick={() => { setD({ ...d, regEyebrowSize: Math.min(36, (d.regEyebrowSize || 12) + 1) }); setMsg(null); }}>A+</button>
+              <span className="text-sm tabular-nums text-slate-600" data-testid="rp-regEyebrow-size-value">{d.regEyebrowSize ? `${d.regEyebrowSize}px` : 'default'}</span>
+              {d.regEyebrowSize !== 0 && (
+                <button type="button" className="text-sm font-medium text-brand-700 underline" data-testid="rp-regEyebrow-size-reset"
+                  onClick={() => { setD({ ...d, regEyebrowSize: 0 }); setMsg(null); }}>Use default size</button>
+              )}
+            </div>
+            <span className="mt-1 block text-xs text-slate-500">Bigger or smaller — the line at the top of the registration form follows this size.</span>
+          </div>
           <div className="min-w-0">
             <span className="field-label">Event descriptions</span>
             <div className="space-y-2">

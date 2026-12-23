@@ -320,6 +320,40 @@ html.i18n-pending { visibility: hidden; }
   to { opacity: 0; transform: scale(1.02); }
 }
 
+/* Scratch-card attention (runner page): the unscratched foil must be impossible to miss —
+   a shimmer sweeping across the foil, a breathing glow ring around the card, a bobbing
+   "scratch here" hint, twinkling sparkles; after the reveal the same pulse moves to the
+   Display Products button until it is first tapped. All disabled for reduced motion. */
+@keyframes scratch-shimmer {
+  0% { transform: translateX(-130%) skewX(-12deg); }
+  55%, 100% { transform: translateX(330%) skewX(-12deg); }
+}
+@keyframes scratch-glow {
+  0%, 100% { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.45), 0 0 22px 2px rgb(16 185 129 / 0.35), 0 12px 32px -12px rgb(15 23 42 / 0.25); }
+  50% { box-shadow: 0 0 0 4px rgb(16 185 129 / 0.75), 0 0 34px 6px rgb(16 185 129 / 0.5), 0 12px 32px -12px rgb(15 23 42 / 0.25); }
+}
+@keyframes scratch-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes scratch-twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.25) rotate(20deg); }
+}
+@keyframes scratch-btn-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.65); }
+  70% { box-shadow: 0 0 0 12px rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
+  100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
+}
+.scratch-shimmer-band { animation: scratch-shimmer 2.8s ease-in-out infinite; }
+.scratch-glow { animation: scratch-glow 1.9s ease-in-out infinite; }
+.scratch-hint-bob { animation: scratch-bob 1.4s ease-in-out infinite; }
+.scratch-sparkle { animation: scratch-twinkle 1.8s ease-in-out infinite; }
+.scratch-btn-pulse { animation: scratch-btn-pulse 1.6s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .scratch-shimmer-band, .scratch-glow, .scratch-hint-bob, .scratch-sparkle, .scratch-btn-pulse { animation: none !important; }
+}
+
 @layer components {
   /* Runner pages: one-tap choices (T-shirt size, running experience) */
   .choice {

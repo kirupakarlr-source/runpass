@@ -342,7 +342,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
   ) : null;
 
   return (
-    <section className="glass overflow-hidden !rounded-2xl p-2.5 opacity-[0.85] sm:p-3" data-testid="scratch-card" aria-label="Scratch card">
+    <section className={`glass overflow-hidden !rounded-2xl p-2.5 opacity-[0.85] sm:p-3${!revealedShown ? ' scratch-glow' : ''}`} data-testid="scratch-card" aria-label="Scratch card">
       <div className="relative h-40 w-full overflow-hidden rounded-[1.15rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:h-44" ref={wrapRef}
         style={{ background: 'linear-gradient(120deg, #ecfdf3 0%, #d1fadf 35%, #e0f2fe 70%, #ede9fe 100%)' }}>
         <div aria-hidden={!revealedShown} className="absolute inset-0">
@@ -364,6 +364,15 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
             onPointerCancel={() => { drawing.current = false; lastPos.current = null; }}
           />
         )}
+        {!gone && (
+          <>
+            {/* attention: a light band sweeps the foil + sparkles twinkle (never intercepts touch) */}
+            <span aria-hidden className="scratch-shimmer-band pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent" />
+            <span aria-hidden className="scratch-sparkle pointer-events-none absolute left-[10%] top-[16%] text-xl text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]">✦</span>
+            <span aria-hidden className="scratch-sparkle pointer-events-none absolute right-[14%] top-[30%] text-base text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]" style={{ animationDelay: '0.6s' }}>✦</span>
+            <span aria-hidden className="scratch-sparkle pointer-events-none absolute bottom-[18%] left-[38%] text-sm text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]" style={{ animationDelay: '1.2s' }}>✦</span>
+          </>
+        )}
         {/* liquid-glass light over the media area (above the foil, never intercepts touch) */}
         <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-black/[0.08]" />
         <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, transparent 32%, rgba(255,255,255,0.16) 48%, transparent 62%)' }} />
@@ -372,7 +381,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
         <div className="flex justify-center pt-2.5">
           <button type="button" data-testid="scratch-display-products" aria-expanded={showProducts} aria-controls={productsId}
             onClick={() => { setShowProducts((v) => !v); setProductsOpenedOnce(true); }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-white/60 bg-transparent px-5 text-sm font-semibold text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] backdrop-blur-xl backdrop-saturate-150 transition-colors [text-shadow:0_1px_0_rgba(255,255,255,0.55)] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
+            className={`inline-flex h-11 items-center gap-2 rounded-full border border-white/60 bg-transparent px-5 text-sm font-semibold text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] backdrop-blur-xl backdrop-saturate-150 transition-colors [text-shadow:0_1px_0_rgba(255,255,255,0.55)] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600${!productsOpenedOnce ? ' scratch-btn-pulse' : ''}`}>
             Display Products
             <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 transition-transform duration-300 ${showProducts ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m6 9 6 6 6-6" />
@@ -403,7 +412,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
       )}
       <div className="flex h-11 items-center justify-center px-2 pt-2.5">
         {revealedShown ? phoneLink : (
-          <span className="text-xs font-medium tracking-wide text-slate-500">Scratch gently to reveal</span>
+          <span className="scratch-hint-bob pointer-events-none inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold tracking-wide text-white shadow-lg" data-testid="scratch-hint">👆 Scratch here to reveal</span>
         )}
       </div>
 

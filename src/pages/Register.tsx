@@ -30,12 +30,16 @@ export default function Register() {
   const [tried, setTried] = useState(false);
   const [result, setResult] = useState<{ username: string; password: string; message?: string; messageVariants?: { en?: string; ta?: string; hi?: string } } | 'duplicate' | null>(null);
   const [heading, setHeading] = useState('');
+  const [eyebrowText, setEyebrowText] = useState('');
+  const [eyebrowSize, setEyebrowSize] = useState(0);
   const [descriptions, setDescriptions] = useState<string[]>([]);
   const [msgTextSize, setMsgTextSize] = useState<string>('m');
   const [questions, setQuestions] = useState<RegQuestion[]>(DEFAULT_FORM_QUESTIONS);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const applyEvent = (e: Awaited<ReturnType<typeof data.getEvent>>) => {
     setHeading(e.heading ?? '');
+    setEyebrowText(e.regEyebrow ?? '');
+    setEyebrowSize(e.regEyebrowSize ?? 0);
     setDescriptions(e.descriptions ?? (e.description ? [e.description] : []));
     if (e.messageTextSize) setMsgTextSize(e.messageTextSize);
     if (e.form?.length) {
@@ -165,7 +169,7 @@ export default function Register() {
   return (
     <RunnerShell>
       <section className="glass p-6 sm:p-8">
-        <p className="eyebrow" data-testid="reg-heading">{heading ? `${heading} · Registration` : 'Swadeshi Run · Registration'}</p>
+        <p className="eyebrow" data-testid="reg-heading" style={eyebrowSize ? { fontSize: eyebrowSize } : undefined}>{eyebrowText || (heading ? `${heading} · Registration` : 'Swadeshi Run · Registration')}</p>
         <h1 className="mt-1 text-2xl font-semibold">Register for the run</h1>
         {descriptions.length > 0 && (
           <p className="mt-2 flex flex-wrap gap-1.5" data-testid="reg-description">
