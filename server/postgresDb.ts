@@ -201,6 +201,18 @@ export async function openPostgresDb() {
 
   const initial = await load();
   let data: Schema = ensureArrays(initial.state);
+  /**
+   * Replace the document's CONTENTS in place — never rebind `data`. Modules that captured
+   * `db.data` once at startup (print.ts) hold this exact object reference; rebinding on reload
+   * orphaned them on a stale snapshot forever (their writes went to the orphan while persists
+   * serialized the new object — the "landscape reverts to portrait" divergence bug).
+   */
+  const adopt = (state: Schema): void => {
+    const next = ensureArrays(state);
+    const target = data as unknown as Record<string, unknown>;
+    for (const k of Object.keys(target)) delete target[k];
+    Object.assign(target, next);
+  };
   let version = initial.version;
   let rev = 0;
   let persisted = JSON.stringify(data) as string;
@@ -238,14 +250,14 @@ export async function openPostgresDb() {
         version = after.version;
         persisted = JSON.stringify(after.state);
         if (after.version !== 0) {
-          data = mergeSchemas(data, after.state, base);
+          adopt(mergeSchemas(data, after.state, base));
           continue;
         }
         persisted = payload;
         return;
       }
       version = current.version;
-      data = mergeSchemas(data, current.state, base);
+      adopt(mergeSchemas(data, current.state, base));
       persisted = JSON.stringify(current.state);
     }
     throw new Error('[postgres] could not save state after retries (concurrent writers)');
@@ -308,13 +320,13 @@ export async function openPostgresDb() {
     if (remoteVersion === version) return;
     const current = await load();
     if (JSON.stringify(data) === persisted) {
-      data = current.state;
+      adopt(current.state);
       persisted = JSON.stringify(current.state);
       version = current.version;
       rev++; // data changed under us (another instance wrote): invalidate rev-keyed caches (admin list)
     } else {
       const base = JSON.parse(persisted) as Schema;
-      data = mergeSchemas(data, current.state, base);
+      adopt(mergeSchemas(data, current.state, base));
       persisted = JSON.stringify(current.state);
       version = current.version;
       rev++;
@@ -327,7 +339,7 @@ export async function openPostgresDb() {
   /** The CAS document version in Postgres — the cross-instance change key for caches/ETags
    *  (the local `rev` counter is per-instance and collides across serverless instances). */
   Object.defineProperty(out, 'docVersion', { get: () => version });
-  Object.defineProperty(out, 'data', { get: () => data, set: (v: Schema) => { data = ensureArrays(v); } });
+  Object.defineProperty(out, 'data', { get: () => data, set: (v: Schema) => { adopt(v); } });
   return out;
 }
 

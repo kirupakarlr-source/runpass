@@ -168,9 +168,13 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   - **Hosted settings merge is three-way** (`mergeSchemas` in `postgresDb.ts`): scalar blocks
     (`print`, `settings`, `messages`) merge per-key against the common base — a stale instance's
     incidental write (lease expiry every 5s, login timestamps) no longer clobbers newer settings
-    saved elsewhere. This was the "certificate landscape reverts to portrait" bug: the landscape
-    PUT saved correctly, then a stale instance's next write restored its outdated print block
-    wholesale. Regression tests: `tests/merge-schemas.spec.ts`.
+    saved elsewhere. Regression tests: `tests/merge-schemas.spec.ts`.
+  - **Document identity is stable** (`adopt()` in `postgresDb.ts`): reloads/merges mutate the
+    existing `data` object in place instead of rebinding it. `print.ts` captures `db.data` once
+    at startup; rebinding orphaned it on a stale snapshot forever — its writes went to the orphan
+    while persists serialized the new object, so instances diverged at the same version and
+    certificate paper oscillated landscape↔portrait across reads. This was the actual
+    "landscape reverts to portrait" root cause.
 - **Saved QR picture layout:** `barcodePicture` now draws the code text (`RUN-…-SWADESHI`)
   under the QR (bwip-js ignores `includetext` for QR codes), so the download matches the
   on-screen name → QR → code exactly.
