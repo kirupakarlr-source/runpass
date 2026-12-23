@@ -16,24 +16,6 @@ function seededRandom(seedText: string) {
   };
 }
 
-/**
- * Gentle repeating vibration pulse while `active` — used to draw the runner's attention first to
- * the un-scratched foil, then to the Display Products button. Pulses stop the moment `active`
- * flips false (and any in-flight pattern is cancelled). No-ops where the Vibration API or user
- * activation is unavailable, on hidden tabs, and for reduced-motion preferences.
- */
-function usePulseVibration(active: boolean) {
-  useEffect(() => {
-    if (!active) return;
-    if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const pulse = () => { if (!document.hidden) { try { navigator.vibrate?.([90, 170, 90]); } catch { /* not allowed yet */ } } };
-    pulse();
-    const t = window.setInterval(pulse, 1300);
-    return () => { window.clearInterval(t); try { navigator.vibrate?.(0); } catch { /* already stopped */ } };
-  }, [active]);
-}
-
 /** Paints realistic silver scratch foil: brushed-metal gradient, speckle, streaks and repeated lettering. */
 function paintFoil(ctx: CanvasRenderingContext2D, w: number, h: number, seed: string) {
   const rnd = seededRandom(seed);
@@ -328,10 +310,8 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
   };
 
   const revealedShown = gone || fading;
-  // Attention pulses: vibrate while the foil is still unscratched, then (after the reveal)
-  // keep vibrating until Display Products has been tapped once to show the items.
-  usePulseVibration(!revealedShown);
-  usePulseVibration(revealedShown && products.length > 0 && !productsOpenedOnce);
+  // Attention shake (CSS, see index.css): the card shakes while unscratched (scratch-shake on
+  // the section below); after the reveal the Display Products button shakes until first tapped.
   const phoneLink = scratch.phone ? (
     <a href={`tel:${scratch.phone.replace(/[^+\d]/g, '')}`} className="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/60 py-1.5 pl-3 pr-3.5 font-mono text-[15px] font-semibold tabular-nums text-brand-700 shadow-[0_4px_14px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-opacity duration-500 hover:bg-white/80" data-testid="scratch-phone">
       <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -342,7 +322,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
   ) : null;
 
   return (
-    <section className={`glass overflow-hidden !rounded-2xl p-2.5 opacity-[0.85] sm:p-3${!revealedShown ? ' scratch-glow' : ''}`} data-testid="scratch-card" aria-label="Scratch card">
+    <section className={`glass overflow-hidden !rounded-2xl p-2.5 opacity-[0.85] sm:p-3${!revealedShown ? ' scratch-shake' : ''}`} data-testid="scratch-card" aria-label="Scratch card">
       <div className="relative h-40 w-full overflow-hidden rounded-[1.15rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:h-44" ref={wrapRef}
         style={{ background: 'linear-gradient(120deg, #ecfdf3 0%, #d1fadf 35%, #e0f2fe 70%, #ede9fe 100%)' }}>
         <div aria-hidden={!revealedShown} className="absolute inset-0">
@@ -381,7 +361,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
         <div className="flex justify-center pt-2.5">
           <button type="button" data-testid="scratch-display-products" aria-expanded={showProducts} aria-controls={productsId}
             onClick={() => { setShowProducts((v) => !v); setProductsOpenedOnce(true); }}
-            className={`inline-flex h-11 items-center gap-2 rounded-full border border-white/60 bg-transparent px-5 text-sm font-semibold text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] backdrop-blur-xl backdrop-saturate-150 transition-colors [text-shadow:0_1px_0_rgba(255,255,255,0.55)] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600${!productsOpenedOnce ? ' scratch-btn-pulse' : ''}`}>
+            className={`inline-flex h-11 items-center gap-2 rounded-full border border-white/60 bg-transparent px-5 text-sm font-semibold text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] backdrop-blur-xl backdrop-saturate-150 transition-colors [text-shadow:0_1px_0_rgba(255,255,255,0.55)] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600${!productsOpenedOnce ? ' scratch-btn-shake' : ''}`}>
             Display Products
             <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 transition-transform duration-300 ${showProducts ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m6 9 6 6 6-6" />

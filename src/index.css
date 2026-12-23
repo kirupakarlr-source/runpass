@@ -345,13 +345,35 @@ html.i18n-pending { visibility: hidden; }
   70% { box-shadow: 0 0 0 12px rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
   100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
 }
+/* Shake attention (replaces device vibration): the card shakes while unscratched; the
+   Display Products button shakes after reveal until first tapped. Small amplitude so it
+   reads as "look here", not an error. */
+@keyframes scratch-shake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  12% { transform: translateX(-3px) rotate(-0.5deg); }
+  25% { transform: translateX(3px) rotate(0.5deg); }
+  38% { transform: translateX(-2px) rotate(-0.35deg); }
+  51% { transform: translateX(2px) rotate(0.35deg); }
+  64% { transform: translateX(-1px) rotate(-0.15deg); }
+  77% { transform: translateX(1px) rotate(0.15deg); }
+}
+@keyframes scratch-shake-sm {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  15% { transform: translateX(-2px) rotate(-0.6deg); }
+  30% { transform: translateX(2px) rotate(0.6deg); }
+  45% { transform: translateX(-1.5px) rotate(-0.4deg); }
+  60% { transform: translateX(1.5px) rotate(0.4deg); }
+  75% { transform: translateX(-1px) rotate(-0.2deg); }
+}
 .scratch-shimmer-band { animation: scratch-shimmer 2.8s ease-in-out infinite; }
 .scratch-glow { animation: scratch-glow 1.9s ease-in-out infinite; }
 .scratch-hint-bob { animation: scratch-bob 1.4s ease-in-out infinite; }
 .scratch-sparkle { animation: scratch-twinkle 1.8s ease-in-out infinite; }
 .scratch-btn-pulse { animation: scratch-btn-pulse 1.6s ease-out infinite; }
+.scratch-shake { animation: scratch-shake 0.95s ease-in-out infinite, scratch-glow 1.9s ease-in-out infinite; }
+.scratch-btn-shake { animation: scratch-shake-sm 0.8s ease-in-out infinite, scratch-btn-pulse 1.6s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .scratch-shimmer-band, .scratch-glow, .scratch-hint-bob, .scratch-sparkle, .scratch-btn-pulse { animation: none !important; }
+  .scratch-shimmer-band, .scratch-glow, .scratch-hint-bob, .scratch-sparkle, .scratch-btn-pulse, .scratch-shake, .scratch-btn-shake { animation: none !important; }
 }
 
 @layer components {
