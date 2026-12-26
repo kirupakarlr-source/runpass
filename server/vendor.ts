@@ -39,4 +39,13 @@ export function mountVendor(app: Express, db: Db, h: H) {
       .map((o) => toView(db, req, o));
     res.json({ orders });
   }));
+  /** The vendor ticks an order off (delivered) – or puts it back on the to-do list. Only their own orders. */
+  app.patch('/api/vendor/orders/:id', requireRole('vendor'), h(async (req, res) => {
+    const o = (db.data.orders ?? []).find((x) => x.id === String(req.params.id) && x.vendor === req.user!.username);
+    if (!o) return res.status(404).json({ error: 'Order not found' });
+    if (req.body?.done) o.doneAt ??= new Date().toISOString();
+    else delete o.doneAt;
+    await db.write();
+    res.json({ ok: true, order: toView(db, req, o) });
+  }));
 }

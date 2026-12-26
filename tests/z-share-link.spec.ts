@@ -8,7 +8,7 @@ async function openShare(page: Page, password = 'admin123') {
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'share link', exact: true }).click();
+  await page.getByRole('button', { name: 'Share links', exact: true }).click();
 }
 
 test('Share link: stable domain links with QR codes, password-change warning', async ({ page, request }) => {

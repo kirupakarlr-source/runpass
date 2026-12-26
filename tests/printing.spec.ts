@@ -1,5 +1,5 @@
 import { formFields } from './form.ts';
-import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test';
+import { test, expect, request as pwRequest, type APIRequestContext, type Locator } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -279,7 +279,7 @@ test('Printer page: connect, live mm preview, save alignment, calibration print,
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'printer', exact: true }).click();
+  await page.getByRole('button', { name: 'Printer', exact: true }).click();
 
   await expect(page.getByTestId('print-dashboard')).toBeVisible();
   await expect(page.getByTestId('stat-printer').getByTestId('printer-state')).toHaveAttribute('data-state', READY);
@@ -353,7 +353,7 @@ test('paper sizes and units: presets (A4 …), mm / cm / in / m, custom size, ro
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'printer', exact: true }).click();
+  await page.getByRole('button', { name: 'Printer', exact: true }).click();
 
   await page.getByTestId('goto-paper').click();
   await expect(page.getByTestId('paper-preset')).toHaveValue('roll58');
@@ -452,7 +452,7 @@ test('office printer on A4 paper: an A6 bib prints on the A4 in the tray; Printe
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await expect(page.getByTestId('printer-state').first()).toHaveText(/^(Ready|Online)$/);
     const row = page.getByTestId('printer-row').filter({ hasText: 'Office A4' });
     await row.getByTestId('printer-test').click();
@@ -511,7 +511,7 @@ test('add printer: printers added on this Mac are listed (whatever tab is open) 
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('printer-add').click();
     const form = page.getByTestId('printer-form');
     await expect(form.getByTestId('transport-wifi')).toHaveAttribute('aria-current', 'page'); // the Wi-Fi tab is open …
@@ -544,7 +544,7 @@ test('ask before printing: labels wait until Print; Stop printing holds the queu
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await expect(page.getByTestId('print-control-state')).toHaveText('Printing on');
     await expect(page.getByTestId('print-control')).toContainText('Queue empty');
 
@@ -655,7 +655,7 @@ test('several printers: add n printers; jobs spread across them; entry-only / ex
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await expect(page.getByTestId('printer-row')).toHaveCount(1);
     for (const [fp, name] of [[second, 'Desk B'], [third, 'Desk C']] as const) {
       await page.getByTestId('printer-add').click();
@@ -755,7 +755,7 @@ test('label template: upload one PNG/JPEG, choose fields, portrait/landscape, pr
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
 
     await page.getByTestId('goto-template').click();
     await page.getByTestId('open-finetune').click();
@@ -891,7 +891,7 @@ test('bib numbers: given at check-in in check-in order; scanning the number chec
     await page.getByLabel('Search registrations').fill(String(qn));
     await expect(page.getByTestId('participant-row')).toHaveCount(1);
     await expect(page.getByTestId('participant-row').getByTestId('print-number')).toHaveText(`#${qn}`);
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-numbers').click();
     await expect(page.getByTestId('numbering-enabled')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('numbering-stats')).toContainText(`Next check-in gets ${pn + 3}`);
@@ -939,7 +939,7 @@ test('print queue: remove jobs one by one or ticked together; a job printing rig
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-queue').click();
     const row = (id: string) => page.locator(`[data-testid="print-job"][data-id="${id}"]`);
     for (const id of made) await expect(row(id)).toBeVisible();
@@ -987,7 +987,7 @@ test('number under the barcode: its size can be set (standard layout and templat
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-paper').click();
     await page.getByTestId('layout-barcodeTextPt').fill('18');
     await page.getByTestId('layout-save').click();
@@ -1012,7 +1012,7 @@ test('barcode height goes down to 0.1 in, and inch values stay as typed', async 
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-paper').click();
     await page.getByTestId('unit-in').click();
     await page.getByTestId('layout-barcodeHeightMm').fill('0.1');
@@ -1020,7 +1020,7 @@ test('barcode height goes down to 0.1 in, and inch values stay as typed', async 
     await expect(page.getByTestId('layout-msg')).toContainText('Saved');
     expect((await overview()).settings.layout.barcodeHeightMm).toBe(2.54);
     await page.reload();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-paper').click();
     await expect(page.getByTestId('layout-barcodeHeightMm')).toHaveValue('0.1');
     await page.getByTestId('layout-barcodeHeightMm').fill('0.05'); // 1.27 mm – too small
@@ -1042,7 +1042,7 @@ test('template fields can be turned 90 / 180 / 270 degrees', async ({ page }) =>
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-template').click();
     await page.getByTestId('open-finetune').click();
     const name = page.locator('[data-testid="template-field"][data-kind="name"]');
@@ -1066,7 +1066,7 @@ test('Label template tab has its own page & alignment block (not the whole Paper
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'printer', exact: true }).click();
+  await page.getByRole('button', { name: 'Printer', exact: true }).click();
   await page.getByTestId('goto-template').click();
     await page.getByTestId('open-finetune').click();
   const section = page.getByTestId('section-template');
@@ -1089,7 +1089,7 @@ test('template barcode: bars and the number under them switch on / off separatel
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'printer', exact: true }).click();
+  await page.getByRole('button', { name: 'Printer', exact: true }).click();
   await page.getByTestId('goto-template').click();
     await page.getByTestId('open-finetune').click();
   const bar = page.locator('[data-testid="template-field"][data-kind="barcode"]');
@@ -1124,7 +1124,7 @@ test('entry and exit labels have their own fields; the panel follows the Entry /
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'printer', exact: true }).click();
+  await page.getByRole('button', { name: 'Printer', exact: true }).click();
   await page.getByTestId('goto-template').click();
     await page.getByTestId('open-finetune').click();
   const name = () => page.locator('[data-testid="template-field"][data-kind="name"]');
@@ -1168,7 +1168,7 @@ test('bib & certificate: one click → check-in prints the bib (scannable number
     await page.getByLabel('Username').fill('admin');
     await page.getByLabel('Password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.getByRole('button', { name: 'printer', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer', exact: true }).click();
     await page.getByTestId('goto-template').click();
     await expect(page.getByTestId('goto-template')).toContainText('Bib & certificate');
     // off at first: standard labels print, the cards are faded, no setup box yet
@@ -1253,6 +1253,18 @@ test('bib & certificate: one click → check-in prints the bib (scannable number
   }
 });
 
+/** Where a field is on the preview once it stays there: after a change its handles are gone until the new picture has loaded. */
+async function settledBox(field: Locator) {
+  let last = 'null', same = 0;
+  await expect.poll(async () => {
+    const now = JSON.stringify(await field.boundingBox());
+    same = now !== 'null' && now === last ? same + 1 : 0;
+    last = now;
+    return same;
+  }, { intervals: [150] }).toBeGreaterThanOrEqual(3);
+  return JSON.parse(last) as { x: number; y: number; width: number; height: number };
+}
+
 test('bib & certificate: drag fields freely on the preview, resize from the corner, type a custom paper size', async ({ page }) => {
   const before = (await overview()).settings;
   const beforeTpl = (await overview()).template;
@@ -1288,7 +1300,7 @@ test('bib & certificate: drag fields freely on the preview, resize from the corn
     const resizedPt = (await name()).fontPt;
 
     // drag the name 6 px right and 80 px down: it moves by the same distance on the paper
-    const box2 = (await handle.boundingBox())!;
+    const box2 = await settledBox(handle);
     await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
     await page.mouse.down();
     await page.mouse.move(box2.x + box2.width / 2 + 3, box2.y + box2.height / 2 + 40, { steps: 4 });
@@ -1316,7 +1328,7 @@ test('bib & certificate: drag fields freely on the preview, resize from the corn
     // a tap (press + release, no move) selects but must NOT move/save the field —
     // touch scroll attempts starting on the canvas used to drag fields by accident
     const tapY = (await name()).yMm;
-    const tapBox = (await page.getByTestId('drag-entry-name').boundingBox())!;
+    const tapBox = await settledBox(handle);
     await page.mouse.move(tapBox.x + tapBox.width / 2, tapBox.y + tapBox.height / 2);
     await page.mouse.down();
     await page.mouse.up();

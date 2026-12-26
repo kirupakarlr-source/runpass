@@ -1,4 +1,4 @@
-import { formFields } from './form.ts';
+import { fillDob, formFields, nextStep } from './form.ts';
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test';
 
 // Admin → Reg form → Questions: the registration form's questions are editable (include/exclude,
@@ -55,14 +55,17 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     const p = person('FormQ');
     await page.goto('/register');
     await expect(page.getByRole('radio', { name: 'Female', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('radio', { name: 'A+', exact: true })).toBeVisible();
     await page.getByLabel('Full name').fill(p.name);
+    await fillDob(page, p.dob);
+    await nextStep(page, 'contact');
     await page.getByLabel('Phone number').fill(p.phone);
-    await page.getByLabel('Date of birth').fill(p.dob);
+    await nextStep(page, 'kit');
+    await expect(page.getByRole('radio', { name: 'A+', exact: true })).toBeVisible();
     await page.getByRole('radio', { name: 'M', exact: true }).click();
-    await page.getByTestId('register-submit').click();
+    await page.getByTestId('register-next').click();
     await expect(page.getByText('Blood Group is required')).toBeVisible();
     await page.getByRole('radio', { name: 'A+', exact: true }).click();
+    await nextStep(page, 'check');
     await page.getByTestId('register-submit').click();
     await expect(page.getByTestId('register-done')).toBeVisible();
 

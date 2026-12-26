@@ -27,9 +27,9 @@ export const PLACEHOLDERS = [
 
 export const DEFAULT_TEMPLATES: MessageTemplates = {
   barcode: {
-    en: 'Your registration is confirmed. A unique QR code has been created for you – please log in to view it.',
-    ta: 'உங்கள் பதிவு உறுதி செய்யப்பட்டது. உங்களுக்கென ஒரு தனித்துவமான QR குறியீடு உருவாக்கப்பட்டது – காண உள்நுழையவும்.',
-    hi: 'आपका पंजीकरण पक्का हो गया है। आपके लिए एक अनोखा QR कोड बनाया गया है – देखने के लिए लॉग इन करें।',
+    en: 'Your registration is confirmed. A unique QR code has been created for you – show it at the T-shirt desk on race day.',
+    ta: 'உங்கள் பதிவு உறுதி செய்யப்பட்டது. உங்களுக்கென ஒரு தனித்துவமான QR குறியீடு உருவாக்கப்பட்டது – ஓட்ட நாளில் டி-ஷர்ட் மேசையில் அதைக் காட்டவும்.',
+    hi: 'आपका पंजीकरण पक्का हो गया है। आपके लिए एक अनोखा QR कोड बनाया गया है – दौड़ के दिन टी-शर्ट डेस्क पर इसे दिखाएँ।',
   },
   checkin: {
     en: 'You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter.',

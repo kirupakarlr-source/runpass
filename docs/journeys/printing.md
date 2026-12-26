@@ -15,6 +15,7 @@
    or the Fine-tune editor (exact mm/pt/colour/rotation/align, paper size + margins + shift).
    Client clamps match the server's `TEMPLATE_LIMITS` — values outside them are clamped, never
    silently rejected. The certificate name renders in bundled Great Vibes cursive.
+   A certificate made in Admin → Certificate is used instead of these certificate fields; here only its paper is chosen.
 4. **Preview = print:** the on-screen preview is rasterised by the same layout engine
    (`server/printLayout.ts`) — 1-bit dots for thermal printers, full colour for office drivers.
 

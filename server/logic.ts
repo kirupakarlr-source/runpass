@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import { hashRunnerPassword, verifyPassword } from './hashPool.ts';
-import type { Db } from './db.ts';
+import { hashRunnerPassword } from './hashPool.ts';
+import { dbHasBeginRequest, type Db } from './db.ts';
 import {
   FORM_TSHIRT_SIZES,
   GENDER,
@@ -26,6 +26,7 @@ import {
 } from '../shared/types.ts';
 import { DEFAULT_NUMBERING } from '../shared/print.ts';
 import { DEFAULT_TEMPLATES, localeForLang, renderTemplate, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
+import { indianMobile } from '../shared/phone.ts';
 import { fmtTime } from './time.ts';
 import { autoTranslate, type AutoLang } from './translate.ts';
 
@@ -237,6 +238,10 @@ export function backfillNotifications(db: Db, p: Participant): Participant['noti
 }
 
 export class ValidationError extends Error {}
+/** The scan could not be stored: the desk must scan again (nothing is shown as done). */
+export class NotSavedError extends Error {
+  constructor() { super('Not saved – please scan again.'); }
+}
 
 /** Called after every new registration (the registration form). */
 export const onRegistered: ((p: Participant) => void)[] = [];
@@ -302,13 +307,7 @@ async function recordScan(db: Db, type: ScanTransaction['type'], p: Participant,
   return db.journal({ p: { id: p.id, set }, tx, jobs: jobs.slice(jobsBefore), ...(next !== undefined ? { nextNumber: next } : {}) }, { defer });
 }
 
-/** 10-digit Indian mobile number: "+91 98400 12345", "098400 12345" → "9840012345". '' if it isn't one. */
-export function indianMobile(raw: string): string {
-  let d = normPhone(raw);
-  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
-  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
-  return /^[6-9]\d{9}$/.test(d) ? d : '';
-}
+export { indianMobile };
 
 /** Age in whole years on a given day (default today), from YYYY-MM-DD. */
 export function ageOn(dob: string, on = new Date()): number {
@@ -387,6 +386,7 @@ export function validate(input: RegistrationInput, questions: RegQuestion[] = DE
   if (inc('emergencyPhone')) {
     emergencyPhone = indianMobile(input?.emergencyPhone);
     if (!emergencyPhone && (reqd('emergencyPhone') || String(input?.emergencyPhone ?? '').trim())) throw new ValidationError('Emergency contact phone: 10 digits, e.g. 98400 12345');
+    if (emergencyPhone && emergencyPhone === phone) throw new ValidationError('Emergency contact: someone else’s number, not your own');
   }
   // custom questions: answers are stored by label (the census reads them by question label)
   const answers: Record<string, string> = {};
@@ -427,28 +427,12 @@ export function usernameBase(name: string): string {
   const letters = name.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
   return `${letters.slice(0, 3) || 'run'}_swadeshi`;
 }
-/** Password: a random 5-digit number, unique across all runners. */
-export async function makePassword(db: Db): Promise<string> {
-  const existing: string[] = [];
-  for (const p of db.data.participants) if (p.passwordHash) existing.push(p.passwordHash);
-  for (let tries = 0; tries < 200; tries++) {
-    const pw = String(crypto.randomInt(10000, 100000));
-    let collision = false;
-    for (const hash of existing) {
-      if (await verifyPassword(pw, hash)) { collision = true; break; }
-    }
-    if (!collision) return pw;
-  }
-  // last resort: keep trying until unique (should never happen in practice)
-  for (;;) {
-    const pw = String(crypto.randomInt(10000, 100000));
-    let collision = false;
-    for (const hash of existing) {
-      if (await verifyPassword(pw, hash)) { collision = true; break; }
-    }
-    if (!collision) return pw;
-  }
-}
+/**
+ * Password: a random 5-digit number. It does not have to differ from other runners' passwords – a login is always
+ * username (or phone) + password, and 5 wrong tries lock it. (Comparing with everyone's hash made each sign-up slower
+ * with every runner – 5 s at 2 000 – and could never end once all 90 000 numbers were taken.)
+ */
+export const makePassword = (): string => String(crypto.randomInt(10000, 100000));
 
 /**
  * All check-then-write steps below run synchronously on the in-memory data
@@ -520,7 +504,7 @@ export function freeUsername(db: Db, name: string): string {
 }
 /** Gives a runner a (new) login: their login name stays, the password is new. Returns the password once – only its hash is kept. */
 export async function issueLogin(db: Db, p: Participant): Promise<string> {
-  const password = await makePassword(db);
+  const password = makePassword();
   const hash = await hashRunnerPassword(password);
   if (!p.username) {
     p.username = freeUsername(db, p.name || 'run'); // after the await: no one else can take it in between (one JS task at a time)
@@ -533,11 +517,19 @@ export async function issueLogin(db: Db, p: Participant): Promise<string> {
   return password;
 }
 
+/** How long a sign-up waits for a missing Tamil/Hindi message text (it takes up to 18 s when the translators are down). */
+const TRANSLATION_WAIT_MS = 2500;
+
 export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Promise<RegisterResult> {
   const v = validate(raw, regFormQuestions(db));
-  // the password is hashed first, so the check-and-save below runs in one go (two sign-ups at once can't both pass)
-  const password = await makePassword(db);
+  // Everything that waits comes first – the password hash, and a missing Tamil/Hindi registration text – so the
+  // check-and-save below runs in one go: two sign-ups at once can't both pass, or both get the same username.
+  const password = makePassword();
   const passwordHash = await hashRunnerPassword(password);
+  await Promise.race([
+    Promise.all([ensureTemplateTranslation(db, 'barcode', 'ta'), ensureTemplateTranslation(db, 'barcode', 'hi')]),
+    new Promise((r) => setTimeout(r, TRANSLATION_WAIT_MS).unref()), // a slow translator never holds up a runner: English until it is there
+  ]);
   const { participants, duplicates } = db.data;
   const ix = index(db);
   if (ix.phone.has(v.phone)) {
@@ -561,8 +553,6 @@ export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Pro
     id: crypto.randomUUID(), barcode, ...v, submittedAt: now, username, passwordHash, sessionVersion: 1,
     notifications: [{ id: crypto.randomUUID(), kind: 'registered', at: now }],
   };
-  // auto-translate a missing Tamil/Hindi registration text first, so the success screen can switch language
-  await Promise.all([ensureTemplateTranslation(db, 'barcode', 'ta'), ensureTemplateTranslation(db, 'barcode', 'hi')]);
   const welcome = renderedMessage(db, created, 'registered', lang); // Admin → Messages registration text, frozen on the notification
   const welcomeVariants = Object.fromEntries((['en', 'ta', 'hi'] as const).map((l) => [l, renderedMessage(db, created, 'registered', l)]).filter(([, v]) => v)) as { en?: string; ta?: string; hi?: string };
   created.notifications = [{ ...created.notifications![0], ...(welcome ? { text: welcome } : {}), tpl: templateSnapshotFor(created) }];
@@ -574,14 +564,23 @@ export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Pro
   ix.len = participants.length;
   for (const hook of onRegistered) hook(created);
   await db.journal({ add: created }); // saved the moment it is on disk (≈ 1 ms), not after rewriting the whole file
-  return { ok: true, barcode, username, password, ...(welcome ? { message: welcome } : {}), ...(Object.keys(welcomeVariants).length ? { messageVariants: welcomeVariants } : {}) };
+  // Hosted: another server may have saved the same number or username a moment earlier (settleSignUps in postgresDb.ts).
+  // What was stored is what the runner is told.
+  const saved = findById(db, created.id);
+  if (!saved) return { ok: false, reason: 'duplicate', message: 'Already registered' };
+  return { ok: true, barcode, username: saved.username ?? username, password, ...(welcome ? { message: welcome } : {}), ...(Object.keys(welcomeVariants).length ? { messageVariants: welcomeVariants } : {}) };
 }
 
-/** A scanned code: the regular barcode (RUN-…), or – with print numbers on – the printed number (1001). */
+/**
+ * A scanned or typed code: the regular code (RUN-…), the runner's full phone number (for someone who came without
+ * their phone or QR code), or – with print numbers on – the printed number (1001).
+ */
 export function findByCode(db: Db, code: string): Participant | undefined {
   const c = normBarcode(code);
   const byBarcode = index(db).barcode.get(c);
-  if (byBarcode || !/^\d{1,8}$/.test(c) || !db.data.print?.settings?.numbering?.enabled) return byBarcode;
+  if (byBarcode) return byBarcode;
+  if (/^[+\d][\d\s-]{9,16}$/.test(c)) { const mobile = indianMobile(c); if (mobile) return index(db).phone.get(mobile); }
+  if (!/^\d{1,8}$/.test(c) || !db.data.print?.settings?.numbering?.enabled) return undefined;
   const n = Number(c);
   const hit = index(db).number.get(n);
   return hit?.printNumber === n ? hit : db.data.participants.find((x) => x.printNumber === n);
@@ -682,12 +681,23 @@ export async function scanAt(db: Db, id: string, barcode: string, by: string, op
   return { color: 'green', kind: 'point', point: id, time: at, name: p.name };
 }
 
+/** Who scanned this person at this point. */
+const pointBy = (p: Participant, id: string): string | undefined =>
+  id === 'tshirt' ? p.tshirtIssuedBy : id === 'certificate' ? p.certificateIssuedBy : p.stamps?.[id]?.by;
+
+/** How long a volunteer's own unanswered scan can be repeated and still count as that same scan. */
+const RETRY_MAX_MS = 2 * 60_000;
+
 /**
  * Industrial bulk scan: many barcodes in one request (up to 100000), processed strictly in
  * order — one at a time through scanAt, so bib numbers, duplicate checks and journals behave
  * exactly as if each code had been scanned on its own.
+ *
+ * `unanswered`: codes this phone already sent without getting an answer (weak signal, a failed save), with the time
+ * since then in ms. If that first try did count, the volunteer gets its green now – not "already issued" for a runner
+ * who is still standing there with nothing in their hands.
  */
-export async function scanBatch(db: Db, id: string, barcodes: unknown, by: string): Promise<{ barcode: string; result: ScanResult }[]> {
+export async function scanBatch(db: Db, id: string, barcodes: unknown, by: string, unanswered?: unknown): Promise<{ barcode: string; result: ScanResult }[]> {
   if (!Array.isArray(barcodes)) throw new ValidationError('barcodes: a list of codes');
   if (barcodes.length > 100_000) throw new ValidationError('Up to 100000 barcodes at a time');
   const results: { barcode: string; result: ScanResult }[] = [];
@@ -702,7 +712,27 @@ export async function scanBatch(db: Db, id: string, barcodes: unknown, by: strin
   try {
     await db.flushNow();
   } catch (e) {
-    console.error('[scanBatch] final save failed (scans stay in memory and persist on the next save):', e);
+    console.error('[scanBatch] final save failed:', e);
+    // Local: every scan is already on disk (one journal line each). Hosted: this save was the only copy, and the server
+    // may stop at any moment – so the volunteer must hear about it, never see green for a scan that was not kept.
+    if (dbHasBeginRequest(db)) throw new NotSavedError();
+  }
+  // Hosted, two desks, the same runner within the same seconds: saving tells who was first. The other desk sees
+  // "already done" – not a second green, and a second T-shirt.
+  const retried = new Map(unanswered && typeof unanswered === 'object' ? Object.entries(unanswered) : []);
+  for (const r of results) {
+    if (r.result.color === 'red' || (r.result.color === 'amber' && !retried.has(r.barcode))) continue;
+    const p = findByCode(db, r.barcode), at = p && pointDone(p, id);
+    if (!p || !at) continue;
+    const mine = pointBy(p, id) === by;
+    if (r.result.color === 'green') {
+      if (at !== r.result.time || !mine) r.result = { color: 'amber', kind: r.result.kind, time: at, name: p.name };
+    } else if (mine && Date.now() - Date.parse(at) <= Math.min(Number(retried.get(r.barcode)) || 0, RETRY_MAX_MS) + 1000) {
+      retried.delete(r.barcode); // once
+      r.result = id === 'tshirt' ? { color: 'green', kind: 'tshirt', time: at, name: p.name, tshirtSize: p.tshirtSize }
+        : id === 'certificate' ? { color: 'green', kind: 'certificate', time: at, name: p.name }
+        : { color: 'green', kind: 'point', point: id, time: at, name: p.name };
+    }
   }
   return results;
 }

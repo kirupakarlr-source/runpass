@@ -11,14 +11,14 @@ const ips = Object.entries(os.networkInterfaces())
   .filter((i) => i.family === 'IPv4' && !i.internal);
 const ip = (ips.find((i) => i.name === 'en0') ?? ips.find((i) => i.name === 'en1') ?? ips[0])?.address;
 let host = '';
-try { host = execSync('scutil --get LocalHostName', { encoding: 'utf8' }).trim(); } catch { /* not a Mac */ }
+try { host = execSync('scutil --get LocalHostName', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { /* not a Mac */ }
 
-if (!ip) console.log('[phone] Not connected to Wi-Fi – phone link unavailable until the Mac joins a network.');
+if (!ip) console.log('[phone] Not connected to Wi-Fi – phone link unavailable until this computer joins a network.');
 else {
   const base = `https://${ip}:${PORT}`;
   console.log('');
   console.log('  ┌──────────────────────────────────────────────────────────────');
-  console.log('  │  📱 Phone link (same Wi-Fi as this Mac)');
+  console.log('  │  📱 Phone link (same Wi-Fi as this computer)');
   console.log(`  │     Volunteers: ${base}/volunteer/login`);
   console.log(`  │     Admin:      ${base}/admin`);
   console.log(`  │     Register:   ${base}/register`);
@@ -41,7 +41,7 @@ if (inUse) {
 } else startVite();
 
 function startVite() {
-const vite = spawn('npx', ['vite', '--bypass-lock'], {
+const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--bypass-lock'], { // node itself, so it works on Windows too
   stdio: 'inherit',
   env: { ...process.env, LAN: '1', WEB_PORT: PORT, VITE_CACHE_DIR: 'node_modules/.vite-phone' },
 });

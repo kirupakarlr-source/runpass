@@ -14,7 +14,8 @@ runpass
 It installs anything missing (first run), builds the app, starts the app, the print agent
 and the Wi-Fi phone link, opens Admin, and prints every link. **Ctrl+C** stops everything (and
 ends a live Share link). `runpass --no-open` skips opening the browser; `runpass --help` shows
-the options. Inside the `runpass` folder, `npm start` does the same.
+the options. Inside the `runpass` folder, `npm start` does the same – also on Windows and Linux
+(the first time: `npm install`, then `npm run seed` for the sample accounts and runners).
 
 `runpass` is a link in `~/.local/bin` to `runpass/runpass`. To set it up on another Mac:
 `ln -sf "$PWD/runpass" ~/.local/bin/runpass` (from the runpass folder).
@@ -37,6 +38,7 @@ Open http://localhost:5173 – the API runs on :4000 and Vite proxies `/api` to 
 
 | Page | URL |
 |---|---|
+| Start page | http://localhost:5173 |
 | Registration (public) | http://localhost:5173/register |
 | Runner login / forgot password | http://localhost:5173/login · /forgot |
 | Runner's personal page | http://localhost:5173/me |
@@ -78,7 +80,7 @@ prints the links, e.g.:
 
 ## Test the full flow by hand
 
-1. `/register` → fill the form → copy the username and password → **Log in** → the QR code shows on `/me`.
+1. `/register` → answer the four short steps → the race pass (QR code) shows at once, with the login to keep → **Open my race page** (`/me`).
 2. Second device/window: `/admin` (signed in as the seeded admin) → the new row shows **Name | Ph. Number | QR code**.
 3. Phone: `/volunteer/login` (seeded volunteer) → **Issue T-Shirt** → scan the pass (or type the code) →
    GREEN *Entry Made | time | name | T-Shirt: size*. Scan again → AMBER.
@@ -90,23 +92,23 @@ prints the links, e.g.:
 
 ## Registration form, runner logins and the personal page
 
-**The form** – `/register` (Admin → **Reg form** has the link, a QR code, Copy and a printable
-**QR poster**). Fields: name, 10-digit Indian mobile (unique), date of birth (calendar; age fills
-itself and can't be typed), T-shirt size S–XXL, running experience (< 1 year / 1-3 years / More than
-3 years), and an emergency contact name + phone (must differ from the runner's phone). Every entry
-goes into the same Registrations list with the same QR code as before, and the CSV / Excel export
-has all the new columns.
+**The form** – `/register` (Admin → **Share links** has the link, a QR code and a printable **QR poster**). Four short
+steps: about you, phone, T-shirt and details, check. The questions come from Admin → **Registration form → Questions**:
+name, 10-digit Indian mobile (one runner per number), date of birth (day, month and year; the age shows by itself), gender,
+T-shirt size S–XXL and blood group are there from the start, an emergency contact can be switched on, and you can add your
+own. Every entry goes into the Registrations list, and the CSV / Excel export has all the columns. The list shows when
+each runner registered, got the T-shirt and finished, and their **run time**: from the start time set in Admin →
+Registration form (or from the T-shirt, when that was later or no start time is set) to the certificate.
 
-**Logins** – right after Submit the runner sees their **username** and **password**, each with
-Copy, plus **Copy both** and a "Save these in your notes" reminder.
+**Logins** – right after registering the runner sees their race pass, then their **username** and **password**, each with
+Copy, plus **Copy both**. That phone stays signed in.
 - Username: first 3 letters of the name + `swadeshi` (`nirswadeshi`); `nirswadeshi2`, `3`, … when taken.
-- Password: last 3 digits of their phone + last 3 of the emergency phone + 3 random digits. Only a
-  bcrypt hash is stored – nobody, admins included, can read it back.
-- `/login`: 5 wrong tries lock that login for 15 minutes.
+- Password: 5 random digits. Only a hash is stored – nobody, admins included, can read it back.
+- `/login`: phone number or username + password. 5 wrong tries lock that login for 15 minutes.
 - `/forgot`: phone + date of birth → the username and a **new** password (the old one stops
   working, and other signed-in phones are signed out). Same lock. It never says whether a phone is
   registered.
-- Help desk: Admin → Registrations → **Runner login** column → **New login** shows a fresh
+- Help desk: Admin → Registrations → **New password** on their row shows a fresh
   password for that runner (e.g. people registered before this form, who have no date of birth).
 
 **Personal page** (`/me`) – updates live (no reload):
@@ -114,15 +116,16 @@ Copy, plus **Copy both** and a "Save these in your notes" reminder.
 - after check-in (Issue T-Shirt): the **bib number** picture. Bib numbers go in check-in order,
   starting from the number set in Admin → Reg form → *Runner page* (default 1001);
 - after check-out (Issue Certificate): their **certificate** (4K, longest side 3840 px) to download as
-  PNG or PDF. It is the certificate designed in Admin → Printer → Bib & certificate (Check-out ·
-  Certificate): the uploaded picture with the runner's name where the name field is placed. Admin →
-  Reg form shows a preview of it.
+  PNG or PDF. It is made in Admin → **Certificate**: six sample designs for this run, on which every word,
+  colour, drawing, logo and signature can be changed (or an own picture with the name on it). While none was
+  chosen there, the one designed in Admin → Printer → Bib & certificate counts; before anything was set up, the
+  first sample. Admin → Registration form shows a preview of it.
 
 **Notifications** – a bell with the list on `/me`, and phone notifications (web push) once the
 runner taps **Turn on notifications**. On iPhone this needs iOS 16.4 or later and the page added to the
 Home Screen (Share → Add to Home Screen); the page explains this. Push needs HTTPS (the Share link
 or a proper domain). Messages:
-- Registration: "Your registration is confirmed. A unique QR code has been created for you – please log in to view it."
+- Registration: "Your registration is confirmed. A unique QR code has been created for you – show it at the T-shirt desk on race day."
 - Check-in: "You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter."
 - Check-out: "Congratulations on completing the run! Your CERTIFICATE is ready – please download and keep it as a memento of your achievement."
 

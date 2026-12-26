@@ -22,9 +22,12 @@
     "test": "playwright test",
     "phone": "node scripts/phone.mjs",
     "print-agent": "node print-agent/agent.mjs",
-    "start": "./runpass"
+    "start": "node scripts/app.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.0",
+    "@fontsource-variable/anek-tamil": "^6.0.0",
     "@neondatabase/serverless": "1.2.2",
     "@resvg/resvg-js": "^2.6.2",
     "@vercel/blob": "2.9.0",

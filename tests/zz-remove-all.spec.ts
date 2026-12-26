@@ -29,7 +29,7 @@ test('remove all duplicate entries at once (type REMOVE)', async ({ page }) => {
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('Marina-Run-2026');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: /^duplicates/ }).click();
+  await page.getByRole('button', { name: /^Duplicates/ }).click();
   const total = (await (await page.request.get('/api/admin/duplicates')).json()).length;
   expect(total).toBeGreaterThan(1);
   await page.getByTestId('dup-select-all').click();

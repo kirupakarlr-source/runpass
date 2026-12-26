@@ -15,22 +15,20 @@ export const bibTitle = (eventName: string) => eventName.trim().replace(/\s+run$
 
 export function bibPicture(o: { bib: number; name: string; eventName: string; subHeading?: string }): Promise<Buffer> {
   const W = 1200, H = 1500;
+  // white bib with four pin holes on indigo cloth – the same bib runners see on their page
+  const hole = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="24" fill="#7f88ae"/><circle cx="${x}" cy="${y}" r="18" fill="#222f8a"/>`;
+  const stitch = (y: number) => Array.from({ length: 15 }, (_, i) => `<rect x="${159 + i * 60}" y="${y}" width="42" height="12" rx="6" fill="#ffb81f"/>`).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<defs>
-  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecfdf3"/><stop offset="1" stop-color="#d1fadf"/></linearGradient>
-  <linearGradient id="band" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#039855"/><stop offset="1" stop-color="#027a48"/></linearGradient>
-</defs>
-<rect width="${W}" height="${H}" fill="url(#bg)"/>
-<rect x="60" y="60" width="${W - 120}" height="${H - 120}" rx="64" fill="#ffffff"/>
-<rect x="60" y="60" width="${W - 120}" height="300" rx="64" fill="url(#band)"/>
-<rect x="60" y="300" width="${W - 120}" height="60" fill="url(#band)"/>
-${text(bibTitle(o.eventName), { x: W / 2, y: 200, size: 80, anchor: 'middle', fill: '#ffffff', maxWidth: W - 240 })}
-${text(o.subHeading?.trim().toUpperCase() || 'RUN FOR SWADESHI', { x: W / 2, y: 296, size: 52, anchor: 'middle', fill: '#ffffff', maxWidth: W - 240 })}
-${text('BIB NUMBER', { x: W / 2, y: 500, size: 56, anchor: 'middle', fill: '#027a48' })}
-${text(String(o.bib), { x: W / 2, y: 900, size: 400, anchor: 'middle', fill: '#0f172a', maxWidth: W - 220 })}
-<rect x="200" y="990" width="${W - 400}" height="6" rx="3" fill="#d0d5dd"/>
-${text(o.name || 'Runner', { x: W / 2, y: 1120, size: 84, anchor: 'middle', fill: '#0f172a', maxWidth: W - 240 })}
-${text('Please collect your bib at the bib counter', { x: W / 2, y: 1300, size: 44, anchor: 'middle', fill: '#475467', bold: false, maxWidth: W - 240 })}
+<rect width="${W}" height="${H}" fill="#222f8a"/>
+<rect x="60" y="60" width="${W - 120}" height="${H - 120}" rx="56" fill="#ffffff"/>
+${[[136, 136], [W - 136, 136], [136, H - 136], [W - 136, H - 136]].map(([x, y]) => hole(x, y)).join('')}
+${text(bibTitle(o.eventName), { x: W / 2, y: 232, size: 96, anchor: 'middle', fill: '#2c3ca6', maxWidth: W - 420 })}
+${text(o.subHeading?.trim().toUpperCase() || 'RUN FOR SWADESHI', { x: W / 2, y: 318, size: 50, anchor: 'middle', fill: '#474e75', maxWidth: W - 420 })}
+${stitch(384)}
+${text(String(o.bib), { x: W / 2, y: 858, size: 420, anchor: 'middle', fill: '#141a3c', maxWidth: W - 220 })}
+${stitch(980)}
+${text(o.name || 'Runner', { x: W / 2, y: 1136, size: 92, anchor: 'middle', fill: '#141a3c', maxWidth: W - 240 })}
+${text('Please collect your bib at the bib counter', { x: W / 2, y: 1268, size: 44, anchor: 'middle', fill: '#474e75', bold: false, maxWidth: W - 420 })}
 </svg>`;
   return render(svg);
 }

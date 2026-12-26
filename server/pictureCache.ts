@@ -29,8 +29,10 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Fields in a fixed order: the hosted database changes it, and every server must come to the same version tag. */
+const inOrder = (_key: string, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
 /** A short version tag for everything that changes how a picture looks. */
-export const pictureKey = (...parts: unknown[]) => crypto.createHash('sha1').update(JSON.stringify(parts)).digest('base64url').slice(0, 22);
+export const pictureKey = (...parts: unknown[]) => crypto.createHash('sha1').update(JSON.stringify(parts, inOrder)).digest('base64url').slice(0, 22);
 
 /** The picture for this key: from memory, or drawn (once, however many ask at the same moment). */
 export function picture(key: string, draw: () => Promise<Buffer>): Promise<Buffer> {

@@ -71,8 +71,8 @@ export function Printer() {
           <div id="fine-tune" className="scroll-mt-20">
             {fine
               ? <LabelTemplate key={fine} o={o} run={run} initialView={fine} />
-              : <button type="button" className="glass w-full px-5 py-4 text-left text-sm font-medium text-slate-700 hover:bg-white/80" data-testid="open-finetune" onClick={() => setFine('entry')}>
-                  Fine-tune positions, fonts and colours <span className="text-slate-400">(advanced)</span> →
+              : <button type="button" className="card w-full px-5 py-4 text-left text-sm font-medium text-ink hover:bg-well" data-testid="open-finetune" onClick={() => setFine('entry')}>
+                  Fine-tune positions, fonts and colours <span className="text-ink-3">(advanced)</span> →
                 </button>}
           </div>
         </div>
@@ -103,11 +103,11 @@ function PrinterSections({ o, section, onSection }: { o: PrintOverview; section:
     queue: o.stats.pending + o.stats.failed + o.stats.held ? `${o.stats.pending + o.stats.failed + o.stats.held}` : undefined,
   };
   return (
-    <nav aria-label="Printer sections" className="segmented sticky top-2 z-30 flex !max-w-full" data-testid="printer-sections">
+    <nav aria-label="Printer sections" className="tabs sticky top-2 z-30 flex !max-w-full" data-testid="printer-sections">
       {SECTIONS.map((x) => (
-        <button key={x.id} type="button" className="segment !normal-case" aria-current={section === x.id ? 'page' : undefined} data-testid={`goto-${x.id}`} onClick={() => onSection(x.id)}>
+        <button key={x.id} type="button" className="tab !normal-case" aria-current={section === x.id ? 'page' : undefined} data-testid={`goto-${x.id}`} onClick={() => onSection(x.id)}>
           {x.label}
-          {badge[x.id] && <span className="rounded-full bg-slate-900/[0.07] px-1.5 text-[11px] font-semibold tabular-nums text-slate-600">{badge[x.id]}</span>}
+          {badge[x.id] && <span className="rounded-full bg-well px-1.5 text-xs font-semibold tabular-nums text-ink-2">{badge[x.id]}</span>}
         </button>
       ))}
     </nav>
@@ -127,20 +127,20 @@ function PrinterPill({ state }: { state: PrinterState }) {
   return (
     <span data-testid="printer-state" data-state={state}
       title={state === 'standby' ? 'Connected. Prints as soon as a bib or certificate is waiting.' : undefined}
-      className={`pill ${t === 'brand' ? 'pill-on' : t === 'red' ? 'bg-red-100/80 text-red-700' : 'pill-off'}`}>
-      <span className={`dot !h-2 !w-2 ${t === 'brand' ? 'bg-brand-500' : t === 'red' ? 'bg-red-500' : 'bg-slate-400'}`} />
+      className={`pill ${t === 'brand' ? 'pill-on' : t === 'red' ? 'bg-bad-tint text-bad' : 'pill-off'}`}>
+      <span className={`dot !h-2 !w-2 ${t === 'brand' ? 'bg-ok' : t === 'red' ? 'bg-bad' : 'bg-edge'}`} />
       {STATE_TEXT[state]}
     </span>
   );
 }
 
 function Tile({ label, value, sub, testid, tone = 'slate' }: { label: string; value: ReactNode; sub?: ReactNode; testid: string; tone?: 'slate' | 'brand' | 'red' | 'amber' }) {
-  const color = { slate: 'text-slate-900', brand: 'text-brand-700', red: 'text-red-700', amber: 'text-amber-700' }[tone];
+  const color = { slate: 'text-ink', brand: 'text-brand', red: 'text-bad', amber: 'text-warn' }[tone];
   return (
-    <div className="glass min-w-0 px-4 py-3" data-testid={testid}>
+    <div className="card min-w-0 px-4 py-3" data-testid={testid}>
       <p className="eyebrow truncate">{label}</p>
-      <div className={`mt-1 truncate text-2xl font-semibold tabular-nums tracking-tight ${color}`} data-testid={`${testid}-value`}>{value}</div>
-      {sub && <p className="mt-0.5 truncate text-xs text-slate-500">{sub}</p>}
+      <div className={`mt-1 truncate text-2xl font-semibold tabular-nums ${color}`} data-testid={`${testid}-value`}>{value}</div>
+      {sub && <p className="mt-0.5 truncate text-xs text-ink-2">{sub}</p>}
     </div>
   );
 }
@@ -153,14 +153,14 @@ function PrintControl({ o, run }: { o: PrintOverview; run: Run }) {
   const waiting = o.stats.pending;
   return (
     <div data-testid="print-control" data-paused={paused ? 'true' : 'false'}
-      className={`glass flex flex-wrap items-center gap-3 px-4 py-3 ${paused ? 'ring-2 ring-red-400/60' : ''}`}>
-      <span className={`dot !h-3 !w-3 ${paused ? 'bg-red-500' : 'bg-brand-500'}`} />
+      className={`card flex flex-wrap items-center gap-3 px-4 py-3 ${paused ? '!border-bad' : ''}`}>
+      <span className={`dot !h-3 !w-3 ${paused ? 'bg-bad' : 'bg-ok'}`} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-slate-900" data-testid="print-control-state">
+        <p className="text-sm font-semibold text-ink" data-testid="print-control-state">
           {paused ? 'Printing stopped' : 'Printing on'}
-          {s.askFirst && <span className="ml-2 pill pill-off !py-0 text-[11px]">asks before printing</span>}
+          {s.askFirst && <span className="ml-2 pill pill-off !py-0 text-xs">asks before printing</span>}
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-ink-2">
           {paused
             ? `Nothing is sent to the printer. ${waiting ? `${waiting} bib / certificate label${waiting === 1 ? '' : 's'} in the queue – they print when you press Start printing.` : 'Bibs and certificates wait in the queue until you press Start printing.'}`
             : s.askFirst
@@ -171,7 +171,7 @@ function PrintControl({ o, run }: { o: PrintOverview; run: Run }) {
         </p>
       </div>
       {s.askFirst && held > 0 && (
-        <Button variant="glass" size="sm" data-testid="print-held-all"
+        <Button variant="outline" size="sm" data-testid="print-held-all"
           onClick={() => { if (confirm(`Print all ${held} waiting label${held === 1 ? '' : 's'} now?`)) run(() => data.releasePrintJobs()); }}>Print all {held}</Button>
       )}
       <Button variant={paused ? 'brand' : 'danger'} data-testid="print-startstop"
@@ -192,7 +192,7 @@ function PrintDashboard({ o }: { o: PrintOverview }) {
       <Tile label="Failed" value={s.failed} testid="stat-failed" tone={s.failed ? 'red' : 'slate'} sub={s.failed ? 'See the queue below' : undefined} />
       <Tile label={o.status.printers.length > 1 ? 'Printers' : 'Printer'} value={<PrinterPill state={st} />} testid="stat-printer"
         sub={!o.status.printers.length ? 'No printer yet'
-          : o.status.printers.length === 1 ? (o.status.printers[0].error && o.status.printers[0].state === 'error' ? <span className="text-red-600" title={o.status.printers[0].error}>{o.status.printers[0].error}</span> : o.status.printers[0].name)
+          : o.status.printers.length === 1 ? (o.status.printers[0].error && o.status.printers[0].state === 'error' ? <span className="text-bad" title={o.status.printers[0].error}>{o.status.printers[0].error}</span> : o.status.printers[0].name)
           : `${o.status.printers.filter((p) => p.state === 'online' || p.state === 'standby').length} of ${o.status.printers.length} ready`} />
       <Tile label="Last printed" value={<span className="text-base">{s.lastPrinted?.name ?? '—'}</span>} testid="stat-last"
         sub={s.lastPrinted ? `${s.lastPrinted.event} · ${fmtDateTime(s.lastPrinted.at)}` : 'Nothing printed yet'} />
@@ -206,13 +206,13 @@ function PrintDashboard({ o }: { o: PrintOverview }) {
 export function Toggle({ on, onChange, label, sub, testid, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; sub?: string; testid: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} data-testid={testid} disabled={disabled} onClick={() => onChange(!on)}
-      className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-white/40 disabled:opacity-45">
-      <span className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-500' : 'bg-slate-300'}`}>
+      className="flex w-full items-center gap-3 rounded-xl px-1 py-2 text-left transition hover:bg-well disabled:opacity-45">
+      <span className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-ok' : 'bg-edge'}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-[1.125rem]' : 'left-0.5'}`} />
       </span>
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-slate-900">{label}</span>
-        {sub && <span className="block text-xs leading-snug text-slate-500">{sub}</span>}
+        <span className="block text-sm font-medium text-ink">{label}</span>
+        {sub && <span className="block text-xs leading-snug text-ink-2">{sub}</span>}
       </span>
     </button>
   );
@@ -234,7 +234,7 @@ function AutoSwitches({ o, run }: { o: PrintOverview; run: Run }) {
           <Toggle testid="print-regid" on={s.includeRegistrationId} onChange={(v) => set({ includeRegistrationId: v })} label="Registration ID on entry label" sub="Adds “Reg ID: XXXXXXXX” under the QR code" />
         </div>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-500">Amber (already done) and red (invalid) scans never print. Each scan prints once – use Reprint in the queue for another copy.</p>
+      <p className="mt-3 text-xs leading-relaxed text-ink-2">Amber (already done) and red (invalid) scans never print. Each scan prints once – use Reprint in the queue for another copy.</p>
     </Card>
   );
 }
@@ -248,20 +248,20 @@ const FakeQr = ({ label }: { label: string }) => (
         const x = i % 7, y = Math.floor(i / 7);
         const finder = (x < 3 && y < 3) || (x > 3 && y < 3) || (x < 3 && y > 3);
         const on = finder ? (x % 3 !== 1 || y % 3 !== 1) : (x * 3 + y * 5 + x * y) % 3 !== 0;
-        return <span key={i} className={on ? 'bg-slate-900' : 'bg-transparent'} />;
+        return <span key={i} className={on ? 'bg-ink' : 'bg-transparent'} />;
       })}
     </span>
-    <span className="mt-0.5 font-mono text-[11px] leading-none text-slate-700">{label}</span>
+    <span className="mt-0.5 font-mono text-xs leading-none text-ink">{label}</span>
   </span>
 );
 
 function Choice({ on, onClick, title, sub, testid, children }: { on: boolean; onClick: () => void; title: string; sub: string; testid: string; children: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={on} data-testid={testid} onClick={onClick}
-      className={`flex min-w-0 flex-1 basis-40 flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${on ? 'border-brand-500 bg-brand-50/70 shadow-[0_0_0_3px_rgb(18_183_106/0.15)]' : 'border-slate-900/10 bg-white/55 hover:bg-white/80'}`}>
-      <span className="grid h-[4.5rem] w-full place-items-center rounded-xl bg-white shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)]">{children}</span>
-      <span className="text-sm font-semibold text-slate-900">{title}</span>
-      <span className="-mt-1.5 text-xs leading-snug text-slate-500">{sub}</span>
+      className={`flex min-w-0 flex-1 basis-40 flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${on ? 'border-brand bg-brand-tint' : 'border-line bg-paper hover:bg-well'}`}>
+      <span className="grid h-[4.5rem] w-full place-items-center on-paper rounded-xl">{children}</span>
+      <span className="text-sm font-semibold text-ink">{title}</span>
+      <span className="-mt-1.5 text-xs leading-snug text-ink-2">{sub}</span>
     </button>
   );
 }
@@ -280,8 +280,8 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
   const name = 'Sasi Kumar';
   const step = (k: number, title: string, sub?: string) => (
     <div className="mb-3 flex items-start gap-2.5">
-      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">{k}</span>
-      <div className="min-w-0"><p className="text-sm font-semibold text-slate-900">{title}</p>{sub && <p className="text-xs leading-snug text-slate-500">{sub}</p>}</div>
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs font-semibold text-paper">{k}</span>
+      <div className="min-w-0"><p className="text-sm font-semibold text-ink">{title}</p>{sub && <p className="text-xs leading-snug text-ink-2">{sub}</p>}</div>
     </div>
   );
   return (
@@ -292,10 +292,10 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
         right={<Toggle testid="numbering-enabled" on={n.enabled} onChange={(v) => save({ enabled: v })} label={n.enabled ? 'Numbers on' : 'Numbers off'} />}
       />
 
-      <ul className="mb-5 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
-        <li className="glass-inset px-3 py-2"><b className="block text-slate-800">Only on printed labels</b>The runner's page and pass keep the long code. Nobody is sent the number.</li>
-        <li className="glass-inset px-3 py-2"><b className="block text-slate-800">Scan either one</b>Volunteers can scan the number or the long code – both check the person in or out.</li>
-        <li className="glass-inset px-3 py-2"><b className="block text-slate-800">Never reused</b>Each number belongs to one person. Removed people's numbers aren't given to anyone else.</li>
+      <ul className="mb-5 grid gap-2 text-xs text-ink-2 sm:grid-cols-3">
+        <li className="inset px-3 py-2"><b className="block text-ink">Only on printed labels</b>The runner's page and pass keep the long code. Nobody is sent the number.</li>
+        <li className="inset px-3 py-2"><b className="block text-ink">Scan either one</b>Volunteers can scan the number or the long code – both check the person in or out.</li>
+        <li className="inset px-3 py-2"><b className="block text-ink">Never reused</b>Each number belongs to one person. Removed people's numbers aren't given to anyone else.</li>
       </ul>
 
       <div className={`grid gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] ${n.enabled ? '' : 'pointer-events-none opacity-50'}`} aria-disabled={!n.enabled}>
@@ -306,7 +306,7 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
               <span className="field-label">First number</span>
               <input type="number" min={0} step={1} className="field tabular-nums" data-testid="numbering-from" value={from} onChange={(e) => setFrom(e.target.value)} />
             </label>
-            <span className="pb-3 text-slate-400">to</span>
+            <span className="pb-3 text-ink-3">to</span>
             <label className="block w-28">
               <span className="field-label">Last number</span>
               <input type="number" min={0} step={1} className="field tabular-nums" data-testid="numbering-to" value={to} onChange={(e) => setTo(e.target.value)} />
@@ -315,21 +315,21 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
               <Button variant="brand" className="!h-11" data-testid="numbering-save" disabled={badRange} onClick={() => save({ from: Number(from), to: Number(to) })}>Save</Button>
             )}
           </div>
-          {badRange && from !== '' && to !== '' && <p className="mt-1 text-xs text-red-600">The first number must be smaller than the last.</p>}
-          <div className="mt-3 rounded-xl bg-white/55 px-3 py-2 text-sm text-slate-700" data-testid="numbering-stats">
+          {badRange && from !== '' && to !== '' && <p className="mt-1 text-xs text-bad">The first number must be smaller than the last.</p>}
+          <div className="mt-3 rounded-xl bg-paper px-3 py-2 text-sm text-ink" data-testid="numbering-stats">
             {n.enabled ? (
               <>
                 <b className="tabular-nums">{st.assigned}</b> {st.assigned === 1 ? 'person has' : 'people have'} a number
-                {st.lowest !== null && <span className="text-slate-500"> ({st.lowest}–{st.highest})</span>}
+                {st.lowest !== null && <span className="text-ink-2"> ({st.lowest}–{st.highest})</span>}
                 {st.next !== null
-                  ? <span className="block text-xs text-slate-500">Next check-in gets <b className="tabular-nums text-slate-800">{st.next}</b></span>
-                  : <span className="block text-xs text-slate-500">No numbers left in this range</span>}
-                {st.waiting > 0 && <span className="mt-1 block text-xs text-amber-700">range full – {st.waiting} without a number (they print the long code). Raise the last number to give them one.</span>}
+                  ? <span className="block text-xs text-ink-2">Next check-in gets <b className="tabular-nums text-ink">{st.next}</b></span>
+                  : <span className="block text-xs text-ink-2">No numbers left in this range</span>}
+                {st.waiting > 0 && <span className="mt-1 block text-xs text-warn">range full – {st.waiting} without a number (they print the long code). Raise the last number to give them one.</span>}
               </>
             ) : 'Switch on (top right) to give everyone a number.'}
           </div>
           {n.enabled && (
-            <button type="button" className="mt-2 text-xs font-medium text-slate-500 underline hover:text-slate-800" data-testid="numbering-renumber"
+            <button type="button" className="mt-2 text-xs font-medium text-ink-2 underline hover:text-ink" data-testid="numbering-renumber"
               onClick={() => { if (confirm(`Give everyone a new number, starting again from ${n.from}?\n\nLabels already printed will no longer match their people.`)) run(() => data.renumber()); }}>
               Start again from {n.from} (renumber everyone)
             </button>
@@ -341,10 +341,10 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
             {step(2, 'At check-in, the label shows…', 'Printed when the volunteer scans at Issue T-Shirt.')}
             <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Check-in label">
               <Choice testid="entry-code-number" on={n.entryCode === 'number'} onClick={() => save({ entryCode: 'number' })} title="Number QR code" sub={`Easy to read: ${example}`}>
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label={example} /></span>
+                <span className="flex flex-col items-center gap-1"><b className="text-sm">{name}</b><FakeQr label={example} /></span>
               </Choice>
               <Choice testid="entry-code-barcode" on={n.entryCode === 'barcode'} onClick={() => save({ entryCode: 'barcode' })} title="QR code" sub="Same as the runner's pass">
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label="RUN-5N8TMQQQ" /></span>
+                <span className="flex flex-col items-center gap-1"><b className="text-sm">{name}</b><FakeQr label="RUN-5N8TMQQQ" /></span>
               </Choice>
             </div>
           </div>
@@ -352,13 +352,13 @@ function PrintNumbers({ o, run }: { o: PrintOverview; run: Run }) {
             {step(3, 'At check-out, the label shows…', 'Printed when the volunteer scans at Issue Certificate.')}
             <div className="flex flex-wrap gap-2.5" role="radiogroup" aria-label="Check-out label">
               <Choice testid="exit-shows-name" on={n.exitShows === 'name'} onClick={() => save({ exitShows: 'name' })} title="Name only" sub="Just the name">
-                <b className="text-[13px]">{name}</b>
+                <b className="text-sm">{name}</b>
               </Choice>
               <Choice testid="exit-shows-name-number" on={n.exitShows === 'name-number'} onClick={() => save({ exitShows: 'name-number' })} title="Name + number" sub="Number as text">
-                <span className="flex flex-col items-center leading-tight"><b className="text-[13px]">{name}</b><span className="text-[13px] font-semibold text-slate-700">No. {example}</span></span>
+                <span className="flex flex-col items-center leading-tight"><b className="text-sm">{name}</b><span className="text-sm font-semibold text-ink">No. {example}</span></span>
               </Choice>
               <Choice testid="exit-shows-name-number-barcode" on={n.exitShows === 'name-number-barcode'} onClick={() => save({ exitShows: 'name-number-barcode' })} title="Name + number QR" sub="Can be scanned again">
-                <span className="flex flex-col items-center gap-1"><b className="text-[13px]">{name}</b><FakeQr label={example} /></span>
+                <span className="flex flex-col items-center gap-1"><b className="text-sm">{name}</b><FakeQr label={example} /></span>
               </Choice>
             </div>
           </div>
@@ -390,7 +390,7 @@ function Printers({ o, run }: { o: PrintOverview; run: Run }) {
   return (
     <Card>
       <SectionTitle
-        title={<>Printers <span className="text-slate-400">({list.length})</span></>}
+        title={<>Printers <span className="text-ink-3">({list.length})</span></>}
         sub={list.length > 1 ? 'Each label goes to the first free printer that takes it – so several desks print at the same time.' : 'ESC/POS thermal & label printers, or office printers added in macOS.'}
         right={<>
           <PrinterPill state={o.status.state} />
@@ -434,33 +434,33 @@ function PrinterRow({ p, n, run, onEdit, jobs, paused }: { p: PrinterInfo; n: nu
     if (await run(() => data.testPrint('entry', p.id))) setTestedAt(at);
   }
   return (
-    <li className="glass-inset flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="printer-row" data-id={p.id} data-name={p.name} data-state={p.state}>
-      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold tabular-nums ${t === 'brand' ? 'bg-brand-100 text-brand-700' : t === 'red' ? 'bg-red-100 text-red-700' : 'bg-slate-900/[0.06] text-slate-500'}`}>{n}</span>
+    <li className="inset flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="printer-row" data-id={p.id} data-name={p.name} data-state={p.state}>
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold tabular-nums ${t === 'brand' ? 'bg-brand-tint text-brand' : t === 'red' ? 'bg-bad-tint text-bad' : 'bg-well text-ink-2'}`}>{n}</span>
       <div className="min-w-0 flex-1 basis-48">
-        <b className="block truncate text-sm font-semibold text-slate-900" data-testid="printer-name" title={p.name}>{p.name}</b>
+        <b className="block truncate text-sm font-semibold text-ink" data-testid="printer-name" title={p.name}>{p.name}</b>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
           <PrinterPill state={p.state} />
-          <span className="truncate text-xs text-slate-500" title={`${p.transport} ${p.address}`}>
+          <span className="truncate text-xs text-ink-2" title={`${p.transport} ${p.address}`}>
             {TRANSPORTS.find((x) => x.id === p.transport)?.label} · <span className="font-mono">{p.address}</span>
             {p.agentHost ? ` · via ${p.agentHost.replace(/\.local$/, '')}` : ''}
           </span>
         </div>
-        {p.error && p.state !== 'online' && p.state !== 'no-agent' && <p className="truncate text-xs text-red-600" data-testid="printer-error" title={p.error}>{p.error}</p>}
-        {p.printing && <p className="truncate text-xs text-sky-700">Printing: {p.printing}</p>}
+        {p.error && p.state !== 'online' && p.state !== 'no-agent' && <p className="truncate text-xs text-bad" data-testid="printer-error" title={p.error}>{p.error}</p>}
+        {p.printing && <p className="truncate text-xs text-brand">Printing: {p.printing}</p>}
         {test && <TestStatus job={test} printer={p} paused={paused} onClose={() => setTestedAt('')} />}
       </div>
-      <select className="field !h-8 !w-auto !rounded-[0.625rem] !py-0 !pl-2.5 !pr-8 !text-[13px]" aria-label={`Labels for ${p.name}`} data-testid="printer-role"
+      <select className="field !h-8 !w-auto !rounded-[0.625rem] !py-0 !pl-2.5 !pr-8 !text-sm" aria-label={`Labels for ${p.name}`} data-testid="printer-role"
         value={p.role} onChange={(e) => run(() => data.updatePrinter(p.id, { role: e.target.value as PrinterRole }))}>
         {ROLES.map((r) => <option key={r.id} value={r.id}>{r.short}</option>)}
       </select>
-      <span className="w-16 text-right text-xs tabular-nums text-slate-500" title="Labels printed by this printer">{p.printed} printed</span>
+      <span className="w-16 text-right text-xs tabular-nums text-ink-2" title="Labels printed by this printer">{p.printed} printed</span>
       <div className="flex shrink-0 items-center gap-1">
-        <Button size="sm" variant="glass" data-testid="printer-test" disabled={!p.enabled} onClick={sendTest}>Test page</Button>
+        <Button size="sm" variant="outline" data-testid="printer-test" disabled={!p.enabled} onClick={sendTest}>Test page</Button>
         {p.enabled
           ? <Button size="sm" variant="ghost" data-testid="printer-disconnect" onClick={() => run(() => data.printerAction(p.id, 'disconnect'))}>Disconnect</Button>
-          : <Button size="sm" variant="soft-brand" data-testid="printer-reconnect" onClick={() => run(() => data.printerAction(p.id, 'reconnect'))}>Reconnect</Button>}
+          : <Button size="sm" variant="soft" data-testid="printer-reconnect" onClick={() => run(() => data.printerAction(p.id, 'reconnect'))}>Reconnect</Button>}
         <Button size="sm" variant="ghost" data-testid="printer-edit" onClick={onEdit}>Edit</Button>
-        <Button size="sm" variant="ghost" className="!text-red-600 hover:!bg-red-50" data-testid="printer-remove"
+        <Button size="sm" variant="ghost" className="!text-bad hover:!bg-bad-tint" data-testid="printer-remove"
           onClick={() => { if (confirm(`Remove ${p.name}?\n\nIts waiting labels go to the other printers (or wait for a new one).`)) run(() => data.removePrinter(p.id)); }}>Remove</Button>
       </div>
     </li>
@@ -470,9 +470,9 @@ function PrinterRow({ p, n, run, onEdit, jobs, paused }: { p: PrinterInfo; n: nu
 function PaperOption({ on, onClick, title, sub, testid }: { on: boolean; onClick: () => void; title: string; sub: string; testid: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} data-testid={testid} onClick={onClick}
-      className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${on ? 'border-brand-500 bg-brand-50/70' : 'border-slate-900/10 bg-white/55 hover:bg-white/80'}`}>
-      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand-500' : 'border-slate-300'}`}>{on && <span className="h-2 w-2 rounded-full bg-brand-500" />}</span>
-      <span className="min-w-0"><span className="block text-sm font-semibold text-slate-900">{title}</span><span className="block text-xs leading-snug text-slate-500">{sub}</span></span>
+      className={`flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${on ? 'border-brand bg-brand-tint' : 'border-line bg-paper hover:bg-well'}`}>
+      <span className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-brand' : 'border-line'}`}>{on && <span className="h-2 w-2 rounded-full bg-ok" />}</span>
+      <span className="min-w-0"><span className="block text-sm font-semibold text-ink">{title}</span><span className="block text-xs leading-snug text-ink-2">{sub}</span></span>
     </button>
   );
 }
@@ -489,7 +489,7 @@ function TestStatus({ job, printer, paused, onClose }: { job: PrintJob; printer:
     : ['busy', waitingWhy ? `Test page waiting – ${waitingWhy}` : `Sending the test page…${paused ? ' (test pages print even while printing is stopped)' : ''}`] as const;
   return (
     <p data-testid="printer-test-status" data-status={job.status}
-      className={`mt-1 flex items-start gap-2 rounded-lg px-2 py-1 text-xs ${tone === 'ok' ? 'bg-brand-50 text-brand-800' : tone === 'bad' || waitingWhy ? 'bg-red-50 text-red-700' : 'bg-sky-50 text-sky-800'}`}>
+      className={`mt-1 flex items-start gap-2 rounded-lg px-2 py-1 text-xs ${tone === 'ok' ? 'bg-brand-tint text-brand' : tone === 'bad' || waitingWhy ? 'bg-bad-tint text-bad' : 'bg-brand-tint text-brand'}`}>
       {tone === 'busy' && !waitingWhy && <span className="mt-0.5 inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />}
       <span className="min-w-0 flex-1">{text}</span>
       {(tone !== 'busy') && <button type="button" aria-label="Hide" className="shrink-0 opacity-60 hover:opacity-100" onClick={onClose}>✕</button>}
@@ -529,16 +529,16 @@ function PrinterForm({ o, initial, title, submit, onSave, onCancel }: {
     setBusy(false);
   }
   return (
-    <div className="mb-3 rounded-2xl border border-brand-500/25 bg-white/60 p-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] backdrop-blur-xl" data-testid="printer-form">
-      <p className="mb-3 text-sm font-semibold text-slate-900">{title}</p>
+    <div className="mb-3 rounded-2xl border border-brand bg-paper p-4" data-testid="printer-form">
+      <p className="mb-3 text-sm font-semibold text-ink">{title}</p>
       <MacPrinters o={o} taken={taken} chosen={transport === 'usb' ? address : ''} onPick={(c) => {
         setTransport('usb');
         setAddress(c.value);
         setName((n) => (n && n !== address ? n : c.label).slice(0, 60));
       }} />
-      <div className="segmented mb-3" role="tablist" aria-label="Connection type">
+      <div className="tabs mb-3" role="group" aria-label="Connection type">
         {TRANSPORTS.map((t) => (
-          <button key={t.id} type="button" className="segment !normal-case" data-testid={`transport-${t.id}`} aria-current={transport === t.id ? 'page' : undefined}
+          <button key={t.id} type="button" className="tab !normal-case" data-testid={`transport-${t.id}`} aria-current={transport === t.id ? 'page' : undefined}
             onClick={() => { setTransport(t.id); if (t.id !== initial?.transport) setAddress(''); }}>{t.label}</button>
         ))}
       </div>
@@ -547,7 +547,7 @@ function PrinterForm({ o, initial, title, submit, onSave, onCancel }: {
           <label className="block min-w-0">
             <span className="field-label">Printer IP address</span>
             <input className="field font-mono" data-testid="printer-address" placeholder="192.168.1.50" value={address} onChange={(e) => setAddress(e.target.value)} />
-            <span className="mt-1.5 block text-xs text-slate-500">For Wi-Fi <b>thermal / label</b> printers (raw, port 9100 unless you add one: …:9100). The printer's self-test page shows its IP. An office printer (Brother, HP, Canon…) already added on this Mac? Pick it in <b>Printers on this Mac</b> above instead.</span>
+            <span className="mt-1.5 block text-xs text-ink-2">For Wi-Fi <b>thermal / label</b> printers (raw, port 9100 unless you add one: …:9100). The printer's self-test page shows its IP. An office printer (Brother, HP, Canon…) already added on this Mac? Pick it in <b>Printers on this Mac</b> above instead.</span>
           </label>
         ) : (
           <label className="block min-w-0">
@@ -557,7 +557,7 @@ function PrinterForm({ o, initial, title, submit, onSave, onCancel }: {
               {options.map((x) => <option key={x.value} value={x.value} disabled={x.used}>{x.label}{x.used ? ' – already added' : ''}</option>)}
               {address && !options.some((x) => x.value === address) && <option value={address}>{address}</option>}
             </select>
-            <span className="mt-1.5 block text-xs text-slate-500">
+            <span className="mt-1.5 block text-xs text-ink-2">
               {transport === 'bluetooth'
                 ? 'Pair it first in System Settings → Bluetooth (PIN is usually 0000 or 1234). It appears here within 10 s.'
                 : 'Plug it in. Printers added in System Settings → Printers (USB or network) appear here, and so do USB serial printers.'}
@@ -607,16 +607,16 @@ function MacPrinters({ o, taken, chosen, onPick }: {
   const picked = list.find((x) => x.value === chosen);
   const officeHint = picked?.office && o.settings.layout.commandSet !== 'driver';
   return (
-    <div className="mb-4 rounded-xl bg-white/50 p-3" data-testid="mac-printers">
+    <div className="mb-4 rounded-xl bg-paper p-3" data-testid="mac-printers">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="field-label !mb-0 flex-1">Printers on this Mac</span>
         <Button size="sm" variant="ghost" data-testid="mac-printers-refresh" disabled={looking}
           onClick={() => { setLooking(true); setTimeout(() => setLooking(false), 4000); }}>{looking ? 'Looking…' : 'Scan again'}</Button>
       </div>
       {!agentOnline ? (
-        <p className="text-xs text-slate-500" data-testid="mac-printers-empty">The print agent is not running, so this Mac's printers can't be listed. <b>runpass</b> starts it.</p>
+        <p className="text-xs text-ink-2" data-testid="mac-printers-empty">The print agent is not running, so this Mac's printers can't be listed. <b>runpass</b> starts it.</p>
       ) : list.length === 0 ? (
-        <p className="text-xs text-slate-500" data-testid="mac-printers-empty">No printers found on {o.status.agent?.host ?? 'this Mac'}. Add one in System Settings → Printers &amp; Scanners (or plug it in by USB) – it shows up here within a few seconds.</p>
+        <p className="text-xs text-ink-2" data-testid="mac-printers-empty">No printers found on {o.status.agent?.host ?? 'this Mac'}. Add one in System Settings → Printers &amp; Scanners (or plug it in by USB) – it shows up here within a few seconds.</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {list.map((x) => {
@@ -625,11 +625,11 @@ function MacPrinters({ o, taken, chosen, onPick }: {
             return (
               <li key={x.value}>
                 <button type="button" data-testid="mac-printer" data-name={x.value} disabled={used} onClick={() => onPick(x)}
-                  className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition ${on ? 'border-brand-500 bg-brand-500/10' : 'border-slate-200 bg-white/70 hover:border-brand-500/50'} ${used ? 'cursor-not-allowed opacity-50' : ''}`}>
-                  <span className={`dot !h-2 !w-2 ${x.ready ? 'bg-brand-500' : 'bg-amber-500'}`} />
+                  className={`flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition ${on ? 'border-brand bg-ok/10' : 'border-line bg-paper hover:border-brand'} ${used ? 'cursor-not-allowed opacity-50' : ''}`}>
+                  <span className={`dot !h-2 !w-2 ${x.ready ? 'bg-ok' : 'bg-mango'}`} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-slate-800">{x.label}</span>
-                    <span className="block truncate text-xs text-slate-500">{x.detail}{x.ready ? '' : ' · paused in macOS'}{used ? ' · already added' : on ? ' · selected' : ''}</span>
+                    <span className="block truncate font-medium text-ink">{x.label}</span>
+                    <span className="block truncate text-xs text-ink-2">{x.detail}{x.ready ? '' : ' · paused in macOS'}{used ? ' · already added' : on ? ' · selected' : ''}</span>
                   </span>
                 </button>
               </li>
@@ -638,7 +638,7 @@ function MacPrinters({ o, taken, chosen, onPick }: {
         </ul>
       )}
       {officeHint && (
-        <p className="mt-2 text-xs text-amber-700" data-testid="mac-printer-office-hint">
+        <p className="mt-2 text-xs text-warn" data-testid="mac-printer-office-hint">
           {picked!.label} looks like an office (sheet) printer: after adding it, set <b>Printer type → Office printer</b> and the paper (A4, A5, A6…) under Paper below.
         </p>
       )}
@@ -654,19 +654,19 @@ function AgentInfo({ o }: { o: PrintOverview }) {
   return (
     <div className="mt-5 border-t divider pt-4 text-sm" data-testid="agent-info">
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`dot !h-2 !w-2 ${a?.online ? 'bg-brand-500' : 'bg-red-500'}`} />
-        <span className="min-w-0 flex-1 leading-snug text-slate-600">
-          {a?.online ? <>Print agent running on <b className="font-semibold text-slate-800">{a.host}</b> (v{a.version}){others.length ? <> and {others.map((x) => x.host).join(', ')}</> : null}</> : <>Print agent not running{a ? ` – last seen ${fmtDateTime(a.lastSeenAt)}` : ''}. <b>runpass</b> starts it on this Mac.</>}
+        <span className={`dot !h-2 !w-2 ${a?.online ? 'bg-ok' : 'bg-bad'}`} />
+        <span className="min-w-0 flex-1 leading-snug text-ink-2">
+          {a?.online ? <>Print agent running on <b className="font-semibold text-ink">{a.host}</b> (v{a.version}){others.length ? <> and {others.map((x) => x.host).join(', ')}</> : null}</> : <>Print agent not running{a ? ` – last seen ${fmtDateTime(a.lastSeenAt)}` : ''}. <b>runpass</b> starts it on this Mac.</>}
         </span>
         <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Printer on another computer?'}</Button>
       </div>
       {open && (
-        <div className="mt-3 space-y-2 rounded-xl bg-white/40 p-3 text-[13px] leading-relaxed text-slate-600">
+        <div className="mt-3 space-y-2 rounded-xl bg-paper p-3 text-sm leading-relaxed text-ink-2">
           <p>Copy the <b>runpass</b> folder to that computer (Node.js needed), then run:</p>
-          <pre className="overflow-x-auto rounded-lg bg-slate-900 p-3 font-mono text-xs text-slate-100">{`RUNPASS_URL=<this Mac's link> RUNPASS_AGENT_KEY=${key || '<agent key>'} node print-agent/agent.mjs`}</pre>
+          <pre className="overflow-x-auto rounded-lg bg-ink p-3 font-mono text-xs text-paper">{`RUNPASS_URL=<this Mac's link> RUNPASS_AGENT_KEY=${key || '<agent key>'} node print-agent/agent.mjs`}</pre>
           <div className="flex flex-wrap items-center gap-2">
             <span>Agent key: <code data-testid="agent-key">{key || `••••${o.agentKeyHint}`}</code></span>
-            {!key && <Button variant="glass" size="sm" onClick={() => data.getAgentKey().then((r) => setKey(r.key))}>Show</Button>}
+            {!key && <Button variant="outline" size="sm" onClick={() => data.getAgentKey().then((r) => setKey(r.key))}>Show</Button>}
             <Button variant="ghost" size="sm" onClick={() => { if (confirm('Make a new agent key? Agents on other computers stop until they get the new key (this Mac updates by itself).')) data.regenerateAgentKey().then((r) => setKey(r.key)); }}>New key</Button>
           </div>
         </div>
@@ -723,7 +723,7 @@ function NumField({ def, mm, unit, onChange }: { def: FieldDef; mm: number; unit
       <span className="field-label truncate" title={def.label}>{def.label}</span>
       <span className="relative block">
         <input type="number" inputMode="decimal" step={def.len ? UNIT_STEP[unit] : def.step} data-testid={`layout-${def.k}`}
-          className={`field pr-12 tabular-nums ${bad ? '!border-red-400 !ring-red-500/15' : ''}`}
+          className={`field pr-12 tabular-nums ${bad ? '!border-bad !ring-red-500/15' : ''}`}
           value={text}
           onFocus={() => (focused.current = true)}
           onBlur={() => { focused.current = false; setText(show(mm)); }}
@@ -732,9 +732,9 @@ function NumField({ def, mm, unit, onChange }: { def: FieldDef; mm: number; unit
             const v = e.target.value === '' ? '' : Number(e.target.value);
             onChange(v === '' || !Number.isFinite(v) ? '' : def.len ? Math.round(fromUnit(v, unit) * 1000) / 1000 : v);
           }} />
-        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-400">{u}</span>
+        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-ink-3">{u}</span>
       </span>
-      {bad && <span className="mt-1 block text-xs text-red-600">{def.len ? `${fmtLen(min, unit)}–${fmtLen(max, unit)} ${unit}` : `${min}–${max}`}</span>}
+      {bad && <span className="mt-1 block text-xs text-bad">{def.len ? `${fmtLen(min, unit)}–${fmtLen(max, unit)} ${unit}` : `${min}–${max}`}</span>}
     </label>
   );
 }
@@ -811,14 +811,14 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
         title="Paper & alignment"
         sub={`Pick a paper size or type your own, in ${unit === 'in' ? 'inches' : unit === 'm' ? 'metres' : unit === 'cm' ? 'centimetres' : 'millimetres'}. The preview is the exact image sent to the printer (grey = outside the print head, blue = margins).`}
         right={<>
-          <Button variant="glass" data-testid="calibration-print" disabled={!o.status.printers.length || !!invalid} onClick={calibrate}>Calibration print</Button>
+          <Button variant="outline" data-testid="calibration-print" disabled={!o.status.printers.length || !!invalid} onClick={calibrate}>Calibration print</Button>
           <Button variant="ghost" disabled={!dirty} onClick={() => { setDraft(saved); setMsg(null); }}>Undo changes</Button>
           <Button variant="brand" data-testid="layout-save" disabled={!dirty || !!invalid} onClick={save}>Save</Button>
         </>}
       />
       {msg && <div className="mb-4"><Notice tone={msg.ok ? 'ok' : 'error'} data-testid="layout-msg">{msg.text}</Notice></div>}
 
-      <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-white/70 bg-white/45 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)] backdrop-blur-xl">
+      <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-line bg-paper p-3">
         <label className="block min-w-[220px] flex-1">
           <span className="field-label">Paper size</span>
           <select className={sel} data-testid="paper-preset" value={draft.paperPreset ?? 'custom'} onChange={(e) => choosePreset(e.target.value)}>
@@ -830,22 +830,22 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
         </label>
         <div>
           <span className="field-label">Units</span>
-          <div className="segmented !p-0.5" role="radiogroup" aria-label="Units">
+          <div className="tabs !p-0.5" role="radiogroup" aria-label="Units">
             {UNITS.map((u) => (
               <button key={u} type="button" role="radio" aria-checked={unit === u} aria-current={unit === u ? 'page' : undefined} data-testid={`unit-${u}`}
-                className="segment !h-10 !px-3.5 !normal-case" onClick={() => set('unit', u)}>{u}</button>
+                className="tab !h-10 !px-3.5 !normal-case" onClick={() => set('unit', u)}>{u}</button>
             ))}
           </div>
         </div>
-        <Button variant="glass" className="!h-11" data-testid="paper-swap" title="Swap width and height (portrait ↔ landscape)" onClick={swap}>⇄ Rotate</Button>
-        <p className="w-full text-xs text-slate-500" data-testid="paper-size-text">
+        <Button variant="outline" className="!h-11" data-testid="paper-swap" title="Swap width and height (portrait ↔ landscape)" onClick={swap}>⇄ Rotate</Button>
+        <p className="w-full text-xs text-ink-2" data-testid="paper-size-text">
           {toUnit(draft.paperWidthMm || 0, unit)} × {toUnit(draft.paperHeightMm || 0, unit)} {unit}
           {unit !== 'mm' && <> · {draft.paperWidthMm} × {draft.paperHeightMm} mm</>}
           {sheet ? ' · office printer' : ` · print head ${toUnit(draft.printableWidthMm || 0, unit)} ${unit}`}
         </p>
         {sheet && (
           <div className="w-full" data-testid="office-paper">
-            <p className="mb-1.5 text-xs font-medium text-slate-600">Which paper does the printer use?</p>
+            <p className="mb-1.5 text-xs font-medium text-ink-2">Which paper does the printer use?</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <PaperOption testid="office-paper-tray" on={(o.settings.officePaper ?? 'tray') === 'tray'} onClick={() => run(() => data.savePrintSettings({ officePaper: 'tray' }))}
                 title="The paper already in the tray (recommended)" sub="E.g. A4 – the label prints at its real size in the top-left corner; cut it out. Never gets stuck waiting for paper." />
@@ -902,7 +902,7 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
               <Toggle testid="layout-cut" on={draft.cut} disabled={sheet} onChange={(v) => set('cut', v)} label="Cut" />
             </div>
           </div>
-          <p className="text-xs leading-relaxed text-slate-500">
+          <p className="text-xs leading-relaxed text-ink-2">
             {sheet
               ? 'Office printer: choose the printer on the USB / macOS printers tab above (any printer added in System Settings → Printers, USB or network). Print density and feed are set by the printer itself.'
               : '58 mm roll → head 48 mm · 80 mm roll → head 72 mm. Labels on a roll: set the label size as paper width × height.'}
@@ -911,26 +911,26 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
         </div>
 
         <div className="min-w-0">
-          <div className="segmented mb-3" role="tablist" aria-label="Preview">
+          <div className="tabs mb-3" role="group" aria-label="Preview">
             {(['entry', 'exit', 'calibration'] as const).map((v) => (
-              <button key={v} type="button" className="segment" data-testid={`preview-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>
+              <button key={v} type="button" className="tab" data-testid={`preview-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>
                 {v === 'entry' ? 'Entry label' : v === 'exit' ? 'Exit label' : 'Calibration'}
               </button>
             ))}
           </div>
-          <div className="glass-inset grid max-h-[640px] place-items-center overflow-auto p-4">
-            {invalid ? <p className="py-10 text-sm text-red-600">Fix the red field to see the preview.</p> : (
+          <div className="inset grid max-h-[640px] place-items-center overflow-auto p-4">
+            {invalid ? <p className="py-10 text-sm text-bad">Fix the red field to see the preview.</p> : (
               <img data-testid="print-preview" alt={`${view} label preview`} src={data.printPreviewUrl(view, previewLayout, o.settings.includeRegistrationId)}
                 style={{ width: pvW <= 120 ? pvW * 6 : '100%', maxWidth: '100%' }}
-                className={`rounded-sm bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_6px_18px_-6px_rgb(15_23_42/0.25)] ${pvW <= 120 ? '[image-rendering:pixelated]' : ''}`} />
+                className={`rounded-sm bg-white ${pvW <= 120 ? '[image-rendering:pixelated]' : ''}`} />
             )}
           </div>
-          <p className="mt-2 text-center text-xs text-slate-500" data-testid="preview-size">
+          <p className="mt-2 text-center text-xs text-ink-2" data-testid="preview-size">
             {toUnit(previewLayout.paperWidthMm, unit)} × {toUnit(previewLayout.paperHeightMm, unit)} {unit}{view === 'exit' ? ' · name only' : ''}
             {(previewLayout.offsetXMm || previewLayout.offsetYMm) ? ` · calibration X ${toUnit(previewLayout.offsetXMm, unit)} / Y ${toUnit(previewLayout.offsetYMm, unit)} ${unit} is added when printing` : ''}
           </p>
           <div className="mt-3 flex justify-center gap-2">
-            <Button variant="glass" size="sm" disabled={!o.status.printers.length} onClick={() => run(() => data.testPrint(view))}>Print this {view === 'calibration' ? 'page' : 'sample'}</Button>
+            <Button variant="outline" size="sm" disabled={!o.status.printers.length} onClick={() => run(() => data.testPrint(view))}>Print this {view === 'calibration' ? 'page' : 'sample'}</Button>
           </div>
         </div>
       </div>
@@ -940,11 +940,11 @@ function Paper({ o, run }: { o: PrintOverview; run: Run }) {
 
 // ---------------- queue ----------------
 const STATUS_TONE: Record<PrintJobStatus, string> = {
-  HELD: 'bg-violet-100/80 text-violet-800',
-  PENDING: 'bg-amber-100/80 text-amber-800',
-  PRINTING: 'bg-sky-100/80 text-sky-800',
+  HELD: 'bg-mango-tint text-warn',
+  PENDING: 'bg-warn-tint text-warn',
+  PRINTING: 'bg-brand-tint text-brand',
   PRINTED: 'pill-on',
-  FAILED: 'bg-red-100/80 text-red-700',
+  FAILED: 'bg-bad-tint text-bad',
 };
 
 function Queue({ o, run }: { o: PrintOverview; run: Run }) {
@@ -962,23 +962,23 @@ function Queue({ o, run }: { o: PrintOverview; run: Run }) {
     if (!ids.length || !confirm(`Remove ${what} from the queue?\n\nThe check-in / check-out itself stays recorded – only the print job goes.`)) return;
     if (await run(() => data.removePrintJobs(ids))) setSel((x) => new Set([...x].filter((id) => !ids.includes(id))));
   }
-  const box = 'h-4 w-4 cursor-pointer rounded accent-brand-600';
+  const box = 'h-4 w-4 cursor-pointer rounded accent-brand';
   return (
     <Card flush>
       <div className="flex flex-wrap items-center gap-3 px-5 pb-3 pt-5 sm:px-6">
         <div className="mr-auto min-w-0">
-          <h2 className="text-[17px] font-semibold leading-6">Print queue</h2>
-          <p className="text-sm text-slate-500">Printed one at a time. A job is “Printed” only after the print agent confirms it.</p>
+          <h2 className="text-lg font-semibold leading-6">Print queue</h2>
+          <p className="text-sm text-ink-2">Printed one at a time. A job is “Printed” only after the print agent confirms it.</p>
         </div>
-        <div className="segmented" role="tablist" aria-label="Filter jobs">
+        <div className="tabs" role="group" aria-label="Filter jobs">
           {([['open', `Waiting & failed (${counts.open})`], ...(o.stats.held ? [['HELD', `Waiting for Print (${o.stats.held})`] as const] : []), ['FAILED', 'Failed'], ['PRINTED', 'Printed'], ['all', `All (${counts.all})`]] as const).map(([k, label]) => (
-            <button key={k} type="button" className="segment !h-8 !text-[13px]" aria-current={filter === k ? 'page' : undefined} data-testid={`queue-filter-${k}`} onClick={() => setFilter(k)}>{label}</button>
+            <button key={k} type="button" className="tab !h-8 !text-sm" aria-current={filter === k ? 'page' : undefined} data-testid={`queue-filter-${k}`} onClick={() => setFilter(k)}>{label}</button>
           ))}
         </div>
-        <Button variant="glass" size="sm" data-testid="retry-failed" disabled={!o.stats.failed} onClick={() => run(() => data.retryFailedPrints())}>Retry failed</Button>
+        <Button variant="outline" size="sm" data-testid="retry-failed" disabled={!o.stats.failed} onClick={() => run(() => data.retryFailedPrints())}>Retry failed</Button>
       </div>
       {picked.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-t divider bg-white/60 px-5 py-2.5 backdrop-blur-xl sm:px-6" data-testid="queue-selection">
+        <div className="flex flex-wrap items-center gap-2 border-t divider bg-paper px-5 py-2.5 sm:px-6" data-testid="queue-selection">
           <span className="pill pill-on tabular-nums" data-testid="queue-selected">{picked.length} selected</span>
           {picked.some((j) => j.status === 'HELD') && (
             <Button size="sm" variant="brand" data-testid="queue-print-selected"
@@ -998,40 +998,40 @@ function Queue({ o, run }: { o: PrintOverview; run: Run }) {
             <th>Job</th><th>Participant</th><th>Event</th><th>Created</th><th>Printer</th><th>Status</th><th className="text-right">Actions</th></tr></thead>
           <tbody>
             {rows.map((j) => (
-              <tr key={j.id} data-testid="print-job" data-id={j.id} data-status={j.status} data-event={j.event} data-name={j.data.name} className={sel.has(j.id) ? '!bg-brand-50/60' : ''}>
+              <tr key={j.id} data-testid="print-job" data-id={j.id} data-status={j.status} data-event={j.event} data-name={j.data.name} className={sel.has(j.id) ? '!bg-brand-tint' : ''}>
                 <td className="!pr-0">{j.status !== 'PRINTING' && <input type="checkbox" className={box} aria-label={`Select job ${j.id.slice(3, 11)}`} data-testid="queue-select" checked={sel.has(j.id)} onChange={(e) => tick(j.id, e.target.checked)} />}</td>
-                <td className="font-mono text-xs text-slate-500" title={`${j.id}\ntransaction ${j.transactionId}`}>{j.id.slice(3, 11)}{j.reprintOf && <span className="pill pill-off ml-1 !px-1.5">reprint</span>}</td>
+                <td className="font-mono text-xs text-ink-2" title={`${j.id}\ntransaction ${j.transactionId}`}>{j.id.slice(3, 11)}{j.reprintOf && <span className="pill pill-off ml-1 !px-1.5">reprint</span>}</td>
                 <td className="max-w-[200px]"><p className="truncate font-medium">{j.template === 'calibration' ? 'Calibration page' : j.data.name || '—'}</p>
-                  <p className="truncate font-mono text-xs text-slate-500">{j.registrationId ? `Reg ${j.registrationId.replace(/-/g, '').slice(0, 8).toUpperCase()}` : j.event === 'TEST' ? 'test print' : ''}</p></td>
+                  <p className="truncate font-mono text-xs text-ink-2">{j.registrationId ? `Reg ${j.registrationId.replace(/-/g, '').slice(0, 8).toUpperCase()}` : j.event === 'TEST' ? 'test print' : ''}</p></td>
                 <td><span className="pill pill-off">{j.event === 'TEST' ? `TEST · ${j.template}` : j.event}</span></td>
-                <td className="whitespace-nowrap text-slate-600">{fmtDateTime(j.createdAt)}<p className="text-xs text-slate-400">by {j.createdBy}</p></td>
-                <td className="max-w-[160px] truncate text-xs text-slate-500" title={j.printerId} data-testid="job-printer">
+                <td className="whitespace-nowrap text-ink-2">{fmtDateTime(j.createdAt)}<p className="text-xs text-ink-3">by {j.createdBy}</p></td>
+                <td className="max-w-[160px] truncate text-xs text-ink-2" title={j.printerId} data-testid="job-printer">
                   {j.printerId
                     ? o.status.printers.find((p) => p.id === j.printerId)?.name ?? (j.printerId.startsWith('PR-') ? 'Removed printer' : j.printerId)
                     : j.targetPrinterId ? `→ ${o.status.printers.find((p) => p.id === j.targetPrinterId)?.name ?? 'removed printer'}` : '—'}
                 </td>
                 <td className="max-w-[260px]">
                   <span className={`pill ${STATUS_TONE[j.status]}`} data-testid="job-status">{j.status === 'HELD' ? 'WAITING FOR PRINT' : j.status}</span>
-                  {j.attempts > 1 && <span className="ml-1 text-xs text-slate-400">try {j.attempts}</span>}
-                  {j.status === 'PRINTED' && j.printedAt && <p className="text-xs text-slate-500">{fmtDateTime(j.printedAt)}</p>}
-                  {j.error && j.status !== 'PRINTED' && <p className="mt-0.5 line-clamp-2 text-xs text-red-700" title={j.error}>{j.error}</p>}
+                  {j.attempts > 1 && <span className="ml-1 text-xs text-ink-3">try {j.attempts}</span>}
+                  {j.status === 'PRINTED' && j.printedAt && <p className="text-xs text-ink-2">{fmtDateTime(j.printedAt)}</p>}
+                  {j.error && j.status !== 'PRINTED' && <p className="mt-0.5 line-clamp-2 text-xs text-bad" title={j.error}>{j.error}</p>}
                 </td>
                 <td className="whitespace-nowrap text-right">
                   {j.status === 'FAILED' && <Button size="sm" variant="brand" data-testid="job-retry" onClick={() => act(j, 'retry')}>Retry</Button>}
                   {j.status === 'HELD' && <Button size="sm" variant="brand" data-testid="job-print" onClick={() => act(j, 'print')}>Print</Button>}
                   {(j.status === 'PENDING' || j.status === 'HELD') && <Button size="sm" variant="ghost" className="ml-1" data-testid="job-cancel" onClick={() => act(j, 'cancel')}>Cancel</Button>}
                   {j.status !== 'PENDING' && j.status !== 'HELD' && j.status !== 'PRINTING' && (
-                    <Button size="sm" variant="glass" className="ml-1" data-testid="job-reprint"
+                    <Button size="sm" variant="outline" className="ml-1" data-testid="job-reprint"
                       onClick={() => { if (j.status !== 'PRINTED' || confirm(`Print another copy for ${j.data.name || 'this job'}?`)) act(j, 'reprint'); }}>Reprint</Button>
                   )}
                   {j.status !== 'PRINTING' && (
-                    <button type="button" className="btn btn-ghost btn-sm ml-1 !w-8 !px-0 !text-red-600 hover:!bg-red-50" aria-label="Remove this job" title="Remove from the queue" data-testid="job-remove"
+                    <button type="button" className="btn btn-ghost btn-sm ml-1 !w-8 !px-0 !text-bad hover:!bg-bad-tint" aria-label="Remove this job" title="Remove from the queue" data-testid="job-remove"
                       onClick={() => remove([j.id], `this job (${j.template === 'calibration' ? 'calibration page' : j.data.name || j.event})`)}>✕</button>
                   )}
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={8} className="py-10 text-center text-slate-500">{filter === 'open' ? 'Nothing waiting – all caught up.' : 'No jobs.'}</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="py-10 text-center text-ink-2">{filter === 'open' ? 'Nothing waiting – all caught up.' : 'No jobs.'}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1047,8 +1047,8 @@ function ActivityLog({ o }: { o: PrintOverview }) {
       {open && (
         <ul className="max-h-80 space-y-1 overflow-auto font-mono text-xs" data-testid="print-log">
           {o.log.map((l, i) => (
-            <li key={i} className={l.level === 'error' ? 'text-red-700' : l.level === 'warn' ? 'text-amber-700' : 'text-slate-600'}>
-              <span className="text-slate-400">{fmtDateTime(l.at)}</span> {l.msg}{l.jobId ? <span className="text-slate-400"> · {l.jobId.slice(3, 11)}</span> : ''}
+            <li key={i} className={l.level === 'error' ? 'text-bad' : l.level === 'warn' ? 'text-warn' : 'text-ink-2'}>
+              <span className="text-ink-3">{fmtDateTime(l.at)}</span> {l.msg}{l.jobId ? <span className="text-ink-3"> · {l.jobId.slice(3, 11)}</span> : ''}
             </li>
           ))}
         </ul>

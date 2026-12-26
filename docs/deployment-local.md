@@ -6,7 +6,8 @@ For the hosted deployment see [deployment-vercel.md](deployment-vercel.md).
 
 ## 1. Prerequisites
 
-- macOS on the organiser's machine (the fully-automatic launcher is macOS-specific).
+- macOS, Windows or Linux. (`npm start` / `npm run dev` work on all three; the double-click launcher in `mac/` and
+  automatic label printing through CUPS are macOS-specific.)
 - Node.js (current LTS or newer; developed on Node 24) and npm.
 - Optional for printing: a printer reachable from the Mac (see the printing journey).
 
@@ -42,7 +43,7 @@ Local mode uses **files under `data/`** (gitignored — back them up, see skills
 |---|---|
 | `data/db.json` | The whole application state (document model — see architecture.md) |
 | `data/db.json.journal.*` | Fast append-only journal; replayed on startup, folded into `db.json` by background saves |
-| `data/templates/` | Uploaded print-template (bib/certificate) design images |
+| `data/templates/` | Uploaded print-template (bib/certificate) design images; `cert-*`: logos and signatures on the certificate |
 | `data/agent.key` | Print-agent key (created once) |
 | `data/share.json`, `data/share-config.json` | Share-link state/secret — never expose the config file |
 

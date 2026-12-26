@@ -29,18 +29,18 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!error) return this.props.children;
     return (
       <div className="grid min-h-dvh place-items-center p-6" data-testid="recovering">
-        <div className="glass max-w-md p-6 text-center">
-          <p className="text-lg font-semibold text-slate-900">{retrying ? 'Fixing a hiccup…' : 'Something went wrong'}</p>
-          <p className="mt-1 text-sm text-slate-500">
-            {retrying ? 'RunPass is reloading this page by itself.' : 'Reloading didn’t fix it. Your data is safe – try again, or go back to Admin.'}
+        <div className="card max-w-md p-6 text-center">
+          <p className="text-xl font-bold">{retrying ? 'One moment…' : 'Something went wrong'}</p>
+          <p className="mt-1 text-base text-ink-2">
+            {retrying ? 'RunPass is reloading this page by itself.' : 'Reloading didn’t fix it. Your details are safe – please try again.'}
           </p>
           {!retrying && (
-            <div className="mt-4 flex justify-center gap-2">
+            <div className="mt-5 flex justify-center gap-3">
               <button className="btn btn-brand" onClick={() => { sessionStorage.removeItem(KEY); window.location.reload(); }}>Try again</button>
-              <a className="btn btn-glass" href="/admin">Admin</a>
+              <a className="btn btn-outline" href="/">Start page</a>
             </div>
           )}
-          <p className="mt-4 break-words font-mono text-[11px] text-slate-400">{error.message}</p>
+          <p className="mt-5 break-words font-mono text-xs text-ink-3">{error.message}</p>
         </div>
       </div>
     );

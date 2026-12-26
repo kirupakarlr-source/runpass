@@ -208,7 +208,7 @@ function drawInline(job: Job): Drawn {
     const a = cut[i + 3];
     if (a && a < 255) { cut[i] = Math.min(255, Math.round(cut[i] * 255 / a)); cut[i + 1] = Math.min(255, Math.round(cut[i + 1] * 255 / a)); cut[i + 2] = Math.min(255, Math.round(cut[i + 2] * 255 / a)); }
   }
-  return { buf: encode({ w: cw, h: ch, px: cut }, 'png'), w: cw, h: ch, box: { x: x0, y: y0, w: cw, h: ch } };
+  return { buf: encode({ w: cw, h: ch, px: cut }, 'png'), w, h, box: { x: x0, y: y0, w: cw, h: ch } }; // w, h: the whole sheet – the page places the strip on it
 }
 
 /** Draws on a free drawing thread (waits in line when all are busy). Inline on Vercel. */

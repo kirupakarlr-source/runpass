@@ -86,6 +86,7 @@ test('vendor flow: linked product orders with Cash on Delivery land in the vendo
     await page.getByLabel('Password').fill(r.password);
     await page.getByTestId('runner-login').click();
     await expect(page.getByTestId('scratch-card')).toBeVisible();
+    await page.getByTestId('scratch-canvas').scrollIntoViewIfNeeded();
     const box = (await page.getByTestId('scratch-canvas').boundingBox())!;
     await page.mouse.move(box.x + 8, box.y + 10);
     await page.mouse.down();

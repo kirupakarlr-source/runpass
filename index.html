@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="RunPass — register for the run, get your personal barcode, bib number and finisher certificate." />
-    <meta name="theme-color" id="theme-color" content="#eef2f7" />
+    <meta name="description" content="Register for the run, show your race pass at the desk, and get your bib number and finisher certificate – all on your phone." />
+    <meta name="theme-color" id="theme-color" content="#222f8a" />
     <meta name="color-scheme" content="light dark" />
     <script>
       // Follow the phone's own Light/Dark setting before first paint (no flash). There is no in-app theme option;
@@ -14,8 +14,12 @@
         var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         var meta = document.getElementById('theme-color');
-        if (meta) meta.content = dark ? '#020617' : '#eef2f7';
+        if (meta) meta.content = dark ? '#171e5c' : '#222f8a'; // the indigo cloth at the top of every page
       } catch (e) { /* default light */ }
+    </script>
+    <script>
+      // Text size chosen with the A+ button, before first paint (no jump).
+      try { var t = localStorage.getItem('runpass-text'); if (t === 'large' || t === 'largest') document.documentElement.dataset.text = t; } catch (e) { /* normal size */ }
     </script>
     <script>
       // Language boot (like Dhooro): mark the saved language before first paint and hide the page

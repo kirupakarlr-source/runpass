@@ -72,6 +72,20 @@ conditional refresh then converges).
 5. Runners normally save their QR and pocket the phone; the shipped hidden-tab poll pause
    (30 s) keeps idle phones cheap.
 
+## 5b. Many desks at once (measured)
+
+One document means one save at a time; servers that collide merge and try again. Simulated with an in-memory copy of the
+table and ~100 ms per whole-document round trip, each desk scanning about once a second for 25 s:
+
+| Servers · desks | Not saved | Answer time, median · slowest |
+|---|---|---|
+| 2 · 4 | 0 % | 0.26 s · 0.6 s |
+| 5 · 10 | 0 % (18 % with the 4 tries it had before) | 0.6 s · 3.2 s |
+| 8 · 16 | 1.7 % – the desk is told to scan again | 1.2 s · 5.9 s |
+
+So the limit is about **6–7 saves a second**, whatever the number of desks. Ten desks scanning flat out is fine; for more,
+use the *list of codes* mode (one save for the whole list) or §7.
+
 ## 6. When to pay
 
 Upgrade when any trigger appears — **Supabase Pro (~$25/mo)** first for egress/compute/backups,

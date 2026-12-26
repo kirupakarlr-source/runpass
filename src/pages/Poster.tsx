@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import QRCode from 'qrcode';
-import { Logo } from '../components/ui.tsx';
+import { Logo, Stitch } from '../components/ui.tsx';
 import { useEventName } from '../components/runner.tsx';
 import { setForcedTheme } from '../theme.tsx';
 
@@ -10,6 +10,8 @@ export default function Poster() {
   const [params] = useSearchParams();
   const raw = params.get('url') ?? '';
   const url = /^https?:\/\/[^\s]+$/.test(raw) ? raw : `${location.origin}/register`;
+  const address = url.replace(/^https?:\/\//, ''); // what someone without a QR scanner types
+  const slash = address.includes('/') ? address.indexOf('/') : address.length;
   const eventName = useEventName();
   const [qr, setQr] = useState('');
   useEffect(() => { QRCode.toDataURL(url, { margin: 1, width: 1200, errorCorrectionLevel: 'M' }).then(setQr); }, [url]);
@@ -20,22 +22,21 @@ export default function Poster() {
       <style>{'@page { size: A4 portrait; margin: 14mm; }'}</style>
       <div className="no-print mb-6 flex gap-2">
         <button className="btn btn-brand" onClick={() => window.print()} data-testid="poster-print">Print poster</button>
-        <button className="btn btn-glass" onClick={() => window.close()}>Close</button>
+        <button className="btn btn-outline" onClick={() => window.close()}>Close</button>
       </div>
-      <section className="glass flex w-full flex-col items-center px-8 py-12 print:border-0 print:py-4" data-testid="poster">
+      <section className="card flex w-full flex-col items-center px-5 py-10 sm:px-8 sm:py-12 print:border-0 print:py-4" data-testid="poster">
         <Logo />
-        <p className="eyebrow mt-8 !text-base">{eventName}</p>
-        <h1 className="mt-2 text-5xl font-bold tracking-tight text-slate-900">Scan to register</h1>
-        <p className="mt-3 text-lg text-slate-600">Point your phone camera at the code</p>
-        <div className="mt-8 rounded-3xl bg-white p-5 shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_20px_50px_-24px_rgb(15_23_42/0.45)]">
-          {qr && <img src={qr} alt="QR code of the registration form" className="h-[340px] w-[340px]" data-testid="poster-qr" />}
-        </div>
-        <p className="mt-6 break-all font-mono text-lg font-semibold text-slate-800" data-testid="poster-url">{url}</p>
-        <ol className="mt-10 grid w-full grid-cols-3 gap-4 text-left">
-          {['Scan the code and fill in the form', 'Save your username and password', 'Log in to see your QR code'].map((t, i) => (
-            <li key={i} className="glass-inset flex items-start gap-3 p-4 print:border print:border-slate-300">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-white">{i + 1}</span>
-              <span className="text-[15px] font-medium leading-snug text-slate-800">{t}</span>
+        <p className="mt-8 text-2xl font-bold text-brand">{eventName}</p>
+        <h1 className="mt-1 text-[4rem] font-extrabold leading-none" style={{ fontStretch: '108%' }}>Scan to register</h1>
+        <p className="mt-4 text-2xl text-ink-2">Point your phone camera at the code</p>
+        {qr && <img src={qr} alt="QR code of the registration form" className="mt-8 h-[340px] w-[340px]" data-testid="poster-qr" />}
+        <p className="mt-6 text-xl font-bold [overflow-wrap:anywhere]" data-testid="poster-url">{address.slice(0, slash)}<wbr />{address.slice(slash)}</p>
+        <div className="mt-10 w-full text-brand"><Stitch done={1} of={1} /></div>
+        <ol className="mt-6 grid w-full gap-4 text-left sm:grid-cols-3 sm:gap-6 print:grid-cols-3 print:gap-6">
+          {['Scan the code and answer a few questions', 'Your race pass appears on your phone', 'Show it at the T-shirt desk on race day'].map((t, i) => (
+            <li key={i} className="flex items-start gap-3">
+              <span className="race-number text-[3.5rem] text-brand">{i + 1}</span>
+              <span className="self-center text-lg font-semibold leading-snug sm:self-auto sm:pt-1 print:self-auto">{t}</span>
             </li>
           ))}
         </ol>

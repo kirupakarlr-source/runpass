@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './icons.tsx';
 import { decode, drawView, geometry, type Point, type View } from './scanDecode.ts';
 
 /**
@@ -17,6 +18,7 @@ export function Scanner({ active, onScan }: { active: boolean; onScan: (text: st
   const activeRef = useRef(active);
   useEffect(() => { cb.current = onScan; activeRef.current = active; });
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0); // "Try again" after the camera was blocked or busy
   const [torch, setTorch] = useState<{ on: boolean; set: (on: boolean) => void } | null>(null);
   const [zoom, setZoom] = useState<{ value: number; steps: number[]; set: (z: number) => void } | null>(null);
   const [status, setStatus] = useState<Status>({ state: 'starting', engine: '', readers: 0, looksPerSec: 0, msPerLook: 0, codesPerSec: 0, size: '' });
@@ -92,7 +94,13 @@ export function Scanner({ active, onScan }: { active: boolean; onScan: (text: st
           startNative(v, native, found, () => stopped || !activeRef.current, () => stopped);
         }
       } catch (e) {
-        setError(String((e as Error)?.message ?? e));
+        if (stopped) return;
+        const name = (e as Error)?.name;
+        setError(name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this site in your browser, then try again.'
+          : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No camera was found on this device.'
+          : name === 'NotReadableError' ? 'Another app is using the camera. Close it, then try again.'
+          : !navigator.mediaDevices ? 'The camera needs a secure address (https). Open the https link instead.'
+          : String((e as Error)?.message ?? e));
       }
     })();
 
@@ -103,7 +111,7 @@ export function Scanner({ active, onScan }: { active: boolean; onScan: (text: st
       pool.stop();
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [attempt]);
 
   const corner = 'absolute h-8 w-8 border-white/90';
   return (
@@ -125,32 +133,28 @@ export function Scanner({ active, onScan }: { active: boolean; onScan: (text: st
           <span className={`${corner} bottom-0 right-0 rounded-br-2xl border-b-[3px] border-r-[3px]`} />
         </div>
       )}
-      <div className="absolute right-3 top-3 flex flex-col gap-2">
+      <div className="absolute bottom-14 right-3 flex flex-col gap-2">
         {torch && (
-          <button type="button" onClick={() => torch.set(!torch.on)} aria-pressed={torch.on}
-            className={`grid h-11 w-11 place-items-center rounded-full text-xl backdrop-blur ${torch.on ? 'bg-amber-300 text-slate-900' : 'bg-black/40 text-white'}`}
-            aria-label={torch.on ? 'Torch off' : 'Torch on'}>⚡︎</button>
+          <button type="button" onClick={() => torch.set(!torch.on)} aria-pressed={torch.on} aria-label={torch.on ? 'Torch off' : 'Torch on'}
+            className={`grid h-14 w-14 place-items-center rounded-full ${torch.on ? 'bg-[#ffc342] text-[#141a3c]' : 'bg-[#0b0f2a]/75 text-white'}`}><Icon name="torch" className="h-7 w-7" /></button>
         )}
         {zoom && (
           <button type="button" data-testid="camera-zoom" aria-label="Camera zoom"
             onClick={() => zoom.set(zoom.steps[(zoom.steps.indexOf(zoom.value) + 1) % zoom.steps.length])}
-            className="grid h-11 w-11 place-items-center rounded-full bg-black/40 text-sm font-semibold text-white backdrop-blur">{zoom.value}×</button>
+            className="grid h-14 w-14 place-items-center rounded-full bg-[#0b0f2a]/75 text-lg font-bold text-white">{zoom.value}×</button>
         )}
       </div>
-      {!error && (
-        <div className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-medium text-white/80 backdrop-blur" data-testid="scanner-status">
-          {status.state === 'starting' ? 'Starting camera…'
-            : status.state === 'error' ? `Reader problem: ${status.error}`
-            : `● ${status.engine} · ${status.readers} readers · ${status.looksPerSec} looks/s · ${status.msPerLook} ms/look · ${status.codesPerSec} codes/s · ${status.size}`}
-        </div>
+      {!error && status.state !== 'reading' && (
+        <p className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center text-lg font-semibold">{status.state === 'error' ? `Reader problem: ${status.error}` : 'Starting camera…'}</p>
       )}
+      {/* how well the reader is doing – for whoever sets the phones up, not for the volunteers */}
+      <span className="sr-only" aria-hidden translate="no" data-testid="scanner-status">{`${status.engine} · ${status.readers} readers · ${status.looksPerSec} looks/s · ${status.msPerLook} ms/look · ${status.codesPerSec} codes/s · ${status.size}`}</span>
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-slate-300">
-          <p>
-            Camera unavailable – use manual entry below.
-            <br />
-            <span className="text-xs text-slate-500">{error}</span>
-          </p>
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center">
+          <Icon name="camera" className="h-14 w-14 text-[#9ba4d2]" />
+          <p className="max-w-[32ch] text-lg font-semibold">{error}</p>
+          <button type="button" className="btn btn-mango" onClick={() => { setError(''); setAttempt((n) => n + 1); }}>Try again</button>
+          <p className="max-w-[32ch] text-base text-[#bcc4ea]">You can also type the code, bib or phone number below.</p>
         </div>
       )}
     </div>

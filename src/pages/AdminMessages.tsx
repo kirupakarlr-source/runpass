@@ -18,7 +18,7 @@ const SECTIONS: { kind: Kind; title: string; when: string; canBeEmpty: boolean; 
   {
     kind: 'vendor', title: 'Vendor reply message', canBeEmpty: true, tokens: ['{name}', '{item}', '{placedTime}', '{image}', '{phone}'],
     emptyNote: 'Empty – the standard order message is used instead.',
-    when: 'Used by the vendor’s Respond on WhatsApp button: WhatsApp opens to the buyer with this text filled in ({image} becomes the product picture link). Empty = the standard order message is used.',
+    when: 'Used by the vendor’s WhatsApp button: WhatsApp opens to the buyer with this text filled in ({image} becomes the product picture link). Empty = the standard order message is used.',
   },
 ];
 const SAMPLE = { name: 'Kalaiselvi M', barcode: 'RUN-5N8TMQQQ', bib: 1001, size: 'M', checkinTime: '7 Dec, 6:42 am', checkoutTime: '7 Dec, 7:28 am', item: 1, placedTime: '12 Dec, 7:29 am', image: 'https://runpass.example/api/scratch/card/products/0/image?v=photo', phone: '98400 12345' };
@@ -75,38 +75,38 @@ export default function AdminMessages() {
 
   return (
     <div className="space-y-4 pb-20">
-      <Card className="!p-5 text-sm text-slate-600">
+      <Card className="!p-5 text-sm text-ink-2">
         <p>Edit what RunPass sends to runners, in each language runners can pick. Leave a Tamil or Hindi version blank and it is auto-translated from the English text when a runner first picks that language (you can overwrite the auto-translation here with your own wording; changing the English text clears untouched translations so they are re-translated). Click a placeholder to insert it at the cursor – it&rsquo;s replaced with each runner&rsquo;s details. Messages appear in the runner&rsquo;s Notifications (bell) on their page, and as phone notifications if they turned those on.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <span className="text-sm font-medium text-slate-700" id="msg-edit-lang-label">Editing language</span>
+          <span className="text-sm font-medium text-ink" id="msg-edit-lang-label">Editing language</span>
           <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="msg-edit-lang-label">
             {TEMPLATE_LANGS.map((l) => (
               <button key={l} type="button" aria-pressed={editLang === l} data-testid={`msg-lang-${l}`}
                 onClick={() => { setEditLang(l); setStatus(null); }}
-                className={editLang === l ? 'btn btn-brand btn-sm' : 'btn btn-glass btn-sm'}>{LANG_LABELS[l]}</button>
+                className={editLang === l ? 'btn btn-brand btn-sm' : 'btn btn-outline btn-sm'}>{LANG_LABELS[l]}</button>
             ))}
           </div>
-          <span className="text-xs text-slate-500">Blank Tamil/Hindi versions are auto-translated from English.</span>
+          <span className="text-xs text-ink-2">Blank Tamil/Hindi versions are auto-translated from English.</span>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {PLACEHOLDERS.map(([t, d]) => (
-            <span key={t} className="inline-flex items-center gap-2 rounded-full border border-slate-900/[0.07] bg-white/60 py-1 pl-1 pr-3">
-              <code className="!rounded-full !bg-slate-900 !px-2 !text-[12px] text-white">{t}</code><span className="text-xs">{d}</span>
+            <span key={t} className="inline-flex items-center gap-2 rounded-full border border-line bg-paper py-1 pl-1 pr-3">
+              <code className="!rounded-full !bg-ink !px-2 !text-xs text-paper">{t}</code><span className="text-xs">{d}</span>
             </span>
           ))}
         </div>
-        <p className="mt-3 text-slate-500">Formatting: <code>*bold*</code> <code>_italic_</code> <code>~strike~</code> · Leave check-in or check-out empty to not send it.</p>
+        <p className="mt-3 text-ink-2">Formatting: <code>*bold*</code> <code>_italic_</code> <code>~strike~</code> · Leave check-in or check-out empty to not send it.</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label htmlFor="msg-text-size" className="text-sm font-medium text-slate-700">Message text size</label>
+          <label htmlFor="msg-text-size" className="text-sm font-medium text-ink">Message text size</label>
           <select id="msg-text-size" className="field !h-10 !w-44" data-testid="msg-text-size" value={textSize} onChange={(e) => { setTextSize(e.target.value as MessageTextSize); setStatus(null); }}>
             <option value="s">Small</option>
             <option value="m">Medium</option>
             <option value="l">Large</option>
             <option value="xl">Extra large</option>
           </select>
-          <span className="text-xs text-slate-500">How large message texts appear on the runner page.</span>
+          <span className="text-xs text-ink-2">How large message texts appear on the runner page.</span>
         </div>
-        <p className="mt-3 text-xs text-slate-500" data-testid="msg-edit-lang-note">Editing: {LANG_LABELS[editLang]}</p>
+        <p className="mt-3 text-xs text-ink-2" data-testid="msg-edit-lang-note">Editing: {LANG_LABELS[editLang]}</p>
       </Card>
 
       {SECTIONS.map(({ kind, title, when, canBeEmpty, tokens, emptyNote }) => (
@@ -114,15 +114,15 @@ export default function AdminMessages() {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
             <div className="min-w-0">
               <div className="flex items-baseline justify-between gap-3">
-                <label htmlFor={`msg-${kind}`} className="text-[17px] font-semibold text-slate-900">{title}</label>
-                <span className="shrink-0 text-xs tabular-nums text-slate-400">{textOf(draft, kind).length} / 2000</span>
+                <label htmlFor={`msg-${kind}`} className="text-lg font-semibold text-ink">{title}</label>
+                <span className="shrink-0 text-xs tabular-nums text-ink-3">{textOf(draft, kind).length} / 2000</span>
               </div>
-              <p className="mb-3 mt-0.5 text-sm text-slate-500">{when}</p>
+              <p className="mb-3 mt-0.5 text-sm text-ink-2">{when}</p>
               <textarea id={`msg-${kind}`} ref={(el) => { boxes.current[kind] = el; }} rows={9} maxLength={2000}
-                value={textOf(draft, kind)} onChange={(e) => set(kind, e.target.value)} className="field resize-y font-mono !text-[13px]" />
+                value={textOf(draft, kind)} onChange={(e) => set(kind, e.target.value)} className="field resize-y font-mono !text-sm" />
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {PLACEHOLDERS.filter(([t]) => !tokens || tokens.includes(t)).map(([t]) => (
-                  <button key={t} type="button" onClick={() => insert(kind, t)} className="btn btn-glass btn-sm !h-7 !px-2 font-mono !text-xs">{t}</button>
+                  <button key={t} type="button" onClick={() => insert(kind, t)} className="btn btn-outline btn-sm !h-7 !px-2 font-mono !text-xs">{t}</button>
                 ))}
                 <button type="button" className="btn btn-ghost btn-sm ml-auto !h-7 !text-xs disabled:opacity-30"
                   disabled={textOf(draft, kind) === textOf(defaults, kind)} onClick={() => set(kind, textOf(defaults, kind))}>Reset to default</button>
@@ -132,16 +132,16 @@ export default function AdminMessages() {
             <div className="min-w-0">
               <p className="eyebrow mb-3">Preview · sample runner · {LANG_LABELS[editLang]}</p>
               <div className="rounded-2xl bg-[#e7ddd3] bg-[radial-gradient(circle_at_1px_1px,rgb(0_0_0/0.05)_1px,transparent_0)] bg-[length:14px_14px] p-4">
-                <div className="relative max-w-[320px] rounded-2xl rounded-tl-md bg-white p-2.5 text-[14px] leading-snug shadow-[0_1px_1px_rgb(0_0_0/0.08)]" data-testid={`preview-${kind}`}>
+                <div className="relative max-w-[320px] rounded-2xl on-paper rounded-tl-md p-2.5 text-sm leading-snug" data-testid={`preview-${kind}`}>
                   {kind === 'barcode' || kind === 'duplicate' ? (
-                    <div className="mb-2 flex justify-center rounded-xl bg-white py-1 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)]" data-testid={`preview-image-${kind}`}>
+                    <div className="mb-2 flex justify-center rounded-xl bg-white py-1" data-testid={`preview-image-${kind}`}>
                       <QrCode value={SAMPLE.barcode} name={SAMPLE.name} height={44} width={1.4} fontSize={12} />
                     </div>
                   ) : null}
                   <div className={`whitespace-pre-wrap break-words px-0.5 ${MESSAGE_TEXT_SIZE_CLASS[textSize]}`}>
-                    {effective(draft, kind).trim() ? <FormattedText text={renderTemplate(effective(draft, kind), SAMPLE)} /> : <span className="text-slate-400">(not sent)</span>}
+                    {effective(draft, kind).trim() ? <FormattedText text={renderTemplate(effective(draft, kind), SAMPLE)} /> : <span className="text-ink-3">(not sent)</span>}
                   </div>
-                  <div className="mt-1 text-right text-[10px] text-slate-400">6:42 am ✓✓</div>
+                  <div className="mt-1 text-right text-xs text-ink-3">6:42 am ✓✓</div>
                 </div>
               </div>
             </div>
@@ -149,12 +149,12 @@ export default function AdminMessages() {
         </Card>
       ))}
 
-      <div className="glass sticky-save-bar">
+      <div className="card sticky-save-bar">
         <Button variant="brand" onClick={save} disabled={busy || !dirty || !draft.barcode.en.trim()}>{busy ? 'Saving…' : 'Save messages'}</Button>
         {dirty && <Button variant="ghost" onClick={() => { setDraft(saved); setTextSize(savedTextSize); setStatus(null); }}>Discard changes</Button>}
-        {status && <span className={`text-sm ${status.ok ? 'text-brand-700' : 'text-red-600'}`} data-testid="messages-status">{status.text}</span>}
-        {!status && !dirty && <span className="text-sm text-slate-400">All changes saved</span>}
-        {!status && dirty && <span className="text-sm text-amber-700">Unsaved changes</span>}
+        {status && <span className={`text-sm ${status.ok ? 'text-brand' : 'text-bad'}`} data-testid="messages-status">{status.text}</span>}
+        {!status && !dirty && <span className="text-sm text-ink-3">All changes saved</span>}
+        {!status && dirty && <span className="text-sm text-warn">Unsaved changes</span>}
       </div>
     </div>
   );

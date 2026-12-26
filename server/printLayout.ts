@@ -5,6 +5,7 @@ import { Resvg, renderAsync } from '@resvg/resvg-js';
 import { latinWidthEm } from './barcodeImage.ts';
 import QRCode from 'qrcode';
 import { PNG } from 'pngjs';
+import { certificateOn, type ReadyCertificate } from './certificate.ts';
 import { EXIT_FIELDS, type PaperLayout, type PrintJob, type PrintTemplate, type TemplateElement } from '../shared/print.ts';
 
 /**
@@ -150,6 +151,7 @@ type Layer = 'all' | 'background' | 'foreground';
 export interface Design {
   template: PrintTemplate;
   imageHref?: string; // this label's background (bib design for entry, certificate for exit)
+  certificate?: ReadyCertificate; // exit: the certificate made in Admin → Certificate, instead of the fields
   fit?: PrintTemplate['fit'];
 }
 export const usesTemplate = (kind: TemplateKind, d?: Design) =>
@@ -250,6 +252,7 @@ function turn(svg: string, deg: number | undefined, cx: number, cy: number) {
 /** Where each field lands on the label, in paper mm (for dragging fields on the preview). */
 export function elementBoxes(kind: TemplateKind, data: TemplateData, l: PaperLayout, d: Design): ElementBox[] {
   const boxes: ElementBox[] = [];
+  if (kind === 'exit' && d.certificate) return boxes; // edited on its own page
   designBody(kind, data, l, { ...d, imageHref: undefined }, FONT[l.fontFamily] ?? FONT.sans, 'foreground', boxes);
   return boxes;
 }
@@ -278,6 +281,8 @@ export function templateSvg(kind: TemplateKind, data: TemplateData, l: PaperLayo
     body += t(cy - 6, `CALIBRATION ${W}×${H} mm`);
     body += t(cy + 9, `margins L${l.marginLeftMm} R${l.marginRightMm} T${l.marginTopMm} B${l.marginBottomMm}`, 2.2);
     body += t(cy + 12, `offset X${l.offsetXMm} Y${l.offsetYMm} · square = 10 mm`, 2.2);
+  } else if (kind === 'exit' && opts.design?.certificate && data.values) {
+    body += certificateOn(W, H, opts.design.certificate, data.values, opts.layer === 'background' ? 'shared' : opts.layer === 'foreground' ? 'personal' : 'all');
   } else if (usesTemplate(kind, opts.design)) {
     body += designBody(kind, data, l, opts.design!, family, opts.layer);
   } else {
@@ -332,7 +337,7 @@ function renderGray(svg: string, l: PaperLayout) {
 export function rasterize(kind: TemplateKind, data: TemplateData, l: PaperLayout, opts: { offset?: boolean; design?: Design } = { offset: true }): Raster {
   // A photo / artwork background on a black-and-white printer: the image is dithered (keeps its shading),
   // the fields are drawn solid on top – so names stay sharp and barcodes scan.
-  const dither = usesTemplate(kind, opts.design) && !!opts.design?.imageHref;
+  const dither = (kind === 'exit' && !!opts.design?.certificate) || (usesTemplate(kind, opts.design) && !!opts.design?.imageHref);
   const g = renderGray(templateSvg(kind, data, l, { ...opts, layer: dither ? 'background' : 'all' }), l);
   const dpm = dotsPerMm(l);
   const x0 = Math.round(headLeftMm(l) * dpm);

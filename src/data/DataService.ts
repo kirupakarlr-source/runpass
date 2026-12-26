@@ -3,9 +3,18 @@ import type {
   RunnerCredentials, RunnerPageSettings, RunnerView, ScratchCard, ScratchView, SheetBackupStatus,
 } from '../../shared/types.ts';
 import type { BarcodeWords, RegQuestion, ScanPoint } from '../../shared/types.ts';
-import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate, PrinterConfig } from '../../shared/print.ts';
+import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate, PrinterConfig, TemplateImage } from '../../shared/print.ts';
+import type { CertificateDesign, CertValues } from '../../shared/certificate.ts';
 import type { MessageTemplates } from '../../shared/messages.ts';
 export type PrinterInput = Pick<PrinterConfig, 'transport' | 'address' | 'name' | 'role'>;
+
+/** What the public pages need to know about the run. */
+export type EventInfo = {
+  eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize;
+  regEyebrow?: string; regEyebrowSize?: number;
+  eventDate?: string; eventTime?: string; venue?: string; mapUrl?: string; // when and where – only what the admin filled in
+  startsAt?: string; // the same date and time as a moment (ISO)
+};
 
 export type Unsubscribe = () => void;
 
@@ -19,12 +28,12 @@ export interface DataService {
   // Public (no login)
   register(input: RegistrationInput): Promise<RegisterResult>;
   getPass(barcode: string): Promise<PublicPass | null>;
-  getEvent(): Promise<{ eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize; regEyebrow?: string; regEyebrowSize?: number }>;
+  getEvent(): Promise<EventInfo>;
   /** Admin → Reg form → Questions: the registration form's questions. */
   getFormQuestions(): Promise<{ questions: RegQuestion[] }>;
   saveFormQuestions(questions: RegQuestion[]): Promise<{ questions: RegQuestion[] }>;
 
-  // Runners – their own login (username + password given after the registration form)
+  // Runners – their own login (username or phone number + the password given after the registration form)
   runnerLogin(username: string, password: string): Promise<{ ok: true }>;
   runnerLogout(): Promise<void>;
   /** Forgot password: phone + date of birth → username and a new password. */
@@ -57,7 +66,8 @@ export interface DataService {
   /** A scan at any scan point (the two built-in ones are 'tshirt' and 'certificate'). */
   scanAt(point: string, barcode: string): Promise<ScanResult>;
   /** Industrial bulk scan: many codes in one request (server scans them in order, up to 100000). */
-  scanBatch(point: string, barcodes: string[]): Promise<BatchScanItem[]>;
+  /** `unanswered`: codes sent before without getting an answer → ms since then (the server then repeats that answer). */
+  scanBatch(point: string, barcodes: string[], unanswered?: Record<string, number>): Promise<BatchScanItem[]>;
   getScanPoints(): Promise<ScanPoint[]>;
   saveScanPoints(points: (Partial<ScanPoint> & { ref?: string })[]): Promise<ScanPoint[]>;
 
@@ -89,6 +99,10 @@ export interface DataService {
   getVendorOrders(): Promise<{ orders: VendorOrderView[] }>;
   /** Runner placing a Cash on Delivery order for one product on their scratch card. */
   placeOrder(input: { cardId: string; product: number }): Promise<{ ok: true; order: ProductOrder; already?: boolean }>;
+  /** The vendor marks one of their orders as delivered (or puts it back on the to-do list). */
+  setOrderDone(id: string, done: boolean): Promise<VendorOrderView>;
+  /** A new password for a volunteer / vendor / other admin (they forgot theirs). Signs them out everywhere. */
+  setStaffPassword(kind: 'volunteers' | 'vendors' | 'admins', id: string, password: string): Promise<void>;
   // Admin Reg tab – admin accounts (same shape as volunteers)
   listAdmins(): Promise<VolunteerUser[]>;
   createAdmin(username: string, password: string): Promise<VolunteerUser>;
@@ -151,6 +165,16 @@ export interface DataService {
   templateImageUrl(file: string, forExit?: boolean): string;
   /** One click: bib (number + scannable barcode) at check-in, certificate at check-out. */
   quickSetup(opts: { bibPaper?: string; certificatePaper?: string }): Promise<PrintOverview>;
+
+  // Certificate (Admin → Certificate)
+  /** design: saved there · earlier: made before in Printer → Bib & certificate · values: a sample runner's details */
+  getCertificate(): Promise<{ design: CertificateDesign | null; earlier: CertificateDesign | null; values: CertValues }>;
+  saveCertificate(design: CertificateDesign): Promise<{ design: CertificateDesign }>;
+  uploadCertificatePicture(file: Blob, name: string): Promise<TemplateImage>;
+  certificatePictureUrl(image: TemplateImage): string;
+  certificateFont(file: string): Promise<Uint8Array>;
+  /** Exactly what a runner downloads, for a design that need not be saved. */
+  certificateSample(design: CertificateDesign, as: 'pdf' | 'png', name: string): Promise<Blob>;
 
   // Admin – public share link (any network)
   getShare(): Promise<ShareStatus & { warnings: AccountWarnings }>;

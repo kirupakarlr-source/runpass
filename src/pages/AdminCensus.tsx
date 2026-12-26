@@ -109,11 +109,11 @@ export function Census({ rows }: { rows: Participant[] }) {
   const formBased = !!opt?.custom;
 
   return (
-    <section className="glass !rounded-2xl px-3.5 py-2.5" data-testid="census">
+    <section className="card !rounded-2xl px-3.5 py-2.5" data-testid="census">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <label htmlFor="census-pick" className="text-[13px] font-semibold text-slate-700">Census</label>
+        <label htmlFor="census-pick" className="text-sm font-semibold text-ink">Census</label>
         <select id="census-pick" data-testid="census-pick" value={adding ? ADD : opt ? pick : ''} onChange={(e) => choose(e.target.value)}
-          className="field !h-8 !w-auto !py-0 !pl-2.5 !pr-8 !text-[13px]">
+          className="field !h-8 !w-auto !py-0 !pl-2.5 !pr-8 !text-sm">
           <option value="">Choose a category…</option>
           {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           <option value={ADD}>+ Add a category…</option>
@@ -122,35 +122,35 @@ export function Census({ rows }: { rows: Participant[] }) {
           <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); add(); }}>
             <input autoFocus list="census-questions" data-testid="census-new" value={name} maxLength={60} placeholder="e.g. Blood group"
               onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAdding(false); }}
-              className="field !h-8 !w-44 !py-0 !px-2.5 !text-[13px]" />
+              className="field !h-8 !w-44 !py-0 !px-2.5 !text-sm" />
             <datalist id="census-questions">{questions.map((q) => <option key={q} value={q} />)}</datalist>
             <button type="submit" data-testid="census-add" disabled={!name.trim()} className="btn btn-brand btn-sm !h-8 !text-xs">Add</button>
             <button type="button" onClick={() => setAdding(false)} className="btn btn-ghost btn-sm !h-8 !text-xs">Cancel</button>
           </form>
         )}
         {!adding && opt && (
-          <span className="text-xs text-slate-500" data-testid="census-summary">
-            <b className="tabular-nums text-slate-700">{answered}</b> {answered === 1 ? 'value' : 'values'} · <b className="tabular-nums text-slate-700">{rows.length}</b> people
+          <span className="text-xs text-ink-2" data-testid="census-summary">
+            <b className="tabular-nums text-ink">{answered}</b> {answered === 1 ? 'value' : 'values'} · <b className="tabular-nums text-ink">{rows.length}</b> people
             {formBased && (opt.from
-              ? <span className="text-slate-400"> · from form question “{opt.from}”</span>
-              : <span className="text-amber-700" data-testid="census-no-question"> · no form question called “{opt.label}” yet</span>)}
+              ? <span className="text-ink-3"> · from form question “{opt.from}”</span>
+              : <span className="text-warn" data-testid="census-no-question"> · no form question called “{opt.label}” yet</span>)}
           </span>
         )}
         {!adding && opt?.custom && (
-          <button type="button" data-testid="census-remove" className="text-xs text-slate-400 underline-offset-2 hover:text-red-600 hover:underline"
+          <button type="button" data-testid="census-remove" className="text-xs text-ink-3 underline-offset-2 hover:text-bad hover:underline"
             onClick={() => save(custom.filter((c) => `c:${c}` !== opt.id), '')}>Remove category</button>
         )}
-        {!adding && !opt && <span className="text-xs text-slate-400">Count everyone by size, age, gender…</span>}
-        {err && <span className="text-xs text-red-600">{err}</span>}
+        {!adding && !opt && <span className="text-xs text-ink-3">Count everyone by size, age, gender…</span>}
+        {err && <span className="text-xs text-bad">{err}</span>}
       </div>
       {opt && !adding && (
         <div className="mt-2 flex max-h-36 flex-wrap gap-1 overflow-y-auto" data-testid="census-values">
-          {groups.length === 0 && <span className="text-xs text-slate-400">No registrations yet.</span>}
+          {groups.length === 0 && <span className="text-xs text-ink-3">No registrations yet.</span>}
           {groups.map((g) => (
             <span key={g.label} data-testid="census-value" data-value={g.label} data-count={g.n} title={`${g.label}: ${g.n} of ${rows.length}`}
-              className={`inline-flex items-center overflow-hidden rounded-md border text-[12px] leading-5 ${g.label === BLANK ? 'border-slate-900/[0.06] text-slate-400' : 'border-slate-900/10 text-slate-700'}`}>
-              <span className="max-w-[14rem] truncate bg-white/70 px-1.5">{g.label}</span>
-              <b className="bg-slate-900/[0.06] px-1.5 tabular-nums">{g.n}</b>
+              className={`inline-flex items-center overflow-hidden rounded-md border text-xs leading-5 ${g.label === BLANK ? 'border-line text-ink-3' : 'border-line text-ink'}`}>
+              <span className="max-w-[14rem] truncate bg-paper px-1.5">{g.label}</span>
+              <b className="bg-well px-1.5 tabular-nums">{g.n}</b>
             </span>
           ))}
         </div>

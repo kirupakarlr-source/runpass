@@ -1,4 +1,4 @@
-import { formFields } from './form.ts';
+import { fillForm, formFields } from './form.ts';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import fs from 'node:fs';
 
@@ -29,21 +29,21 @@ async function scan(page: Page, barcode: string) {
 test('register → admin sees Name | Phone | Barcode → T-shirt scan → certificate scan', async ({ page, browser }) => {
   const p = person();
   await page.goto('/register');
-  await page.getByLabel('Full name').fill(p.name);
-  await page.getByLabel('Phone number').fill(`+${p.phone.slice(0, 2)} ${p.phone.slice(2, 6)}-${p.phone.slice(6)}`);
-  await expect(page.getByLabel('Phone number')).toHaveValue(p.phone); // spaces, + and - dropped as you type
-  await page.getByLabel('Date of birth').fill(p.dob);
-  await page.getByRole('radio', { name: 'L', exact: true }).click();
-  await page.getByRole('radio', { name: p.gender }).click();
-  await page.getByRole('radio', { name: 'O+', exact: true }).click();
-  await page.getByTestId('register-submit').click();
+  await fillForm(page, { ...p, phone: `+91 ${p.phone.slice(0, 5)}-${p.phone.slice(5)}` }); // country code, space and dash are fine
 
   await expect(page.getByTestId('register-done')).toBeVisible();
   const username = (await page.getByTestId('cred-username').textContent())!;
   const password = (await page.getByTestId('cred-password').textContent())!;
-  await page.getByTestId('go-login').click();
-  await expect(page).toHaveURL(/\/login/);
+  // the pass itself is on the confirmation page, and opens without typing the new login first
+  await expect(page.getByTestId('register-done').locator('svg[data-barcode]')).toBeVisible();
+  await page.getByTestId('open-pass').click();
+  await expect(page).toHaveURL(/\/me$/);
+  await expect(page.getByTestId('my-barcode')).toBeVisible();
+  // on another phone they log in – with the username, or the phone number people remember
+  await page.context().clearCookies();
+  await page.goto(`/login?u=${username}`);
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveValue(username);
+  await page.getByRole('textbox', { name: 'Username' }).fill(p.phone);
   await page.getByLabel('Password').fill(password);
   await page.getByTestId('runner-login').click();
   const svg = page.getByTestId('my-barcode').locator('svg[data-barcode]');
@@ -58,7 +58,7 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   // the public pass page still works, with the PNG download
   await page.goto(`/pass/${barcode}`);
   await expect(page.getByRole('heading', { name: p.name })).toBeVisible();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download PNG' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save picture' }).click()]);
   const png = fs.readFileSync((await download.path())!);
   const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
   expect(w).toBeGreaterThan(300);
@@ -124,20 +124,14 @@ test('duplicate phone on the form → Already registered (log in / forgot passwo
   expect((await apiRegister(request, p)).status).toBe(201);
 
   await page.goto('/register');
-  await page.getByLabel('Full name').fill('Someone Else');
-  await page.getByLabel('Phone number').fill(p.phone);
-  await page.getByLabel('Date of birth').fill('2001-02-03');
-  await page.getByRole('radio', { name: 'M', exact: true }).click();
-  await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByRole('radio', { name: 'O+', exact: true }).click();
-  await page.getByTestId('register-submit').click();
+  await fillForm(page, { name: 'Someone Else', phone: p.phone, dob: '2001-02-03', gender: 'Female', tshirtSize: 'M' });
   await expect(page.getByRole('heading', { name: 'Already registered' })).toBeVisible();
   await expect(page.getByTestId('credentials')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Forgot password?' })).toBeVisible();
 
   await login(page, 'admin', 'admin', 'admin123');
   await expect(page.getByTestId('participant-row').filter({ hasText: p.name })).toHaveCount(1);
-  await page.getByRole('button', { name: /duplicates/ }).click();
+  await page.getByRole('button', { name: /^Duplicates/ }).click();
   await expect(page.getByTestId('duplicate-row').filter({ hasText: 'Someone Else' }).filter({ hasText: p.phone })).toHaveCount(1);
 });
 
@@ -213,7 +207,7 @@ test('clicking a total opens the list of just those people', async ({ page, brow
   const all = await rows.count();
 
   // T-shirts issued → only people with a T-shirt, from any tab
-  await page.getByRole('button', { name: 'volunteers', exact: true }).click();
+  await page.getByRole('button', { name: 'Volunteers', exact: true }).click();
   await page.getByTestId('total-tshirts-tile').click();
   await expect(page.getByTestId('list-filter')).toContainText('Showing T-shirts issued');
   await expect(page.getByTestId('total-tshirts-tile')).toHaveAttribute('aria-pressed', 'true');
@@ -276,10 +270,10 @@ test('each total has its own page address; Back button works', async ({ page }) 
   await expect(page).toHaveURL(/\/admin$/);
 
   // Tabs have addresses too
-  await page.getByRole('button', { name: 'volunteers', exact: true }).click();
+  await page.getByRole('button', { name: 'Volunteers', exact: true }).click();
   await expect(page).toHaveURL(/tab=volunteers/);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'volunteers', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Volunteers', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('rename the T-shirts and Certificates boxes in place (Registered cannot be renamed)', async ({ page, request }) => {
@@ -335,7 +329,7 @@ test('rename the T-shirts and Certificates boxes in place (Registered cannot be 
 test('Admin Reg: create, sign in, disable, remove – removed accounts can never sign in', async ({ page, browser }) => {
   const name = `admin${Date.now().toString().slice(-6)}`;
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'admin reg', exact: true }).click();
+  await page.getByRole('button', { name: 'Admins', exact: true }).click();
   await expect(page).toHaveURL(/tab=admin\+reg|tab=admin%20reg/);
   const me = page.locator('[data-testid="admin-row"][data-username="admin"]');
   await expect(me).toContainText('you');
@@ -376,7 +370,7 @@ test('Admin Reg: create, sign in, disable, remove – removed accounts can never
 test('Volunteers: a disabled volunteer can be removed and can no longer sign in', async ({ page, browser }) => {
   const name = `vol${Date.now().toString().slice(-6)}`;
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'volunteers', exact: true }).click();
+  await page.getByRole('button', { name: 'Volunteers', exact: true }).click();
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password').fill('scan-1234');
   await page.getByRole('button', { name: 'Create' }).click();
@@ -391,14 +385,14 @@ test('Volunteers: a disabled volunteer can be removed and can no longer sign in'
   await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).toHaveCount(0);
   expect((await signIn()).status()).toBe(401);
-  // tab order: Reg form after Duplicates, then Messages, Printer … Vendors after Volunteers, Scratch cards and Advertisements last
-  await expect(page.getByRole('navigation').getByRole('button')).toHaveText([/^registrations$/, /^duplicates/, /^reg form$/, /^messages$/, /^printer$/, /^scan points$/, /^volunteers$/, /^vendors$/, /^admin reg$/, /^share link$/, /^scratch cards$/, /^advertisements$/]);
+  // the menu: everything in the order it always had, grouped
+  await expect(page.getByRole('navigation', { name: 'Admin sections' }).getByRole('button')).toHaveText(['Registrations', /^Duplicates/, 'Registration form', 'Certificate', 'Messages', 'Printer', 'Scan points', 'Volunteers', 'Vendors', 'Admins', 'Share links', 'Scratch cards', 'Advertisements']);
 });
 
 test('Volunteers tab: activity at the bottom shows who is present and their check-ins / check-outs', async ({ page, browser, request }) => {
   const name = `act${Date.now().toString().slice(-6)}`;
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'volunteers', exact: true }).click();
+  await page.getByRole('button', { name: 'Volunteers', exact: true }).click();
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password').fill('scan-1234');
   await page.getByRole('button', { name: 'Create' }).click();
@@ -459,7 +453,7 @@ test('Reg form tab: barcode prefix (up to 5 letters/digits) is used for new barc
   expect(old.body.barcode).toMatch(/^RUN-[A-Z0-9]{8}$/);
 
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'reg form', exact: true }).click();
+  await page.getByRole('button', { name: 'Registration form', exact: true }).click();
   const box = page.getByTestId('barcode-prefix');
   await expect(box).toHaveValue('RUN');
   await expect(page.getByTestId('barcode-prefix-save')).toBeDisabled();
@@ -501,7 +495,7 @@ test('Reg form tab: barcode prefix (up to 5 letters/digits) is used for new barc
 
 test('Reg form tab: barcode suffix (optional, up to 10 letters/digits) goes after new barcodes, and they scan', async ({ page, request }) => {
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'reg form', exact: true }).click();
+  await page.getByRole('button', { name: 'Registration form', exact: true }).click();
   const box = page.getByTestId('barcode-suffix');
   await expect(box).toHaveValue(''); // none by default
   await expect(page.getByTestId('barcode-prefix-example')).toHaveText('RUN-7K3QX9MP');
@@ -567,7 +561,7 @@ test('Scan points: choose how many (up to 100), name each, set the order rule �
   const reg = await apiRegister(request, p);
   const barcode = reg.body.barcode as string;
   await login(page, 'admin', 'admin', 'admin123');
-  await page.getByRole('button', { name: 'scan points', exact: true }).click();
+  await page.getByRole('button', { name: 'Scan points', exact: true }).click();
   const rows = page.getByTestId('point-row');
   await expect(rows).toHaveCount(2); // the two built-in ones
   try {
@@ -628,7 +622,7 @@ test('Scan points: choose how many (up to 100), name each, set the order rule �
 
     // Admin: counts, the point's own list, the badge in the table
     // (Registrations is a static list — Refresh reloads it before the totals are checked.)
-    await page.getByRole('button', { name: 'registrations', exact: true }).click();
+    await page.getByRole('button', { name: 'Registrations', exact: true }).click();
     await page.getByTestId('registrations-refresh').click();
     await expect(page.getByTestId(`total-point-${water}`)).toHaveText(/^[1-9]\d*$/);
     await page.getByTestId(`total-point-${water}-tile`).click();
@@ -638,12 +632,12 @@ test('Scan points: choose how many (up to 100), name each, set the order rule �
     await expect(row.getByTestId(`badge-point-${water}`)).toHaveAttribute('data-on', 'true');
     await expect(row.getByTestId(`badge-point-${medal}`)).toContainText('volunteer1');
     // census: one status per point
-    await page.getByRole('button', { name: 'reg form', exact: true }).click();
+    await page.getByRole('button', { name: 'Registration form', exact: true }).click();
     await page.getByTestId('census-pick').selectOption({ label: 'Water station Status' });
     await expect(page.locator('[data-testid="census-value"][data-value="Scanned"]')).toBeVisible();
 
     // remove Medal: its scans are kept, volunteers can't scan there any more
-    await page.getByRole('button', { name: 'scan points', exact: true }).click();
+    await page.getByRole('button', { name: 'Scan points', exact: true }).click();
     page.once('dialog', (d) => d.accept());
     await rows.nth(3).getByTestId('point-remove').click();
     await expect(rows).toHaveCount(3);

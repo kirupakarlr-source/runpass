@@ -8,15 +8,16 @@ import { hashPassword } from './hashPool.ts';
  * On a fresh deployment (empty Neon DB, or a local DB with no admin yet) there is no way to
  * sign in — the seed script only ran locally. If ADMIN_USERNAME / ADMIN_PASSWORD are set,
  * ensure that admin exists:
- *  - missing user        -> created with the env password (and seeded volunteers/vendor1
- *                            with their usual defaults, so the desks work immediately)
+ *  - missing user        -> created with the env password. On a local setup the usual desk accounts
+ *                            (volunteer1/2, vendor1) are added once with it, so the desks work immediately.
+ *                            Never on a hosted site: their passwords are in this public repository. (And never
+ *                            on later starts: an account an admin removed stays removed.)
  *  - existing user       -> untouched (env password is NOT forced over a changed password)
  *  - username taken by a different role -> left alone, warning logged
  *
  * Env vars: ADMIN_USERNAME (alias ADMIN_USER) and ADMIN_PASSWORD (aliases ADMIN_PASS,
  * ADMIN_PWD). Read once at startup; remove them after first boot if you prefer — the account
- * persists in the DB from then on. (Previous line kept for compatibility.)
- * prefer (the account persists in the DB from then on).
+ * persists in the DB from then on.
  */
 export async function ensureBootstrapAdmin(db: Db): Promise<void> {
   const username = (process.env.ADMIN_USERNAME || process.env.ADMIN_USER || '').trim().toLowerCase();
@@ -39,13 +40,13 @@ export async function ensureBootstrapAdmin(db: Db): Promise<void> {
     console.warn(`[bootstrap] "${username}" already exists as a ${existing.role} – not touching it`);
     return;
   }
-  let changed = false;
-  if (!existing) {
-    db.data.users.push({ id: crypto.randomUUID(), username, passwordHash: await hashPassword(password, 10), role: 'admin' });
-    console.log(`[bootstrap] admin "${username}" created`);
-    changed = true;
+  if (existing) return;
+  db.data.users.push({ id: crypto.randomUUID(), username, passwordHash: await hashPassword(password, 10), role: 'admin' });
+  console.log(`[bootstrap] admin "${username}" created`);
+  if (process.env.VERCEL) { // public site: the admin makes the desk accounts, with their own passwords
+    await db.write();
+    return;
   }
-  // Seed the usual desk accounts too (only when missing) so a fresh hosted DB is usable at once.
   const seed: Array<[string, string, 'volunteer' | 'vendor']> = [
     ['volunteer1', 'volunteer123', 'volunteer'],
     ['volunteer2', 'volunteer123', 'volunteer'],
@@ -54,8 +55,7 @@ export async function ensureBootstrapAdmin(db: Db): Promise<void> {
   for (const [name, pw, role] of seed) {
     if (!db.data.users.some((u) => u.username === name)) {
       db.data.users.push({ id: crypto.randomUUID(), username: name, passwordHash: await hashPassword(pw, 10), role, disabled: false });
-      changed = true;
     }
   }
-  if (changed) await db.write();
+  await db.write();
 }

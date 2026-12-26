@@ -6,34 +6,36 @@ import { ApiError } from '../data/MockDataService.ts';
 import { useSession } from '../useSession.ts';
 import type { BatchScanItem, ScanResult } from '../../shared/types.ts';
 import { Scanner } from '../components/Scanner.tsx';
-import { fmtTime } from '../components/ui.tsx';
-import { LanguageButton } from '../i18n.tsx';
+import { Icon } from '../components/icons.tsx';
+import { Splash, fmtTime } from '../components/ui.tsx';
 
 
 /** Which scan point: 'tshirt', 'certificate' (the built-in two) or one the admin added. */
 type Mode = string;
-type Flash = { color: 'green' | 'amber' | 'red'; lines: string[] };
+/** What the volunteer reads at arm's length: one headline, who it is, and what to do or hand over. */
+type Flash = { color: 'green' | 'amber' | 'red'; title: string; name?: string; note?: string; size?: string; time?: string };
 type Shown = Flash & { id: number; code: string };
 const SHOW_MS = 3500; // how long a result stays in the list at the top
 const MAX_SHOWN = 4;
 const BULK_CHUNK = 1000; // codes per batch request (server accepts up to 100000; chunking keeps each request snappy)
 // The camera sees a pass on every frame; it counts as a new scan only after it has been out of view this long.
 const SAME_CODE_GAP_MS = 4000;
+const RETRY_MS = 2500; // a code that could not be saved is sent again after this long, while it is still in view
 
 function toFlash(mode: Mode, r: ScanResult, title: string): Flash {
-  const name = r.name || '';
+  const name = r.name || undefined;
   if (r.color === 'red') {
-    if (r.reason === 'blocked') return { color: 'red', lines: ['Blocked', ...(name ? [name] : []), 'Do not admit – see the organiser'] };
-    if (r.reason === 'needs') return { color: 'red', lines: [`${r.needs} not done yet`, ...(name ? [name] : []), `Scan at ${r.needs} first`] };
-    if (r.reason === 'removed') return { color: 'red', lines: ['Scan point removed', 'Go back and choose another'] };
-    if (r.reason === 'entry-not-made') return { color: 'red', lines: ['Entry Not Made', ...(name ? [name] : []), 'Scan at check-in first'] };
-    return { color: 'red', lines: ['Invalid QR code'] };
+    if (r.reason === 'blocked') return { color: 'red', title: 'Blocked', name, note: 'Do not admit – see the organiser' };
+    if (r.reason === 'needs') return { color: 'red', title: `${r.needs} not done yet`, name, note: `Scan at ${r.needs} first` };
+    if (r.reason === 'removed') return { color: 'red', title: 'Scan point removed', note: 'Go back and choose another' };
+    if (r.reason === 'entry-not-made') return { color: 'red', title: 'Entry Not Made', name, note: 'Scan at check-in first' };
+    return { color: 'red', title: 'Invalid QR code', note: 'No QR code? Type their phone number below.' };
   }
-  if (r.color === 'amber')
-    return { color: 'amber', lines: [mode === 'tshirt' ? `Already issued at ${fmtTime(r.time)}` : mode === 'certificate' ? `Certificate already issued at ${fmtTime(r.time)}` : `Already scanned here at ${fmtTime(r.time)}`, ...(name ? [name] : [])] };
-  if (r.kind === 'tshirt') return { color: 'green', lines: ['Entry Made', fmtTime(r.time), r.name || '(no name given)', `T-Shirt: ${r.tshirtSize || 'size not given'}`] };
-  if (r.kind === 'point') return { color: 'green', lines: [`${title} ✓`, fmtTime(r.time), r.name || '(no name given)'] };
-  return { color: 'green', lines: ['Finished 5 Kms', fmtTime(r.time), r.name || '(no name given)', 'Issue Certificate'] };
+  if (r.color === 'amber') return { color: 'amber', title: mode === 'tshirt' ? `Already issued at ${fmtTime(r.time)}` : mode === 'certificate' ? `Certificate already issued at ${fmtTime(r.time)}` : `Already scanned here at ${fmtTime(r.time)}`, name };
+  const who = r.name || '(no name given)', time = fmtTime(r.time);
+  if (r.kind === 'tshirt') return { color: 'green', title: 'Entry Made', name: who, size: `T-Shirt: ${r.tshirtSize || 'size not given'}`, time };
+  if (r.kind === 'point') return { color: 'green', title: `${title} ✓`, name: who, time };
+  return { color: 'green', title: 'Finished 5 Kms', name: who, note: 'Issue Certificate', time };
 }
 
 let audio: AudioContext | null = null;
@@ -96,6 +98,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
   const seen = useRef(new Map<string, number>()); // code → last time the camera saw it
   const queue = useRef<string[]>([]); // codes waiting for the next batch request (one frame's burst = one request)
   const queued = useRef(new Set<string>());
+  const unanswered = useRef(new Map<string, number>()); // codes sent without getting an answer → when (weak signal)
   const flushing = useRef(false);
   const seq = useRef(0);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -117,7 +120,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
   const sessionLost = useCallback((code: string) => {
     setSessionEnded(true);
     feedback('red');
-    show(code, { color: 'red', lines: ['Session ended', 'Sign in again to keep scanning'] });
+    show(code, { color: 'red', title: 'Session ended', note: 'Sign in again to keep scanning' });
   }, [show]);
 
   const flush = useCallback(async () => {
@@ -127,15 +130,23 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
       while (queue.current.length) {
         const batch = queue.current.splice(0, BULK_CHUNK);
         let items: BatchScanItem[];
+        const now = Date.now();
+        const again = Object.fromEntries(batch.filter((c) => unanswered.current.has(c)).map((c) => [c, now - unanswered.current.get(c)!]));
         try {
-          items = await data.scanBatch(mode, batch);
+          items = await data.scanBatch(mode, batch, again);
         } catch (e) {
-          for (const code of batch) queued.current.delete(code);
+          for (const code of batch) {
+            queued.current.delete(code);
+            if (!unanswered.current.has(code)) unanswered.current.set(code, now);
+          }
           if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
             sessionLost(batch[0] ?? '');
             return; // banner + sign-in link stay on this page; queued codes can be re-scanned after sign-in
           }
-          for (const code of batch) show(code, { color: 'red', lines: ['Error', (e as Error).message] });
+          for (const code of batch) show(code, { color: 'red', title: 'Not saved', note: (e as Error).message });
+          // still held in front of the camera: it is tried again by itself
+          const t = setTimeout(() => { timers.current.delete(t); for (const code of batch) seen.current.delete(code); }, RETRY_MS);
+          timers.current.add(t);
           feedback('red');
           continue;
         }
@@ -144,6 +155,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
           const code = barcode.trim().toUpperCase();
           answered.add(code);
           queued.current.delete(code);
+          unanswered.current.delete(code);
           show(code || barcode, toFlash(mode, result, titleRef.current));
         }
         // Defensive: any code the server did not answer must still get a visible outcome
@@ -151,7 +163,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
         for (const code of batch) {
           if (answered.has(code)) continue;
           queued.current.delete(code);
-          show(code, { color: 'red', lines: ['No result from server', 'Scan this code again'] });
+          show(code, { color: 'red', title: 'No result from server', note: 'Scan this code again' });
         }
         if (items.length < batch.length) feedback('red');
         // one beep per batch (worst colour wins) instead of a beep per code
@@ -190,7 +202,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
     scheduleFlush();
   }, [scheduleFlush]);
 
-  if (user === undefined) return null;
+  if (user === undefined) return <Splash />;
   if (user?.role !== 'volunteer') return <Navigate to="/volunteer/login" replace />;
 
   function submitManual(e: FormEvent) {
@@ -211,7 +223,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
 
   async function runBulk() {
     const codes = [...new Set(bulkText.toUpperCase().split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean))];
-    if (!codes.length) { setBulkMsg('Paste or upload codes first — one per line.'); return; }
+    if (!codes.length) { setBulkMsg('Paste or upload the codes first, one per line.'); return; }
     bulkStop.current = false;
     setBulkBusy(true); setBulkMsg(''); setBulkFails([]);
     setBulkProg({ total: codes.length, done: 0, ok: 0, amber: 0, red: 0 });
@@ -231,7 +243,7 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
         setBulkProg({ total: codes.length, done, ok, amber, red });
         setCount((c) => ({ ok: c.ok + items.filter((x) => x.result.color === 'green').length, all: c.all + items.length }));
       }
-      setBulkMsg(bulkStop.current ? `Stopped — ${done} of ${codes.length} scanned.` : `Done — ${done} scanned: ${ok} ✓, ${amber} already done, ${red} problems.`);
+      setBulkMsg(bulkStop.current ? `Stopped after ${done} of ${codes.length}.` : 'All codes scanned.');
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
         setBulkMsg(`Session ended after ${done} of ${codes.length} — sign in again (banner above), then run the remaining codes.`);
@@ -245,95 +257,94 @@ export default function VolunteerScan({ mode }: { mode: Mode }) {
     }
   }
 
-  const tone = {
-    green: 'bg-emerald-600/95 ring-emerald-300/40',
-    amber: 'bg-amber-500/95 ring-amber-200/40',
-    red: 'bg-red-600/95 ring-red-300/40',
-  };
+  const look = {
+    green: { box: 'bg-[#0b7440] text-white', icon: 'check' },
+    amber: { box: 'bg-[#ffc342] text-[#141a3c]', icon: 'info' },
+    red: { box: 'bg-[#b8231c] text-white', icon: 'x' },
+  } as const;
   return (
-    <div className="vol-root vol-bg fixed inset-0 flex flex-col">
-      <header className="glass-dark z-10 m-3 mb-0 grid grid-cols-[auto_1fr_auto] items-center gap-2 rounded-2xl px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Link to="/volunteer" className="btn btn-sm text-slate-200 hover:bg-white/10">← Back</Link>
-        <h1 className="truncate text-center text-base font-semibold">{title}</h1>
-        <div className="flex items-center gap-1.5 justify-end">
-          <LanguageButton variant="plain" />
-          <span className="min-w-[68px] text-right text-xs tabular-nums text-white/70" data-testid="scan-count" title="Scanned on this phone since opening this page">
-            <b className="text-sm text-emerald-300">{count.ok}</b> ✓{count.all > count.ok ? ` · ${count.all - count.ok} !` : ''}
-          </span>
-        </div>
+    <div className="on-camera fixed inset-0 flex flex-col">
+      <header className="flex items-center gap-2 px-3 pb-2" style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top, 0px))' }}>
+        <Link to="/volunteer" className="btn btn-cloth !px-3">← Back</Link>
+        <h1 className="min-w-0 flex-1 truncate text-center text-xl font-bold">{title}</h1>
+        <span className="min-w-[4.5rem] whitespace-nowrap text-right text-lg tabular-nums" data-testid="scan-count" title="Scanned on this phone since opening this page">
+          <b className="text-2xl text-[#66dd9f]">{count.ok}</b> ✓{count.all > count.ok ? ` · ${count.all - count.ok} !` : ''}
+        </span>
       </header>
       {sessionEnded && (
-        <div className="mx-3 mt-2 flex items-center justify-between gap-3 rounded-2xl bg-red-700 px-4 py-3 text-white shadow-lg" role="alert" data-testid="session-ended">
-          <p className="text-sm font-semibold">Session ended — scans can't be saved until you sign in again.</p>
-          <Link to="/volunteer/login" className="btn btn-sm shrink-0 bg-white font-bold text-red-800 hover:bg-red-50">Sign in again</Link>
+        <div className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-[#b8231c] px-4 py-3" role="alert" data-testid="session-ended">
+          <p className="min-w-0 flex-1 text-lg font-semibold">Session ended — scans can't be saved until you sign in again.</p>
+          <Link to="/volunteer/login" className="btn bg-white text-[#b8231c]">Sign in again</Link>
         </div>
       )}
-      <div className="mx-3 mt-2 flex gap-2" role="group" aria-label="Scan mode">
-        <button type="button" aria-pressed={viewMode === 'camera'} onClick={() => setViewMode('camera')} data-testid="scan-mode-camera"
-          className={`btn min-h-11 flex-1 ${viewMode === 'camera' ? 'btn-brand' : 'btn-glass'}`}>📷 Camera — many at once</button>
-        <button type="button" aria-pressed={viewMode === 'bulk'} onClick={() => setViewMode('bulk')} data-testid="scan-mode-bulk"
-          className={`btn min-h-11 flex-1 ${viewMode === 'bulk' ? 'btn-brand' : 'btn-glass'}`}>Bulk list — up to 100k</button>
-      </div>
       {viewMode === 'camera' ? (
         <>
-          <main className="vol-camera relative m-3 flex-1 overflow-hidden rounded-[1.75rem] border border-white/10 bg-black shadow-[0_20px_50px_-20px_rgb(0_0_0/0.8)]">
+          <main className="relative mx-3 min-h-0 flex-1 overflow-hidden rounded-[var(--radius-panel)] bg-black">
             {/* the camera never stops – results appear at the top, the next runner can be scanned straight away */}
             <Scanner active onScan={(t) => handle(t, true)} />
-            <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-col gap-1.5" aria-live="polite">
+            <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-col gap-2" aria-live="assertive">
               {shown.map((x, i) => (
                 <div key={x.id} data-testid={i === 0 ? 'scan-result' : 'scan-result-old'} data-color={x.color} data-code={x.code}
-                  className={`animate-[slidein_160ms_ease-out] rounded-2xl px-4 py-2.5 shadow-lg ring-1 backdrop-blur ${tone[x.color]} ${i === 0 ? '' : 'opacity-80'}`}>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className={`min-w-0 truncate font-extrabold tracking-tight ${i === 0 ? 'text-2xl' : 'text-base'}`}>{x.lines[0]}</p>
-                    <span className="shrink-0 font-mono text-[11px] text-white/80">{x.code}</span>
+                  className={`flex items-start gap-3 rounded-[var(--radius-control)] ${look[x.color].box} ${i === 0 ? 'p-4' : 'px-4 py-2.5'}`} style={{ animation: 'slidein .16s ease-out' }}>
+                  <Icon name={look[x.color].icon} className={i === 0 ? 'mt-0.5 h-10 w-10' : 'h-6 w-6'} />
+                  <div className="min-w-0 flex-1">
+                    <p className={`break-words font-extrabold leading-tight ${i === 0 ? 'text-3xl' : 'text-lg'}`}>{x.title}</p>
+                    {x.name && <p translate="no" className={`break-words font-bold leading-tight ${i === 0 ? 'mt-1 text-2xl' : 'text-base'}`}>{x.name}</p>}
+                    {x.note && <p className={i === 0 ? 'mt-1 text-lg' : 'text-base'}>{x.note}</p>}
+                    {x.time && i === 0 && <p className="text-base tabular-nums opacity-90">{x.time}</p>}
+                    {x.size && <p className={`mt-1.5 inline-block rounded-lg bg-white px-3 font-extrabold text-[#141a3c] ${i === 0 ? 'py-1 text-3xl' : 'text-base'}`}>{x.size}</p>}
                   </div>
-                  {x.lines.length > 1 && (
-                    <p className={`truncate font-semibold text-white/95 ${i === 0 ? 'text-lg' : 'text-sm'}`}>{x.lines.slice(x.color === 'green' && mode === 'tshirt' ? 2 : 1).join(' · ')}{x.color === 'green' && mode === 'tshirt' ? <span className="ml-1.5 text-sm font-normal text-white/75">{x.lines[1]}</span> : null}</p>
-                  )}
                 </div>
               ))}
             </div>
-            {!shown.length && <div className="vol-on-dark pointer-events-none absolute inset-x-0 bottom-4 text-center text-sm text-white/70">Point the camera at the QR codes – several at once is fine</div>}
+            {!shown.length && <p className="pointer-events-none absolute inset-x-4 bottom-4 text-center text-lg font-semibold [text-shadow:0_1px_4px_rgb(0_0_0/0.9)]">Point the camera at the QR codes – several at once is fine</p>}
           </main>
-          <form onSubmit={submitManual} className="glass-dark mx-3 mb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2 rounded-2xl p-2">
-            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Type a code"
-              autoCapitalize="characters" autoCorrect="off" aria-label="Manual code"
-              className="h-12 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/10 px-4 font-mono text-base text-white placeholder:text-white/40 focus:border-emerald-400/60 focus:outline-none focus:ring-4 focus:ring-emerald-400/20" />
-            <button className="btn btn-brand h-12 px-5 text-base">Submit</button>
+          <form onSubmit={submitManual} className="flex gap-2 px-3 pt-3">
+            <input value={manual} onChange={(e) => setManual(e.target.value)} placeholder="Code, bib or phone number"
+              autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false} aria-label="Manual code, bib or phone number"
+              className="h-14 min-w-0 flex-1 rounded-[var(--radius-control)] border-2 border-[#7b86c6] bg-[#161b42] px-4 text-lg text-white placeholder:text-[#bcc4ea] focus:border-[#ffc342] focus:outline-none" />
+            <button className="btn btn-mango h-14 px-5 text-lg">Submit</button>
           </form>
         </>
       ) : (
-        <main className="glass-dark m-3 flex flex-1 flex-col gap-3 overflow-hidden rounded-[1.75rem] p-3">
-          <label className="sr-only" htmlFor="bulk-text">Codes, one per line</label>
+        <main className="mx-3 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+          <label className="text-lg font-semibold" htmlFor="bulk-text">QR codes, one per line</label>
           <textarea id="bulk-text" value={bulkText} onChange={(e) => setBulkText(e.target.value)} data-testid="bulk-text"
-            placeholder={'Paste codes here — one per line (up to 100,000)\nRUN-XXXXXXXX\nRUN-YYYYYYYY\n…'}
-            className="min-h-[120px] w-full flex-1 resize-none rounded-xl border border-white/10 bg-white/10 px-4 py-3 font-mono text-base text-white placeholder:text-white/35 focus:border-emerald-400/60 focus:outline-none focus:ring-4 focus:ring-emerald-400/20" />
+            placeholder={'RUN-XXXXXXXX\nRUN-YYYYYYYY\n…'}
+            className="min-h-[7.5rem] w-full flex-1 resize-none rounded-[var(--radius-control)] border-2 border-[#7b86c6] bg-[#161b42] px-4 py-3 font-mono text-lg text-white placeholder:text-[#9ba4d2] focus:border-[#ffc342] focus:outline-none" />
           <div className="flex flex-wrap items-center gap-2">
-            <label className="btn btn-glass cursor-pointer">
+            <label className="btn btn-cloth cursor-pointer focus-within:border-[#ffc342]">
               Upload .txt / .csv
-              <input type="file" accept=".txt,.csv,text/plain,text/csv" className="sr-only" onChange={onBulkFile} data-testid="bulk-file" aria-label="Upload code list file" />
+              <input type="file" accept=".txt,.csv,text/plain,text/csv" className="sr-only" onChange={onBulkFile} data-testid="bulk-file" aria-label="Upload QR code list file" />
             </label>
             {bulkBusy ? (
-              <button type="button" className="btn btn-danger min-h-11 flex-1" onClick={() => { bulkStop.current = true; }} data-testid="bulk-stop">Stop</button>
+              <button type="button" className="btn btn-danger flex-1" onClick={() => { bulkStop.current = true; }} data-testid="bulk-stop">Stop</button>
             ) : (
-              <button type="button" className="btn btn-brand min-h-11 flex-1" onClick={runBulk} data-testid="bulk-run">Scan all</button>
+              <button type="button" className="btn btn-mango flex-1" onClick={runBulk} data-testid="bulk-run">Scan all</button>
             )}
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={bulkProg.total} aria-valuenow={bulkProg.done} aria-label="Bulk scan progress" data-testid="bulk-progress">
-            <div className="h-full rounded-full bg-emerald-400 transition-all duration-300" style={{ width: `${bulkProg.total ? Math.round((bulkProg.done / bulkProg.total) * 100) : 0}%` }} />
-          </div>
-          <p className="text-sm text-slate-200" aria-live="polite" data-testid="bulk-summary">
-            {bulkProg.total ? <>Processed <b className="tabular-nums">{bulkProg.done}</b> of <b className="tabular-nums">{bulkProg.total}</b> · <span className="text-emerald-300">✓ {bulkProg.ok}</span> · <span className="text-amber-300">! {bulkProg.amber} already done</span> · <span className="text-red-300">✕ {bulkProg.red} problems</span></> : 'No codes yet.'}
-          </p>
-          {bulkMsg && <p className="text-sm font-medium text-slate-100" role="status">{bulkMsg}</p>}
+          {bulkProg.total > 0 && (
+            <>
+              <div className="h-3 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-valuemin={0} aria-valuemax={bulkProg.total} aria-valuenow={bulkProg.done} aria-label="Bulk scan progress" data-testid="bulk-progress">
+                <div className="h-full rounded-full bg-[#66dd9f] transition-all duration-300" style={{ width: `${Math.round((bulkProg.done / bulkProg.total) * 100)}%` }} />
+              </div>
+              <p className="text-base" aria-live="polite" data-testid="bulk-summary">{`${bulkProg.done} of ${bulkProg.total} scanned · ${bulkProg.ok} done now · ${bulkProg.amber} already done · ${bulkProg.red} problems`}</p>
+            </>
+          )}
+          {bulkMsg && <p className="text-lg font-semibold" role="status">{bulkMsg}</p>}
           {bulkFails.length > 0 && (
-            <div className="min-h-0 flex-1 overflow-auto rounded-xl bg-black/30 p-3" data-testid="bulk-fails">
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-red-200">Problems (latest)</p>
-              {bulkFails.map((f, i) => <p key={i} className="truncate font-mono text-xs text-red-100/90">{f}</p>)}
+            <div className="min-h-0 flex-1 overflow-auto rounded-[var(--radius-control)] bg-black/40 p-3" data-testid="bulk-fails">
+              <p className="mb-1.5 text-base font-bold text-[#ff9d95]">Problems (latest)</p>
+              {bulkFails.map((f, i) => <p key={i} className="break-words font-mono text-sm">{f}</p>)}
             </div>
           )}
         </main>
       )}
+      <div className="flex justify-center px-3 pt-2" role="group" aria-label="Scan mode" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0px))' }}>
+        {viewMode === 'camera'
+          ? <button type="button" onClick={() => setViewMode('bulk')} data-testid="scan-mode-bulk" className="inline-flex min-h-11 items-center gap-2 px-3 text-base font-semibold text-[#bcc4ea] underline underline-offset-4"><Icon name="list" />Scan a list of codes instead</button>
+          : <button type="button" onClick={() => setViewMode('camera')} data-testid="scan-mode-camera" className="btn btn-cloth"><Icon name="camera" />Use the camera</button>}
+      </div>
     </div>
   );
 }

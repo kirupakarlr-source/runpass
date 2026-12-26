@@ -6,7 +6,10 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import type { Db } from './db.ts';
 import { onScan, nextBib, resetIndex } from './logic.ts';
 import { rasterize, previewPng, colorPng, elementBoxes, templateSvg, usesTemplate, FONT_OPTS, type Design, type TemplateData, type TemplateKind } from './printLayout.ts';
-import { fmtTime } from './time.ts';
+import { fmtTime, startOfRun } from './time.ts';
+import { certificatePaper, certValues, FIRST_CERTIFICATE, mountCertificate, readyCertificate, sampleValues } from './certificate.ts';
+import { picturesOf, type CertificateDesign } from '../shared/certificate.ts';
+import { pdfFromPng } from './runnerImages.ts';
 import { drawOnThread } from './renderPool.ts';
 import { pictureKey } from './pictureCache.ts';
 import { blobEnabled, storeImage, deleteStoredImage, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
@@ -73,7 +76,7 @@ export let labelPicture: (kind: 'entry' | 'exit', p: Participant, o?: PictureOpt
 /** longest: longest side in px (default 4K); jpeg: a small JPEG for showing on a phone. */
 export type PictureOptions = { longest?: number; jpeg?: boolean };
 /** Changes whenever the bib / certificate design, its paper or the bib-number settings change (for picture caching). */
-export let designVersion: (kind: 'entry' | 'exit') => string = () => '';
+export let designVersion: (kind: 'entry' | 'exit') => unknown = () => '';
 /** The bib / certificate exactly as the Printer page previews it (same paper, design and sample runner), 4K. */
 export let samplePicture: (kind: 'entry' | 'exit') => Promise<Buffer> = async () => { throw new Error('Printing is not ready'); };
 /**
@@ -164,6 +167,8 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
       exitElements: fill(exitElements, EXIT_FIELDS, defs, 'exit-'),
     };
   };
+  /** The certificate runners get: the one from Admin → Certificate – or the first sample while nothing was ever set up here. */
+  const certificate = (): CertificateDesign | undefined => data.print?.template?.certificate ?? (data.print?.template ? undefined : FIRST_CERTIFICATE);
   const imageCache = new Map<string, string>();
   /** What a bib shows. Print numbers on: the barcode holds the number (1001) – scanning it works like the regular code. */
   function entryData(p: Participant, at: string, s = settings()): TemplateData {
@@ -176,31 +181,33 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     };
   }
   /** What a certificate shows: name only – or, if chosen, the print number (and its barcode); never the regular code or registration details. */
-  function exitData(p: Participant, at: string, s = settings()): TemplateData {
+  function exitData(p: Participant, at: string, s = settings(), values = !!certificate()): TemplateData {
     const nb = s.numbering;
     const num = nb.enabled && p.printNumber ? String(p.printNumber) : undefined;
     return {
       name: p.name, time: fmtTime(at),
       ...(num && nb.exitShows !== 'name' ? { number: num } : {}),
       ...(num && nb.exitShows === 'name-number-barcode' ? { barcode: num } : {}),
+      ...(values ? { values: certValues(db, { ...p, certificateIssuedAt: at }) } : {}),
     };
   }
   labelPicture = async (kind, p, o) => {
     const s = settings();
     return picture(kind, kind === 'entry' ? entryData(p, p.tshirtIssuedAt ?? new Date().toISOString(), s) : exitData(p, p.certificateIssuedAt ?? new Date().toISOString(), s), o);
   };
-  designVersion = (kind) => JSON.stringify([layoutFor(kind), template(), settings().numbering, settings().includeRegistrationId, kind]);
+  designVersion = (kind) => [layoutFor(kind), template(), settings().numbering, settings().includeRegistrationId, kind, ...(kind === 'exit' && certificate() ? [certValues(db, { name: '' }), startOfRun(data.settings?.runnerPage)] : [])]; // (the start time changes everyone's run time)
   samplePicture = (kind) => picture(kind, sampleData(kind, settings().includeRegistrationId));
   paperOf = (kind) => {
-    const l = layoutFor(kind);
-    return { widthMm: l.paperWidthMm, heightMm: l.paperHeightMm, preset: PAPER_PRESETS.find((x) => x.id === l.paperPreset)?.label ?? '' };
+    const cert = kind === 'exit' ? certificate() : undefined, l = layoutFor(kind), [widthMm, heightMm] = cert ? [cert.w, cert.h] : [l.paperWidthMm, l.paperHeightMm];
+    return { widthMm, heightMm, preset: PAPER_PRESETS.find((x) => (cert ? sameSize(x, widthMm, heightMm) : x.id === l.paperPreset))?.label ?? '' };
   };
   /** The drawing for one label: one piece (no uploaded background), or background + this runner's layer. */
   async function drawing(kind: 'entry' | 'exit', data: TemplateData) {
-    const l = layoutFor(kind);
+    const cert = kind === 'exit' ? certificate() : undefined;
+    const l = cert ? certificatePaper(cert) : layoutFor(kind);
     const lw = { ...l, printableWidthMm: l.paperWidthMm };
-    const d = await design(template(), kind);
-    const layered = usesTemplate(kind, d) && !!d.imageHref;
+    const d = await design(template(), kind, cert);
+    const layered = !!d.certificate || (usesTemplate(kind, d) && !!d.imageHref);
     return {
       l, layered,
       bgKey: pictureKey('bg', designVersion(kind)),
@@ -231,13 +238,15 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     return { layered: g.layered, bgKey: g.bgKey, width: top.w, height: top.h, top: top.buf, box: top.box!, background: () => drawOnThread({ op: 'svg', svg: g.bg(), width, font: FONT_OPTS, format: 'jpeg', quality: 85 }).then((r) => r.buf) };
   };
   hasUploadedDesign = (kind) => {
+    if (kind === 'exit' && certificate()) return true;
     const img = kind === 'exit' ? template().exitImage : template().image;
     return !!img && (Boolean(img.url) || fs.existsSync(path.join(TEMPLATE_DIR, img.file)));
   };
   /** The design for one label: bib image for entry, certificate image for exit.
    *  Hosted (Blob) designs are fetched server-side and embedded as data URLs — resvg cannot
    *  fetch private blob URLs itself (that was the blank-certificate bug). */
-  async function design(t = template(), kind: TemplateKind = 'entry'): Promise<Design> {
+  async function design(t = template(), kind: TemplateKind = 'entry', cert = kind === 'exit' && t.enabled && t.useForExit ? t.certificate : undefined): Promise<Design> {
+    if (cert) return { template: t, certificate: await readyCertificate(cert, TEMPLATE_DIR) };
     const img = kind === 'exit' ? t.exitImage : t.image;
     const fit = kind === 'exit' ? t.exitFit ?? t.fit : t.fit;
     if (!img) return { template: t, fit };
@@ -426,7 +435,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
       registrationId: p.id,
       event: tx.type,
       template: tx.type === 'ENTRY' ? 'entry' : 'exit',
-      data: tx.type === 'ENTRY' ? entryData(p, tx.at, s) : exitData(p, tx.at, s),
+      data: tx.type === 'ENTRY' ? entryData(p, tx.at, s) : exitData(p, tx.at, s, !!template().certificate),
       createdBy: tx.by,
       ...(s.askFirst ? { status: 'HELD' as const } : {}), // "Ask before printing": waits for Print in the queue
     });
@@ -519,6 +528,10 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     let image: Buffer | undefined;
     try {
       const d = await design(template(), job.template);
+      if (d.certificate && !job.data.values) { // queued before the certificate was made
+        const who = data.participants.find((x) => x.id === job!.participantId);
+        job.data = { ...job.data, values: who ? certValues(db, who) : { ...sampleValues(db, settings().numbering.from), name: job.data.name } };
+      }
       if (s.layout.commandSet === 'driver') {
         // Office printers: the whole page in full colour at the printer's resolution
         image = colorPng(job.template, job.data, { ...s.layout, printableWidthMm: s.layout.paperWidthMm }, { offset: true, design: d });
@@ -593,7 +606,8 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     return {
       rev: (db as { docVersion?: number }).docVersion ?? db.rev,
       numbering: numberingStats(),
-      template: template(),
+      template: { ...template(), certificate: undefined },
+      hasCertificate: !!data.print?.template?.certificate,
       settings: settings(),
       status: status(),
       stats: stats(),
@@ -725,6 +739,8 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
   }));
   // One image per label at a time (bib design for entry, certificate design for exit); uploading replaces it.
   // PNG or JPEG, up to 30 MB (4K / 8K artwork).  ?for=exit → the certificate.
+  /** The certificate may have been started from this picture: then it stays. */
+  const onCertificate = (i: TemplateImage) => picturesOf(data.print?.template?.certificate).some((x) => x.file === i.file);
   const imgKey = (req: Request) => (req.query.for === 'exit' ? 'exitImage' : 'image') as 'image' | 'exitImage';
   /** Redirect browsers to a short-lived signed URL for private blobs; public blobs redirect directly. */
   const redirectHostedImage = async (req: Request, res: Response, url: string) => {
@@ -764,12 +780,12 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
       const pathname = `print-templates/${k === 'exitImage' ? 'exit' : 'entry'}/${hash}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
       const blob = await blobPut(pathname, buf, { access: 'private', contentType: info.mime, addRandomSuffix: false, cacheControlMaxAge: 3600 });
       image = { file: pathname, url: blob.url, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
-      if (old?.url && old.url !== blob.url && other?.url !== old.url) void deleteStoredImage(old.url);
+      if (old?.url && old.url !== blob.url && other?.url !== old.url && !onCertificate(old)) void deleteStoredImage(old.url);
     } else {
       fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
       const file = `tpl-${crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)}.${info.mime === 'image/png' ? 'png' : 'jpg'}`;
       fs.writeFileSync(path.join(TEMPLATE_DIR, file), buf);
-      if (old && old.file !== file && other?.file !== old.file) fs.rmSync(path.join(TEMPLATE_DIR, old.file), { force: true });
+      if (old && old.file !== file && other?.file !== old.file && !onCertificate(old)) fs.rmSync(path.join(TEMPLATE_DIR, old.file), { force: true });
       image = { file, mime: info.mime, name, widthPx: info.width, heightPx: info.height, bytes: buf.length, uploadedAt: new Date().toISOString() };
     }
     data.print = { ...data.print, template: { ...t, [k]: image, enabled: true, ...(k === 'exitImage' ? { useForExit: true } : { useForEntry: true }) } };
@@ -790,7 +806,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     const other = t[k === 'image' ? 'exitImage' : 'image'];
     // Skip unlinking only when the OTHER design literally shares this image (same hosted URL or same file).
     const shared = Boolean(other && ((other.url && other.url === img?.url) || (other.file && other.file === img?.file)));
-    if (img && !shared) {
+    if (img && !shared && !onCertificate(img)) {
       if (img.url) void deleteStoredImage(img.url);
       else fs.rmSync(path.join(TEMPLATE_DIR, img.file), { force: true });
     }
@@ -799,6 +815,15 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     await db.write();
     res.json(overview());
   }));
+
+  mountCertificate(admin, db, {
+    dir: TEMPLATE_DIR, imageInfo, template, paper: () => layoutFor('exit'), bibFrom: () => settings().numbering.from, log: (m) => log('info', m),
+    draw: async (d, values, as) => {
+      const l = certificatePaper(d), svg = templateSvg('exit', { name: values.name, values }, l, { design: { template: template(), certificate: await readyCertificate(d, TEMPLATE_DIR) } });
+      const { buf } = await drawOnThread({ op: 'svg', svg, width: widthFor(l, as === 'pdf' ? PICTURE_PX : 1600), font: FONT_OPTS, format: as === 'pdf' ? 'jpeg' : 'png', quality: 90 });
+      return as === 'pdf' ? pdfFromPng(buf, 'Sample certificate') : buf;
+    },
+  });
 
   const parseRole = (v: unknown): PrinterRole | null => (v === undefined ? 'both' : ['both', 'entry', 'exit'].includes(String(v)) ? (v as PrinterRole) : null);
   const sameDevice = (a: Pick<PrinterConfig, 'transport' | 'address'>, b: Pick<PrinterConfig, 'transport' | 'address'>) =>
@@ -978,7 +1003,7 @@ export function mountPrinting(app: express.Express, admin: Router, db: Db) {
     const nb = settings().numbering;
     const num = nb.enabled ? String(p?.printNumber ?? nb.from) : undefined;
     if (template === 'exit') {
-      return { name, time, ...(num && nb.exitShows !== 'name' ? { number: num } : {}), ...(num && nb.exitShows === 'name-number-barcode' ? { barcode: num } : {}) };
+      return { name, time, ...(num && nb.exitShows !== 'name' ? { number: num } : {}), ...(num && nb.exitShows === 'name-number-barcode' ? { barcode: num } : {}), ...(certificate() ? { values: sampleValues(db, nb.from) } : {}) };
     }
     const reg = p ? shortReg(p) : 'A1B2C3D4';
     const regular = p?.barcode ?? `${data.settings?.barcodePrefix || 'RUN'}-SAMPLE23${data.settings?.barcodeSuffix ? `-${data.settings.barcodeSuffix}` : ''}`;

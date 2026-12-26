@@ -61,9 +61,11 @@ Full variable list: `TECH_SPECS.md` §12 and `.env.vercel.example`.
 
 1. Deploy (Vercel builds on push to `main`).
 2. Open the deployment URL and run the smoke checklist:
-   - `/register` loads, event name/form render, ads banner appears.
+   - Admin → Registration form: date, time, place and map link of the run; `/` shows them.
+   - `/register` loads, event name/form render, posters appear below the form.
    - Register a throwaway runner → credentials shown → log in → `/me` shows the QR.
-   - Volunteer login → scan the throwaway code (manual entry) → green; scan again → amber.
+   - Admin → Volunteers → create an account (a hosted site starts without any desk accounts) → Volunteer login → scan
+     the throwaway code (typed in) → green; scan again → amber.
    - Issue certificate at the certificate point → runner `/me` shows the certificate picture.
    - Admin login → dashboard totals move; open Printer → certificate preview renders the design.
    - Admin → Scratch cards: card + product previews load; Ads list thumbnails load.

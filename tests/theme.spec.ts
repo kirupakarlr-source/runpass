@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // Adaptive theme: the app follows the phone's own Light/Dark setting automatically (no in-app option),
-// applied before first paint. Dark must repaint every surface (glass cards, fields, text) — not just the backdrop.
+// applied before first paint. Dark must repaint every surface (cards, fields, text) — not just the backdrop.
 const rgb = (s: string) => s.match(/\d+/g)!.map(Number);
 const datasetTheme = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
 
@@ -11,12 +11,13 @@ test('system dark: the whole register page goes dark, text included', async ({ b
   await page.goto('/register');
   await expect(page.getByRole('heading', { name: 'Register for the run' })).toBeVisible();
   expect(await datasetTheme(page)).toBe('dark');
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('2, 6, 23');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('11, 15, 42');
   // heading has no colour class of its own – it inherits the (now light) body colour
   await expect.poll(async () => { const [r, g, b] = rgb(await page.getByRole('heading', { name: 'Register for the run' }).evaluate((el) => getComputedStyle(el).color)); return r > 200 && g > 200 && b > 200; }).toBe(true);
-  // glass form card is a dark surface, fields are dark too
-  await expect.poll(() => page.getByTestId('register-submit').evaluate((el) => getComputedStyle(el.closest('main')!.querySelector('section')!).backgroundColor)).toContain('rgba(15, 23, 42');
-  await expect.poll(() => page.getByLabel('Full name').evaluate((el) => getComputedStyle(el).backgroundColor)).toContain('rgba(255, 255, 255, 0.08)');
+  // the form card is a dark surface, fields are dark too
+  const dark = (s: string) => rgb(s).slice(0, 3).every((v) => v < 90);
+  expect(dark(await page.locator('form').evaluate((el) => getComputedStyle(el).backgroundColor))).toBe(true);
+  expect(dark(await page.getByLabel('Full name').evaluate((el) => getComputedStyle(el).backgroundColor))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await ctx.close();
 });
@@ -27,7 +28,7 @@ test('a previously saved manual preference is ignored — the phone setting wins
   const page = await ctx.newPage();
   await page.goto('/register');
   expect(await datasetTheme(page)).toBe('dark'); // dark system, regardless of the old saved value
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('2, 6, 23');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('11, 15, 42');
   expect(await page.evaluate(() => localStorage.getItem('runpass-theme'))).toBeNull(); // discarded
   await ctx.close();
 });
@@ -50,7 +51,7 @@ test('switching the OS theme while the app is open flips it instantly (System pr
   expect(await datasetTheme(page)).toBe('light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => datasetTheme(page)).toBe('dark');
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('2, 6, 23');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('11, 15, 42');
   await page.emulateMedia({ colorScheme: 'light' });
   await expect.poll(() => datasetTheme(page)).toBe('light');
   await ctx.close();
@@ -64,8 +65,9 @@ test('admin and volunteer screens adapt in dark mode too', async ({ browser }) =
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByTestId('theme-toggle')).toHaveCount(0);
-  const headerBg = await page.locator('header').first().evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(headerBg).toContain('rgba(15, 23, 42');
+  await expect(page.getByTestId('totals')).toBeVisible();
+  const cardBg = await page.getByTestId('totals').locator('.card').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(cardBg).toBe('rgb(22, 27, 66)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 
   await page.goto('/volunteer/login');
@@ -73,7 +75,7 @@ test('admin and volunteer screens adapt in dark mode too', async ({ browser }) =
   await page.getByLabel('Password').fill('volunteer123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByTestId('point-tile').first()).toBeVisible();
-  expect(await page.locator('.vol-root').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(2, 6, 23)');
+  expect(await page.getByTestId('point-tile').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(22, 27, 66)');
   await ctx.close();
 });
 
@@ -85,7 +87,7 @@ test('volunteer screens go light in light mode (not a dark island)', async ({ br
   await page.getByLabel('Password').fill('volunteer123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByTestId('point-tile').first()).toBeVisible();
-  expect(await page.locator('.vol-root').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(238, 242, 247)');
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(239, 242, 250)');
   // tile title is dark text on the light surface
   const [r] = rgb(await page.getByTestId('point-tile').first().evaluate((el) => getComputedStyle(el).color));
   expect(r).toBeLessThan(80);

@@ -1,501 +1,366 @@
 @import "tailwindcss";
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource-variable/anek-tamil/wght.css";
+@import "@fontsource-variable/anek-devanagari/wght.css";
 
 /* ───────────────────────── RunPass design system ─────────────────────────
-   "Liquid glass": translucent, blurred surfaces over a soft colour field.
-   Sizes follow a 4 px grid. Controls: 32 (sm) / 40 (md) / 48 (lg) px tall,
-   fields 44 px. Radii: 10 / 14 / 24 px. Body text 14–15 px, line-height 1.45. */
+   Made to be read outdoors, at arm's length, by a 7-year-old and a 77-year-old.
+   · The race bib is the main card: white paper with four punched pin holes (.bib).
+   · Indigo cloth (.cloth) carries it, with a turmeric running stitch (.stitch) – the hand-sewn line of
+     khadi, and of a run. A stitch turns turmeric once that part is done.
+   · Colour has one job each: indigo = something to press · green = done · amber = already done · red = stop.
+   · Type is Anek (Ek Type, Mumbai): one family for Latin, Tamil and Devanagari, served by RunPass itself.
+   Every size is in rem, so the "A+" text size button (html[data-text]) scales the whole page.
+   Light / dark follows the phone (html[data-theme], set before first paint in index.html). */
 
+/* .bib-paper: a bib is white paper in the dark theme too – brightest where volunteers scan it.
+   .on-paper: the same for anything else shown on white (print previews, message bubbles) */
+:root, .bib-paper, .on-paper {
+  color-scheme: light;
+  --ground: #eff2fa;
+  --paper: #ffffff;
+  --well: #f5f7fd;
+  --ink: #141a3c;
+  --ink-2: #474e75;
+  --ink-3: #626a90;
+  --line: #d7dced;
+  --edge: #7f88ae; /* borders of things you can press or fill in: at least 3:1 */
+  --brand: #2c3ca6;
+  --brand-press: #1f2c84;
+  --on-brand: #ffffff;
+  --brand-tint: #e6eafb;
+  --cloth: #222f8a;
+  --on-cloth: #ffffff;
+  --on-cloth-2: #cfd6fb;
+  --mango: #ffb81f;
+  --mango-press: #f2a500;
+  --on-mango: #141a3c;
+  --mango-tint: #fff2d2;
+  --ok: #0b7440;
+  --ok-tint: #dcf4e6;
+  --warn: #8a5200;
+  --warn-tint: #fff0cc;
+  --bad: #b8231c;
+  --bad-tint: #fde7e4;
+  --focus: #2c3ca6;
+  --shade: 0 1px 2px rgb(20 26 60 / 0.06), 0 10px 26px -14px rgb(20 26 60 / 0.28);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #0b0f2a;
+  --paper: #161b42;
+  --well: #1e2453;
+  --ink: #f3f5ff;
+  --ink-2: #bcc4ea;
+  --ink-3: #9ba4d2;
+  --line: #2e3670;
+  --edge: #7b86c6;
+  --brand: #aebaff;
+  --brand-press: #c6cfff;
+  --on-brand: #0b0f2a;
+  --brand-tint: #273072;
+  --cloth: #171e5c;
+  --mango: #ffc342;
+  --mango-press: #ffd06a;
+  --mango-tint: #3b3012;
+  --ok: #66dd9f;
+  --ok-tint: #133d2d;
+  --warn: #ffcb70;
+  --warn-tint: #3e300f;
+  --bad: #ff9d95;
+  --bad-tint: #481c1c;
+  --focus: #ffc342;
+  --shade: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 26px -14px rgb(0 0 0 / 0.7);
+}
+@media (prefers-contrast: more) {
+  :root { --line: var(--edge); --ink-2: var(--ink); --ink-3: var(--ink); }
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-paper: var(--paper);
+  --color-well: var(--well);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-brand-tint: var(--brand-tint);
+  --color-cloth: var(--cloth);
+  --color-on-cloth: var(--on-cloth);
+  --color-on-cloth-2: var(--on-cloth-2);
+  --color-mango: var(--mango);
+  --color-on-mango: var(--on-mango);
+  --color-mango-tint: var(--mango-tint);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+}
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Anek Latin Variable", "Anek Tamil Variable", "Anek Devanagari Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  --color-brand-50: #ecfdf3;
-  --color-brand-100: #d1fadf;
-  --color-brand-500: #12b76a;
-  --color-brand-600: #039855;
-  --color-brand-700: #027a48;
+  /* nothing smaller than 13 px anywhere */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 1.6875rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.125rem;
+  --text-3xl--line-height: 1.12;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 1.05;
   --radius-control: 0.75rem;
-  --radius-panel: 1.5rem;
+  --radius-panel: 1.125rem;
 }
 
 /* While the saved language's dictionary loads (index.html boot script), keep the page hidden – no English flash. */
 html.i18n-pending { visibility: hidden; }
-
-/* Adaptive theme tokens: light by default, flipped by <html data-theme="dark"> (set pre-paint in index.html,
-   kept in sync by src/theme.tsx). Component classes and the dark utility-remap layer at the bottom use these. */
-:root {
-  color-scheme: light;
-  --bg-app: #eef2f7;
-  --surface: rgb(255 255 255 / 0.6);
-  --surface-strong: rgb(255 255 255 / 0.78);
-  --surface-inset: rgb(255 255 255 / 0.5);
-  --surface-field: rgb(255 255 255 / 0.75);
-  --surface-field-focus: #ffffff;
-  --glass-dark-bg: rgb(255 255 255 / 0.45);
-  --text-strong: #0f172a;
-  --text: #1e293b;
-  --text-muted: #475569;
-  --text-faint: #64748b;
-  --border-soft: rgb(255 255 255 / 0.7);
-  --border-line: rgb(15 23 42 / 0.07);
-  --border-input: rgb(15 23 42 / 0.1);
-  --hover-wash: rgb(15 23 42 / 0.05);
-  --brand-text: #027a48;
-  --brand-soft-bg: rgb(236 253 243 / 0.8);
-  --btn-primary-bg: #0f172a;
-  --btn-primary-text: #ffffff;
-  --btn-primary-bg-hover: #1e293b;
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(15 23 42 / 0.04), 0 12px 32px -12px rgb(15 23 42 / 0.18);
-  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 8px 24px -12px rgb(15 23 42 / 0.18);
-  --glass-hi: rgb(255 255 255 / 0.28);
-  --glass-lo: rgb(255 255 255 / 0.1);
-  --glass-hi-2: rgb(255 255 255 / 0.18);
-  --notice-error-bg: rgb(254 242 242 / 0.8); --notice-error-text: #b91c1c;
-  --notice-warn-bg: rgb(255 251 235 / 0.8); --notice-warn-text: #b45309;
-  --notice-ok-bg: rgb(236 253 243 / 0.8); --notice-ok-text: #027a48;
-  --notice-info-bg: rgb(240 249 255 / 0.8); --notice-info-text: #0369a1;
-  --danger-text: #dc2626;
-  --vol-glow-a: rgb(16 185 129 / 0.2);
-  --vol-glow-b: rgb(56 189 248 / 0.2);
-}
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg-app: #020617;
-  --surface: rgb(15 23 42 / 0.55);
-  --surface-strong: rgb(30 41 59 / 0.72);
-  --surface-inset: rgb(255 255 255 / 0.08);
-  --surface-field: rgb(255 255 255 / 0.08);
-  --surface-field-focus: rgb(15 23 42 / 0.9);
-  --glass-dark-bg: rgb(255 255 255 / 0.1);
-  --text-strong: #f1f5f9;
-  --text: #e2e8f0;
-  --text-muted: #a8b6c8;
-  --text-faint: #8fa1b8;
-  --border-soft: rgb(255 255 255 / 0.14);
-  --border-line: rgb(255 255 255 / 0.09);
-  --border-input: rgb(255 255 255 / 0.16);
-  --hover-wash: rgb(255 255 255 / 0.1);
-  --brand-text: #3ecf8e;
-  --brand-soft-bg: rgb(6 78 59 / 0.38);
-  --btn-primary-bg: #f1f5f9;
-  --btn-primary-text: #0f172a;
-  --btn-primary-bg-hover: #e2e8f0;
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px -12px rgb(0 0 0 / 0.55);
-  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.1), 0 8px 24px -12px rgb(0 0 0 / 0.5);
-  --glass-hi: rgb(255 255 255 / 0.12);
-  --glass-lo: rgb(255 255 255 / 0.04);
-  --glass-hi-2: rgb(255 255 255 / 0.08);
-  --notice-error-bg: rgb(127 29 29 / 0.35); --notice-error-text: #fca5a5;
-  --notice-warn-bg: rgb(120 53 15 / 0.35); --notice-warn-text: #fcd34d;
-  --notice-ok-bg: rgb(6 78 59 / 0.35); --notice-ok-text: #6ee7b7;
-  --notice-info-bg: rgb(12 74 110 / 0.35); --notice-info-text: #7dd3fc;
-  --danger-text: #f87171;
-  --vol-glow-a: rgb(16 185 129 / 0.16);
-  --vol-glow-b: rgb(56 189 248 / 0.16);
-}
+/* The "A+" button (src/textSize.tsx): the whole page grows, not only the words. */
+html[data-text="large"] { font-size: 112.5%; }
+html[data-text="largest"] { font-size: 125%; }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    color-scheme: light;
-    /* no page-level horizontal scrolling at any width (clip keeps position:sticky working) */
-    overflow-x: hidden;
-    overflow-x: clip;
+    overflow-x: clip; /* no sideways scrolling at any width (clip keeps position:sticky working) */
   }
   body {
-    @apply min-h-dvh font-sans text-[15px] leading-[1.45] text-slate-900 antialiased;
-    background-color: var(--bg-app);
-    background-image:
-      radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.22), transparent 60%),
-      radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.22), transparent 60%),
-      radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.18), transparent 60%);
-    background-attachment: fixed;
-    overflow-x: hidden;
+    @apply min-h-dvh font-sans text-base text-ink antialiased;
+    background-color: var(--ground);
     overflow-x: clip;
-    transition: background-color 0.3s ease;
   }
-  ::selection { background: rgb(18 183 106 / 0.25); }
-  /* visible keyboard focus everywhere (component rings add on top where defined) */
-  :focus-visible { outline: 3px solid rgb(18 183 106 / 0.55); outline-offset: 2px; }
-  h1, h2, h3 { @apply tracking-tight; }
-  code { @apply rounded-md px-1.5 py-0.5 font-mono text-[0.9em]; background-color: var(--hover-wash); }
-}
-
-/* Dark backdrop: the resolved theme attribute, with the OS media query as the no-JS fallback. */
-[data-theme="dark"] body {
-  color: var(--text-strong);
-  background-color: var(--bg-app);
-  background-image:
-    radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.16), transparent 60%),
-    radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.14), transparent 60%),
-    radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.12), transparent 60%);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { color-scheme: dark; }
-  :root:not([data-theme="light"]) body {
-    color: #f1f5f9;
-    background-color: #020617;
-    background-image:
-      radial-gradient(60rem 40rem at 8% -10%, rgb(16 185 129 / 0.16), transparent 60%),
-      radial-gradient(50rem 36rem at 100% 0%, rgb(56 189 248 / 0.14), transparent 60%),
-      radial-gradient(48rem 40rem at 60% 110%, rgb(167 139 250 / 0.12), transparent 60%);
-  }
+  /* Tamil and Hindi letters are taller: give their lines more room */
+  html:lang(ta) body, html:lang(hi) body { line-height: 1.65; }
+  ::selection { background: var(--mango); color: var(--on-mango); }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  h1, h2, h3 { font-stretch: 106%; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, [role="button"], label, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  code { @apply rounded-md bg-well px-1.5 py-0.5 font-mono text-[0.9em]; }
+  dialog { color: inherit; }
 }
 
 @layer components {
-  /* Surfaces: one liquid-glass recipe everywhere – translucent fill, diagonal sheen, soft edge light */
-  .glass {
-    @apply rounded-[var(--radius-panel)] backdrop-blur-2xl backdrop-saturate-[1.8];
-    border: 1px solid var(--border-soft);
-    background-color: var(--surface);
-    background-image: linear-gradient(135deg, var(--glass-hi) 0%, transparent 42%, var(--glass-hi-2) 100%);
-    box-shadow: var(--shadow-card);
+  .on-paper { @apply bg-paper text-ink; }
+  /* ── Surfaces ── */
+  .card { @apply rounded-[var(--radius-panel)] border border-line bg-paper; box-shadow: var(--shade); }
+  .inset { @apply rounded-[var(--radius-control)] border border-line bg-well; }
+  .divider { border-color: var(--line); }
+
+  /* Indigo cloth with its weave */
+  .cloth {
+    color: var(--on-cloth);
+    background-color: var(--cloth);
+    background-image:
+      repeating-linear-gradient(0deg, rgb(255 255 255 / 0.04) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, rgb(255 255 255 / 0.035) 0 1px, transparent 1px 3px);
+    --focus: var(--mango);
   }
-  .glass-inset {
-    @apply rounded-[var(--radius-control)];
-    border: 1px solid var(--border-soft);
-    background-color: var(--surface-inset);
-    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
-    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.05);
+
+  /* The race bib: paper with a pin hole in each corner – real holes, whatever is behind shows through */
+  .bib { filter: drop-shadow(0 1px 1px rgb(20 26 60 / 0.12)) drop-shadow(0 12px 18px rgb(20 26 60 / 0.16)); }
+  .bib-paper {
+    --at: 1.25rem;
+    --hole: 0.4rem;
+    @apply rounded-[var(--radius-panel)] text-ink;
+    background:
+      radial-gradient(circle at var(--at) var(--at), var(--edge) calc(var(--hole) + 1.5px), #0000 calc(var(--hole) + 2.5px)),
+      radial-gradient(circle at calc(100% - var(--at)) var(--at), var(--edge) calc(var(--hole) + 1.5px), #0000 calc(var(--hole) + 2.5px)),
+      radial-gradient(circle at var(--at) calc(100% - var(--at)), var(--edge) calc(var(--hole) + 1.5px), #0000 calc(var(--hole) + 2.5px)),
+      radial-gradient(circle at calc(100% - var(--at)) calc(100% - var(--at)), var(--edge) calc(var(--hole) + 1.5px), #0000 calc(var(--hole) + 2.5px)),
+      var(--paper);
+    -webkit-mask:
+      radial-gradient(circle var(--hole) at var(--at) var(--at), #0000 96%, #000),
+      radial-gradient(circle var(--hole) at calc(100% - var(--at)) var(--at), #0000 96%, #000),
+      radial-gradient(circle var(--hole) at var(--at) calc(100% - var(--at)), #0000 96%, #000),
+      radial-gradient(circle var(--hole) at calc(100% - var(--at)) calc(100% - var(--at)), #0000 96%, #000);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
   }
-  .glass-dark {
-    @apply rounded-[var(--radius-panel)] backdrop-blur-2xl backdrop-saturate-150;
-    border: 1px solid var(--border-soft);
-    background-color: var(--glass-dark-bg);
-    background-image: linear-gradient(135deg, var(--glass-hi) 0%, transparent 45%, var(--glass-hi-2) 100%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 12px 32px -12px rgb(0 0 0 / 0.5);
+  /* Race number: heavy and narrow, like the ones printed on bibs */
+  .race-number { font-stretch: 78%; font-weight: 800; line-height: 0.86; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+
+  /* Running stitch: progress along a sewn line */
+  .stitch {
+    height: 5px;
+    background: color-mix(in srgb, currentColor 34%, transparent);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='5'%3E%3Crect width='15' height='5' rx='2.5'/%3E%3C/svg%3E") left center / 22px 5px repeat-x;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='5'%3E%3Crect width='15' height='5' rx='2.5'/%3E%3C/svg%3E") left center / 22px 5px repeat-x;
   }
-  /* Shared page header bar (logo left, actions right) and the sticky save bar pinned in admin editors */
+  .stitch > i { display: block; height: 100%; background: var(--mango); transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+
+  /* Top of every public page: with large text on a small phone the word next to the mark makes room for the buttons */
+  .top-bar { container-type: inline-size; }
+  .logo-word { white-space: nowrap; }
+  @container (max-width: 20rem) { .logo-word { display: none; } }
+
+  /* Page header bar and the save bar pinned at the bottom of admin editors */
   .app-header { @apply flex flex-wrap items-center gap-2.5 px-4 py-3 sm:gap-3 sm:px-5; }
-  .sticky-save-bar {
-    @apply sticky bottom-4 z-20 flex flex-wrap items-center gap-3 px-4 py-3;
-    border-radius: var(--radius-panel);
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  }
-  .divider { border-color: var(--border-line); }
+  .sticky-save-bar { @apply sticky bottom-4 z-20 flex flex-wrap items-center gap-3 px-4 py-3; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)); }
 
-  /* Buttons */
+  /* ── Buttons ── */
   .btn {
-    @apply inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] px-4 text-sm font-semibold transition
-      focus-visible:ring-4 focus-visible:ring-brand-500/25 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45;
+    @apply inline-flex shrink-0 select-none items-center justify-center gap-2 rounded-[var(--radius-control)] border-2 border-transparent px-4 text-center text-base font-semibold leading-tight no-underline;
+    min-height: 2.75rem;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
   }
-  .btn-sm { @apply h-8 gap-1.5 rounded-[0.625rem] px-3 text-[13px]; }
-  .btn-lg { @apply h-12 px-6 text-base; }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; }
+  .btn-sm { @apply gap-1.5 rounded-[0.625rem] px-3 text-sm; min-height: 2.25rem; }
+  .btn-lg { @apply px-6 text-lg; min-height: 3.5rem; }
   .btn-block { @apply w-full; }
-  .btn-primary { @apply shadow-[0_1px_2px_rgb(15_23_42/0.2),inset_0_1px_0_rgb(255_255_255/0.12)]; background-color: var(--btn-primary-bg); color: var(--btn-primary-text); }
-  .btn-primary:hover { background-color: var(--btn-primary-bg-hover); }
-  .btn-brand { @apply bg-brand-700 text-white shadow-[0_1px_2px_rgb(3_152_85/0.3),inset_0_1px_0_rgb(255_255_255/0.18)] hover:bg-[#065f46]; }
-  .btn-danger { @apply bg-red-600 text-white shadow-[0_1px_2px_rgb(220_38_38/0.3),inset_0_1px_0_rgb(255_255_255/0.15)] hover:bg-red-700; }
-  .btn-glass { @apply border backdrop-blur-xl shadow-[0_1px_2px_rgb(15_23_42/0.06),inset_0_1px_0_rgb(255_255_255/0.9)]; border-color: var(--border-soft); background-color: var(--surface-strong); background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%); color: var(--text); }
-  .btn-glass:hover { background-color: var(--surface-field-focus); }
-  .btn-ghost { color: var(--text-muted); }
-  .btn-ghost:hover { background-color: var(--hover-wash); color: var(--text-strong); }
-  .btn-soft-brand { @apply border border-brand-500/25; background-color: var(--brand-soft-bg); color: var(--brand-text); }
-  .btn-soft-brand:hover { filter: brightness(1.06); }
+  .btn-primary, .btn-brand { background-color: var(--brand); color: var(--on-brand); }
+  .btn-primary:hover, .btn-brand:hover { background-color: var(--brand-press); }
+  .btn-mango { background-color: var(--mango); color: var(--on-mango); }
+  .btn-mango:hover { background-color: var(--mango-press); }
+  .btn-danger { background-color: #b8231c; color: #fff; }
+  .btn-danger:hover { background-color: #97190f; }
+  .btn-outline { border-color: var(--edge); background-color: var(--paper); color: var(--ink); }
+  .btn-outline:hover { border-color: var(--brand); background-color: var(--brand-tint); }
+  .btn-ghost { color: var(--ink-2); }
+  .btn-ghost:hover { background-color: var(--brand-tint); color: var(--ink); }
+  .btn-soft { background-color: var(--brand-tint); color: var(--brand); }
+  .btn-soft:hover { border-color: var(--brand); }
+  .btn-cloth { border-color: rgb(255 255 255 / 0.55); color: var(--on-cloth); }
+  .btn-cloth:hover { background-color: rgb(255 255 255 / 0.14); border-color: #fff; }
 
-  /* Fields */
-  .field-label { @apply mb-1.5 block text-[13px] font-medium; color: var(--text-muted); }
+  /* Small round-ended buttons (copy, open, row actions) */
+  .chip {
+    @apply inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 border-edge bg-paper px-3 text-sm font-semibold text-ink no-underline;
+    min-height: 2.25rem;
+    transition: background-color 0.15s, border-color 0.15s;
+  }
+  .chip:hover { border-color: var(--brand); background-color: var(--brand-tint); }
+  .chip:disabled { opacity: 0.5; }
+  .chip-brand { border-color: var(--brand); background-color: var(--brand); color: var(--on-brand); }
+  .chip-brand:hover { border-color: var(--brand-press); background-color: var(--brand-press); }
+  .chip-done { border-color: transparent; background-color: var(--ok-tint); color: var(--ok); }
+  .chip-cloth { border-color: rgb(255 255 255 / 0.5); background-color: transparent; color: var(--on-cloth); min-height: 2.75rem; }
+  .chip-cloth:hover { border-color: #fff; background-color: rgb(255 255 255 / 0.14); }
+
+  /* ── Fields ── */
+  .field-label { @apply mb-1.5 block text-base font-semibold text-ink; }
+  .field-hint { @apply mb-2 block text-sm text-ink-2; }
   .field {
-    /* 16px base font: stops iOS Safari auto-zooming the page when a field is focused */
-    @apply block h-11 w-full min-w-0 rounded-[var(--radius-control)] border px-3.5 text-base
-      shadow-[inset_0_1px_2px_rgb(15_23_42/0.05)] backdrop-blur-xl transition;
-    border-color: var(--border-input);
-    background-color: var(--surface-field);
-    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
-    color: var(--text-strong);
+    @apply block w-full min-w-0 rounded-[var(--radius-control)] border-2 border-edge bg-paper px-3.5 text-lg text-ink;
+    height: 3.25rem;
+    transition: border-color 0.15s, box-shadow 0.15s;
   }
-  .field::placeholder { color: var(--text-faint); }
-  .field:focus { border-color: rgb(18 183 106 / 0.6); background-color: var(--surface-field-focus); outline: none; box-shadow: 0 0 0 4px rgb(18 183 106 / 0.25); }
+  .field::placeholder { color: var(--ink-3); opacity: 1; }
+  .field:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 26%, transparent); }
+  .field[aria-invalid="true"] { border-color: var(--bad); }
+  .field:disabled { opacity: 0.55; }
+  .field[readonly] { @apply cursor-default bg-well text-ink-2; }
   textarea.field { @apply h-auto py-3 leading-relaxed; }
-  select.field { @apply appearance-none pr-10; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.6' d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; }
+  select.field { @apply appearance-none pr-11; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none'%3E%3Cpath stroke='%237f88ae' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.4' d='m1.5 1.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; }
+  .field-error { @apply mt-2 flex items-start gap-1.5 text-base font-semibold text-bad; }
+  /* dense admin forms */
+  .dense .field { height: 2.75rem; font-size: 1rem; }
+  .dense textarea.field { height: auto; }
+  .dense .field-label { @apply text-sm; }
 
-  /* Tabs (segmented) */
-  .segmented {
-    @apply inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl p-1 backdrop-blur-2xl backdrop-saturate-[1.8];
-    border: 1px solid var(--border-soft);
-    background-color: var(--surface);
-    background-image: linear-gradient(180deg, var(--glass-hi), transparent 55%);
-    box-shadow: var(--shadow-pop);
-    scrollbar-width: none;
+  /* One-tap answers */
+  .choice {
+    @apply flex min-w-0 select-none items-center justify-center gap-2 rounded-[var(--radius-control)] border-2 border-edge bg-paper px-2 text-lg font-semibold text-ink;
+    min-height: 3.5rem;
+    transition: background-color 0.12s, border-color 0.12s;
   }
-  .segmented::-webkit-scrollbar { display: none; }
-  .segment { @apply inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium capitalize transition; color: var(--text-muted); }
-  .segment:hover { color: var(--text-strong); }
-  .segment[aria-current="page"] { background-color: var(--surface-strong); color: var(--text-strong); box-shadow: var(--shadow-pop); }
+  .choice:hover { border-color: var(--brand); background-color: var(--brand-tint); }
+  .choice[aria-checked="true"] { border-color: var(--brand); background-color: var(--brand); color: var(--on-brand); }
+  [aria-invalid="true"] > .choice:not([aria-checked="true"]) { border-color: var(--bad); }
 
-  /* Liquid glass chips – WhatsApp Send / Send all for each scan point */
-  .liquid {
-    @apply inline-flex h-7 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold
-      backdrop-blur-2xl backdrop-saturate-[1.8] transition duration-200 hover:-translate-y-px active:translate-y-0 active:scale-[0.97]
-      focus-visible:ring-4 focus-visible:ring-brand-500/25 disabled:pointer-events-none disabled:opacity-45;
-    border: 1px solid var(--border-soft);
-    color: var(--text);
-    background: linear-gradient(180deg, var(--surface-strong) 0%, var(--surface-inset) 55%), linear-gradient(180deg, var(--surface-strong), var(--surface-inset));
-    box-shadow: var(--shadow-pop), 0 1px 2px rgb(15 23 42 / 0.06);
-  }
-  /* hover lift only where a real hover exists (no sticky hover states on touch) */
-  @media (hover: hover) {
-    .liquid:hover { box-shadow: inset 0 1px 0 rgb(255 255 255), inset 0 -1px 0 rgb(15 23 42 / 0.05), 0 2px 4px rgb(15 23 42 / 0.08), 0 10px 22px -10px rgb(15 23 42 / 0.4); }
-    .liquid-brand:hover { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 2px 4px rgb(3 152 85 / 0.35), 0 12px 24px -10px rgb(3 152 85 / 0.75); }
-  }
-  .liquid-brand {
-    @apply border-white/40 text-white;
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.38) 0%, rgb(255 255 255 / 0) 55%), linear-gradient(180deg, rgb(22 196 117 / 0.95), rgb(3 152 85 / 0.95));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), inset 0 -1px 0 rgb(0 0 0 / 0.08), 0 1px 2px rgb(3 152 85 / 0.35), 0 8px 18px -8px rgb(3 152 85 / 0.65);
-  }
-  .liquid-done {
-    @apply border-brand-500/25;
-    color: var(--brand-text);
-    background-color: var(--brand-soft-bg);
-  }
-  .liquid-count { @apply -mr-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold tabular-nums shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_1px_2px_rgb(3_152_85/0.25)]; background-color: var(--surface-strong); color: var(--brand-text); }
-  .liquid-tray {
-    @apply inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl p-1.5 backdrop-blur-2xl backdrop-saturate-[1.8];
-    border: 1px solid var(--border-soft);
-    background-color: var(--surface-inset);
-    box-shadow: var(--shadow-pop);
-  }
+  /* ── Tabs ── */
+  .tabs { @apply inline-flex max-w-full flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-line bg-well p-1; }
+  .tab { @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[0.55rem] px-3.5 text-sm font-semibold text-ink-2; min-height: 2.5rem; }
+  .tab:hover { color: var(--ink); background-color: var(--brand-tint); }
+  .tab[aria-current="page"], .tab[aria-selected="true"], .tab[aria-pressed="true"] { background-color: var(--brand); color: var(--on-brand); }
 
-  /* Advertisement poster change: covered crossfade — the outgoing poster stays in place and fades
-     out underneath while the incoming one drifts in above it, so the banner is never blank/white. */
-  .ad-enter { animation: ad-enter-crossfade 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  .ad-exit { animation: ad-exit-crossfade 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
-  @media (prefers-reduced-motion: reduce) { .ad-enter, .ad-exit { animation: none; } }
-
-  /* Pills & status */
-  .pill { @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium leading-5; }
-  .pill-on { background-color: var(--brand-soft-bg); color: var(--brand-text); }
-  .pill-off { background-color: var(--hover-wash); color: var(--text-muted); }
+  /* ── Status ── */
+  .pill { @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold leading-5; }
+  .pill-on { background-color: var(--ok-tint); color: var(--ok); }
+  .pill-off { background-color: var(--well); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .pill-bad { background-color: var(--bad-tint); color: var(--bad); }
   .dot { @apply inline-block h-2.5 w-2.5 shrink-0 rounded-full; }
+  .eyebrow { @apply text-sm font-semibold text-ink-2; }
+  .notice { @apply flex items-start gap-2.5 rounded-[var(--radius-control)] border-l-4 px-3.5 py-3 text-base leading-snug; }
+  .notice-error { border-color: var(--bad); background-color: var(--bad-tint); color: var(--bad); }
+  .notice-warn { border-color: var(--warn); background-color: var(--warn-tint); color: var(--warn); }
+  .notice-ok { border-color: var(--ok); background-color: var(--ok-tint); color: var(--ok); }
+  .notice-info { border-color: var(--brand); background-color: var(--brand-tint); color: var(--ink); }
 
-  /* Tables */
+  /* ── Tables ── */
   .table { @apply w-full border-separate border-spacing-0 text-left text-sm; }
-  .table th { @apply sticky top-0 z-10 whitespace-nowrap border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide backdrop-blur-xl; border-color: var(--border-line); background-color: var(--surface-strong); color: var(--text-muted); }
-  .table td { @apply border-b px-4 py-3 align-middle; border-color: var(--border-line); }
-  .table tbody tr { @apply transition-colors; }
-  .table tbody tr:hover { background-color: var(--hover-wash); }
+  .table th { @apply sticky top-0 z-10 whitespace-nowrap border-b border-line bg-well px-4 py-3 text-sm font-semibold text-ink-2; }
+  .table td { @apply border-b border-line px-4 py-3 align-middle; }
+  .table tbody tr:hover { background-color: var(--well); }
   .table tbody tr:last-child td { @apply border-b-0; }
+  .cell-label { @apply text-xs font-semibold text-ink-3 md:hidden; } /* on a phone there are no column headings */
+  /* On a phone each row becomes a card, so nothing is cut off at the side */
+  @media (max-width: 767px) {
+    .table-cards, .table-cards > tbody { display: block; min-width: 0 !important; width: 100%; }
+    .table-cards > colgroup, .table-cards > thead { display: none; }
+    .table-cards > tbody > tr { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 0.25rem 0.75rem; padding: 1rem; border-bottom: 1px solid var(--line); }
+    .table-cards > tbody > tr > td { display: block; border: 0; padding: 0; grid-column: 2 / -1; }
+    .table-cards > tbody > tr > td:first-child { grid-column: 1; grid-row: 1 / span 8; padding-top: 0.2rem; }
+    .table-cards > tbody > tr > td.half-l { grid-column: 2; padding-top: 0.5rem; }
+    .table-cards > tbody > tr > td.half-r { grid-column: 3; padding-top: 0.5rem; }
+    .table-cards > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  }
 
-  /* Notices */
-  .notice { @apply flex items-start gap-2 rounded-[var(--radius-control)] px-3.5 py-2.5 text-sm leading-snug; }
-  .notice-error { @apply border border-red-500/20; background-color: var(--notice-error-bg); color: var(--notice-error-text); }
-  .notice-warn { @apply border border-amber-500/25; background-color: var(--notice-warn-bg); color: var(--notice-warn-text); }
-  .notice-ok { @apply border border-brand-500/20; background-color: var(--notice-ok-bg); color: var(--notice-ok-text); }
-  .notice-info { @apply border border-sky-500/20; background-color: var(--notice-info-bg); color: var(--notice-info-text); }
+  /* ── Admin side menu ── */
+  .nav-item { @apply flex w-full items-center gap-3 rounded-[var(--radius-control)] px-3 text-left text-base font-medium text-ink-2; min-height: 2.75rem; }
+  @media (min-width: 1024px) { .nav-item { min-height: 2.3rem; } }
+  .nav-item:hover { background-color: var(--brand-tint); color: var(--ink); }
+  .nav-item[aria-current="page"] { background-color: var(--brand); color: var(--on-brand); font-weight: 600; }
 
-  .eyebrow { @apply text-xs font-semibold uppercase tracking-wider; color: var(--text-muted); }
+  /* a login detail with its Copy button */
+  .cred { @apply flex items-center gap-2 rounded-[var(--radius-control)] border-2 border-dashed border-edge bg-well p-1.5 pl-4; }
+
+  /* Skip link: off-screen until reached with the keyboard */
+  .skip-link { @apply fixed z-[100] rounded-[var(--radius-control)] px-4 py-3 text-base font-semibold no-underline; background-color: var(--mango); color: var(--on-mango); left: calc(1rem + env(safe-area-inset-left, 0px)); top: -6rem; }
+  .skip-link:focus-visible { top: calc(1rem + env(safe-area-inset-top, 0px)); }
 }
 
-@media print {
-  .no-print { display: none !important; }
-  body { background: #fff !important; }
-  .glass { backdrop-filter: none !important; box-shadow: none !important; background: #fff !important; }
-}
+/* ── Movement: only where it explains something, and never for people who switched it off ── */
+@keyframes slidein { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes pin-on { 0% { opacity: 0; transform: translateY(-18px) rotate(-3deg); } 60% { transform: translateY(2px) rotate(0.6deg); } 100% { opacity: 1; transform: none; } }
+.pin-on { animation: pin-on 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Sponsor posters: the next one fades in over the last, so the space is never blank */
+@keyframes ad-in { from { opacity: 0; } to { opacity: 1; } }
+.ad-enter { animation: ad-in 0.5s ease both; }
+
+/* Scratch card: asks for attention with a short wiggle, then rests for a few seconds. After the reveal, the
+   Display Products button does the same until it is first tapped. */
+@keyframes scratch-shake { 0%, 16%, 100% { transform: none; } 2%, 8% { transform: translateX(-4px) rotate(-0.5deg); } 5%, 11% { transform: translateX(4px) rotate(0.5deg); } }
+@keyframes scratch-shine { 0%, 60% { transform: translateX(-130%) skewX(-12deg); } 100% { transform: translateX(330%) skewX(-12deg); } }
+.scratch-shake { animation: scratch-shake 5s ease-in-out infinite; }
+.scratch-btn-shake { animation: scratch-shake 4s ease-in-out infinite; }
+.scratch-shimmer-band { animation: scratch-shine 5s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 
-/* Touch devices: primary controls meet the 44px target guideline */
-@media (pointer: coarse) {
-  .btn:not(.btn-sm) { min-height: 2.75rem; }
-  .segment { min-height: 2.75rem; }
-}
+/* Camera screen: always dark, like a camera app, whatever the theme */
+.on-camera { --focus: var(--mango); color: #fff; background: #0b0f2a; }
 
-/* RTL: keep the dropdown arrow on the trailing (left) edge */
-[dir="rtl"] select.field { padding-left: 2.5rem; padding-right: 0.875rem; background-position: left 1rem center; }
-
-/* scan results sliding in at the top of the camera */
-@keyframes slidein {
-  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-
-/* advertisement posters crossfading (both oversized/covering at every moment: no white gap) */
-@keyframes ad-enter-crossfade {
-  from { opacity: 0; transform: translateX(2.5%) scale(1.05); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
-}
-@keyframes ad-exit-crossfade {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(1.02); }
-}
-
-/* Scratch-card attention (runner page): the unscratched foil must be impossible to miss —
-   a shimmer sweeping across the foil, a breathing glow ring around the card, a bobbing
-   "scratch here" hint, twinkling sparkles; after the reveal the same pulse moves to the
-   Display Products button until it is first tapped. All disabled for reduced motion. */
-@keyframes scratch-shimmer {
-  0% { transform: translateX(-130%) skewX(-12deg); }
-  55%, 100% { transform: translateX(330%) skewX(-12deg); }
-}
-@keyframes scratch-glow {
-  0%, 100% { box-shadow: 0 0 0 2px rgb(16 185 129 / 0.45), 0 0 22px 2px rgb(16 185 129 / 0.35), 0 12px 32px -12px rgb(15 23 42 / 0.25); }
-  50% { box-shadow: 0 0 0 4px rgb(16 185 129 / 0.75), 0 0 34px 6px rgb(16 185 129 / 0.5), 0 12px 32px -12px rgb(15 23 42 / 0.25); }
-}
-@keyframes scratch-bob {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-@keyframes scratch-twinkle {
-  0%, 100% { opacity: 0.15; transform: scale(0.8) rotate(0deg); }
-  50% { opacity: 1; transform: scale(1.25) rotate(20deg); }
-}
-@keyframes scratch-btn-pulse {
-  0% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.65); }
-  70% { box-shadow: 0 0 0 12px rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
-  100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0), inset 0 1px 0 rgb(255 255 255 / 0.65); }
-}
-/* Shake attention (replaces device vibration): the card shakes while unscratched; the
-   Display Products button shakes after reveal until first tapped. Small amplitude so it
-   reads as "look here", not an error. */
-@keyframes scratch-shake {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  12% { transform: translateX(-3px) rotate(-0.5deg); }
-  25% { transform: translateX(3px) rotate(0.5deg); }
-  38% { transform: translateX(-2px) rotate(-0.35deg); }
-  51% { transform: translateX(2px) rotate(0.35deg); }
-  64% { transform: translateX(-1px) rotate(-0.15deg); }
-  77% { transform: translateX(1px) rotate(0.15deg); }
-}
-@keyframes scratch-shake-sm {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  15% { transform: translateX(-2px) rotate(-0.6deg); }
-  30% { transform: translateX(2px) rotate(0.6deg); }
-  45% { transform: translateX(-1.5px) rotate(-0.4deg); }
-  60% { transform: translateX(1.5px) rotate(0.4deg); }
-  75% { transform: translateX(-1px) rotate(-0.2deg); }
-}
-.scratch-shimmer-band { animation: scratch-shimmer 2.8s ease-in-out infinite; }
-.scratch-glow { animation: scratch-glow 1.9s ease-in-out infinite; }
-.scratch-hint-bob { animation: scratch-bob 1.4s ease-in-out infinite; }
-.scratch-sparkle { animation: scratch-twinkle 1.8s ease-in-out infinite; }
-.scratch-btn-pulse { animation: scratch-btn-pulse 1.6s ease-out infinite; }
-.scratch-shake { animation: scratch-shake 0.95s ease-in-out infinite, scratch-glow 1.9s ease-in-out infinite; }
-.scratch-btn-shake { animation: scratch-shake-sm 0.8s ease-in-out infinite, scratch-btn-pulse 1.6s ease-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .scratch-shimmer-band, .scratch-glow, .scratch-hint-bob, .scratch-sparkle, .scratch-btn-pulse, .scratch-shake, .scratch-btn-shake { animation: none !important; }
-}
-
-@layer components {
-  /* Runner pages: one-tap choices (T-shirt size, running experience) */
-  .choice {
-    @apply flex h-12 min-w-0 select-none items-center justify-center rounded-[var(--radius-control)] border px-2 text-sm font-semibold transition
-      focus-visible:ring-4 focus-visible:ring-brand-500/25 active:scale-[0.98];
-    border-color: var(--border-input);
-    background-color: var(--surface-field);
-    color: var(--text);
-  }
-  .choice:hover { background-color: var(--surface-strong); }
-  .choice[aria-checked="true"] {
-    @apply border-transparent text-white;
-    background: linear-gradient(180deg, rgb(255 255 255 / 0.3) 0%, rgb(255 255 255 / 0) 55%), linear-gradient(180deg, rgb(16 185 129), rgb(2 122 72));
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 1px 2px rgb(3 152 85 / 0.35), 0 8px 18px -8px rgb(3 152 85 / 0.6);
-  }
-  .field[readonly] { @apply cursor-default; background-color: var(--surface-inset); color: var(--text-muted); }
-  .field-error { @apply mt-1.5 block text-xs font-medium; color: var(--danger-text); }
-  /* a credential with its Copy button */
-  .cred {
-    @apply flex items-center gap-2 rounded-2xl p-1.5 pl-4;
-    border: 1px solid var(--border-soft);
-    background-color: var(--surface-strong);
-    box-shadow: var(--shadow-pop);
-  }
-
-  /* Skip link: hidden off-screen until keyboard-focused, then pinned top-left */
-  .skip-link {
-    @apply fixed z-[100] rounded-[var(--radius-control)] px-4 py-2.5 text-sm font-semibold no-underline;
-    background-color: var(--btn-primary-bg);
-    color: var(--btn-primary-text);
-    left: calc(1rem + env(safe-area-inset-left, 0px));
-    top: -5rem;
-    transition: top 0.15s ease-out;
-  }
-  .skip-link:focus-visible { top: calc(1rem + env(safe-area-inset-top, 0px)); }
-}
-
-/* ── Smooth theme switches (the global reduced-motion rule above still disables these) ── */
-body, .glass, .glass-inset, .glass-dark, .segmented, .segment, .liquid, .choice, .cred, .table th, .table td {
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
-}
-
-/* ── Dark-mode remap for inline Tailwind utilities used across screens ──
-   Unlayered on purpose: it beats the utilities layer. Plain bg-white is deliberately NOT remapped –
-   barcode boxes, QR codes and paper previews must stay white in both themes so they scan/print correctly. */
-[data-theme="dark"] [class~="text-slate-900"] { color: var(--text-strong); }
-[data-theme="dark"] [class~="text-slate-800"] { color: var(--text); }
-[data-theme="dark"] [class~="text-slate-700"] { color: #cbd5e1; }
-[data-theme="dark"] [class~="text-slate-600"] { color: var(--text-muted); }
-[data-theme="dark"] [class~="text-slate-500"] { color: var(--text-faint); }
-[data-theme="dark"] [class~="text-slate-400"] { color: var(--text-faint); }
-[data-theme="dark"] [class~="text-brand-700"] { color: var(--brand-text); }
-[data-theme="dark"] [class~="text-brand-600"] { color: var(--brand-text); }
-[data-theme="dark"] [class~="text-red-600"] { color: var(--danger-text); }
-[data-theme="dark"] [class~="text-red-700"] { color: #fca5a5; }
-[data-theme="dark"] [class~="text-amber-700"] { color: #fbbf24; }
-[data-theme="dark"] [class~="text-amber-800"] { color: #fcd34d; }
-[data-theme="dark"] [class~="text-sky-800"] { color: #7dd3fc; }
-[data-theme="dark"] [class~="bg-white/50"], [data-theme="dark"] [class~="bg-white/55"],
-[data-theme="dark"] [class~="bg-white/60"], [data-theme="dark"] [class~="bg-white/70"],
-[data-theme="dark"] [class~="bg-white/75"], [data-theme="dark"] [class~="bg-white/80"],
-[data-theme="dark"] [class~="bg-white/90"] { background-color: var(--surface-strong); }
-[data-theme="dark"] [class~="hover:bg-white/80"]:hover, [data-theme="dark"] [class~="hover:bg-white/90"]:hover { background-color: var(--surface-field-focus); }
-[data-theme="dark"] [class~="bg-brand-50"], [data-theme="dark"] [class~="bg-brand-50/60"],
-[data-theme="dark"] [class~="bg-brand-50/70"], [data-theme="dark"] [class~="bg-brand-50/80"],
-[data-theme="dark"] [class~="bg-brand-100"], [data-theme="dark"] [class~="bg-brand-100/80"] { background-color: var(--brand-soft-bg); }
-[data-theme="dark"] [class~="bg-red-50"], [data-theme="dark"] [class~="bg-red-50/80"] { background-color: rgb(127 29 29 / 0.3); }
-[data-theme="dark"] [class~="border-slate-900/10"], [data-theme="dark"] [class~="border-slate-900/15"],
-[data-theme="dark"] [class~="border-slate-900/[0.07]"], [data-theme="dark"] [class~="border-slate-900/[0.05]"] { border-color: rgb(255 255 255 / 0.12); }
-[data-theme="dark"] [class~="border-slate-300"] { border-color: rgb(255 255 255 / 0.2); }
-[data-theme="dark"] [class~="placeholder:text-slate-400"]::placeholder { color: var(--text-faint); }
-[data-theme="dark"] .field-label { color: var(--text-muted); }
-
-/* ── Volunteer screens ──
-   They follow the same theme (light glass on the light field, dark glass on dark). The camera viewfinder
-   area itself stays dark-on-video like native camera apps: .vol-on-dark elements keep light text there. */
-.vol-bg {
-  background-color: var(--bg-app);
-  background-image:
-    radial-gradient(40rem 30rem at 10% -10%, var(--vol-glow-a), transparent 60%),
-    radial-gradient(36rem 28rem at 110% 110%, var(--vol-glow-b), transparent 60%);
-}
-.vol-root { color: var(--text-strong); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-white"] { color: var(--text-strong); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-white/70"] { color: var(--text-muted); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-slate-200"] { color: var(--text); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-slate-300"] { color: var(--text-muted); }
-:root:not([data-theme="dark"]) .vol-root [class~="border-white/10"],
-:root:not([data-theme="dark"]) .vol-root [class~="border-white/15"],
-:root:not([data-theme="dark"]) .vol-root [class~="border-white/20"],
-:root:not([data-theme="dark"]) .vol-root [class~="border-white/25"] { border-color: rgb(15 23 42 / 0.14); }
-:root:not([data-theme="dark"]) .vol-root [class*="bg-white/"] { background-color: rgb(15 23 42 / 0.05); }
-:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/40"]::placeholder,
-:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/50"]::placeholder,
-:root:not([data-theme="dark"]) .vol-root [class~="placeholder:text-white/35"]::placeholder { color: var(--text-faint); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-slate-100"] { color: var(--text); }
-:root:not([data-theme="dark"]) .vol-root [class~="text-emerald-300"] { color: #047857; }
-:root:not([data-theme="dark"]) .vol-root [class~="text-amber-300"] { color: #b45309; }
-:root:not([data-theme="dark"]) .vol-root [class~="text-red-300"] { color: #dc2626; }
-/* exceptions: text sitting on the camera video stays light in both themes */
-:root:not([data-theme="dark"]) .vol-root .vol-camera .vol-on-dark { color: rgb(255 255 255 / 0.75); }
-
-/* ── Print stays light whatever the screen theme ── */
+/* ── Print: always black on white ── */
 @media print {
-  :root { color-scheme: light; }
-  body { background: #fff !important; }
-  .glass, .glass-inset, .glass-dark, .segmented, .liquid-tray, .cred { background: #fff !important; backdrop-filter: none !important; }
-  .field, .btn-glass, .segment[aria-current="page"] { background: #fff !important; }
-  .notice-error, .notice-warn, .notice-ok, .notice-info { background: #fff !important; }
-  [data-theme="dark"] [class~="text-slate-900"] { color: #0f172a !important; }
-  [data-theme="dark"] [class~="text-slate-800"] { color: #1e293b !important; }
-  [data-theme="dark"] [class~="text-slate-700"] { color: #334155 !important; }
-  [data-theme="dark"] [class~="text-slate-600"] { color: #475569 !important; }
-  [data-theme="dark"] [class~="text-slate-500"], [data-theme="dark"] [class~="text-slate-400"] { color: #64748b !important; }
-  [data-theme="dark"] [class~="text-brand-700"], [data-theme="dark"] [class~="text-brand-600"] { color: #027a48 !important; }
-  [data-theme="dark"] [class~="text-red-600"] { color: #dc2626 !important; }
-  [data-theme="dark"] [class~="text-red-700"] { color: #b91c1c !important; }
-  [data-theme="dark"] [class~="text-amber-700"] { color: #b45309 !important; }
-  [data-theme="dark"] [class~="bg-white/50"], [data-theme="dark"] [class~="bg-white/55"],
-  [data-theme="dark"] [class~="bg-white/60"], [data-theme="dark"] [class~="bg-white/70"],
-  [data-theme="dark"] [class~="bg-white/75"], [data-theme="dark"] [class~="bg-white/80"],
-  [data-theme="dark"] [class~="bg-white/90"] { background-color: #fff !important; }
+  :root, [data-theme="dark"] { color-scheme: light; --ground: #fff; --paper: #fff; --well: #fff; --ink: #000; --ink-2: #333; --ink-3: #444; --line: #bbb; --edge: #888; --brand: #222f8a; --shade: none; }
+  .no-print { display: none !important; }
+  .bib { filter: none; }
 }

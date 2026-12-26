@@ -10,8 +10,8 @@
 2. **Camera mode:** zxing-WASM reads many QRs per frame (legacy Code-128 passes also decode).
    Codes queue into batched `POST /api/scan/batch` requests — the camera never pauses. The same
    code held in view is de-duplicated for 4s.
-3. **Manual mode:** type/paste a code and submit (same pipeline).
-4. **Bulk mode:** paste/upload up to 100,000 codes; scanned server-side in order, in chunks,
+3. **By hand:** type the code, the bib number or the runner's full **phone number** – for someone without their phone or QR code.
+4. **List of codes** (*Scan a list of codes instead*): paste/upload up to 100,000 codes; scanned server-side in order, in chunks,
    with a progress bar and a problems list. The batch persists with **one** coalesced write
    (see capacity.md).
 5. Every scan ends in a banner + beep/vibration:
@@ -19,7 +19,8 @@
      (if printing is on); check-out issues the certificate and prints it. Banner shows time,
      runner name, and (check-in) T-shirt size.
    - 🟠 **Amber** — already done here (shows when it was issued).
-   - 🔴 **Red** — blocked runner, wrong order ("Entry Not Made" / "X not done yet"), removed
+   - 🔴 **Red** — not saved (no connection: scan again – held in front of the camera it is tried again by itself; if the
+     first try did count, the volunteer then sees its green, not amber), blocked runner, wrong order ("Entry Not Made" / "X not done yet"), removed
      point, or invalid QR (also: server returned no result for a code → "scan again" prompt).
 6. If the session dies mid-scan (401/403), scanning stops with a persistent
    **"Session ended — sign in again"** banner instead of silently discarding scans; queued

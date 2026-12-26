@@ -3,7 +3,7 @@
 > **Living document.** Architecture, storage, networking, and deployment facts for the whole project.
 > **Update rule:** every change that touches routes, storage, env vars, external services, deployment,
 > or data flow must update this file in the same commit (see `AGENTS.md`).
-> Last updated: 18 Dec 2026 (Vercel+Supabase+Blob hosting; migrated from Neon; dynamic live updates; admin bootstrap; storage/secrets hardening).
+> Last updated: 26 Dec 2026 (UI rebuilt for all ages – see §5.1; hosted merge keeps every scan; sign-up speed; desk-account and staff-login hardening; runs on Windows).
 
 ---
 
@@ -50,8 +50,9 @@ so Vercel Logs identify the winning connection at a glance. Otherwise the local 
 Both expose the same in-memory `Db` contract (`server/postgresDb.ts` vs `server/db.ts`).
 
 **Supabase concurrency:** the whole schema is one version-checked JSON document (`runpass_state`).
-Saves are compare-and-swap on `version`; on conflict the writer reloads, merges (append-only lists
-by id, participant patches field-wise, scalar blocks last-write-wins) and retries. The Vercel
+Saves are compare-and-swap on `version`; on conflict the writer reloads, merges (every list record by
+record and field by field against the common base, settings blocks three-way) and tries again – up to 20
+times with short random pauses, because in a rush the same save can lose several times in a row. The Vercel
 entrypoint calls `beginRequest()` before each request to refresh a stale warm instance.
 **Deletions use tombstones** (`tombstones: {users, advertisements, participants, duplicates}`):
 every remove records the id, and merges strip tombstoned ids from all lists — so a stale warm
@@ -140,8 +141,9 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   `regEyebrowSize` px 10–36 with A−/slider/A+ controls; empty/0 falls back to
   "<regHeading> · Registration" at the default eyebrow size). Served via `GET /api/event`.
 - **Scratch-card attention:** while unscratched, the foil gets a shimmer sweep, sparkles, a
-  shaking + glowing card, and a bobbing "👆 Scratch here to reveal" chip; after reveal the
-  shake moves to Display Products until first tapped (all off under `prefers-reduced-motion`).
+  shaking + glowing card, and a hint; after reveal the shake moves to Display Products until first
+  tapped (all off under `prefers-reduced-motion`). Since 26 Dec it wiggles briefly and rests (no glow), and
+  “Open it for me” reveals it without scratching (keyboard, shaky hands).
 - **Certificate cursive font:** stack is `'Cattalague', 'Great Vibes', cursive` —
   `server/fonts/Cattalague.ttf` (Basnistudio, via 1001Fonts; bundled with its EULA as
   `Cattalague-EULA.txt` — free for personal/non-commercial use incl. charity/non-profit event
@@ -198,6 +200,59 @@ Admin → Share link now renders the stable domain links + QR posters directly.
   separate browser profile/incognito for that.) Regression tests: `tests/multi-login.spec.ts`,
   `tests/admin-updates.spec.ts`.
 
+**26 Dec 2026 — reliability fixes found while rebuilding the UI** (each has a regression test in
+`tests/server-rules.spec.ts` / `tests/merge-schemas.spec.ts` / `tests/simple-ui.spec.ts`):
+
+- **Hosted: simultaneous scans lost check-ins.** When two server instances saved at the same moment, the merge took
+  the *other* instance's copy of every record both had – so a check-in made on ours vanished although the volunteer
+  saw green (same for disabling an account, switching an ad off, print-job status). Lists are now merged record by
+  record and field by field against the common base (`mergeList` / `mergeRecord` in `server/postgresDb.ts`). A runner
+  scanned at two desks at once: the scan saved first counts. Two runners given the **same next bib number** by two
+  desks: the second one moves to the next free number (page, message and waiting label follow).
+- **Hosted: a save no longer gives up after 4 lost races.** Simulated rush with 5 servers and 10 desks: 18 % of the scans
+  ran out of tries before, none now (numbers in docs/capacity.md §5b). If a scan still cannot be saved, the desk hears it
+  (503 “Not saved – please scan again”) – it is never shown as done.
+- **Hosted: texts Postgres cannot store.** A long text cut at its limit can end in half an emoji; Postgres (`jsonb`) refuses
+  a document with one in it. Such characters are left out before saving (`storable` in `server/postgresDb.ts`).
+- **Hosted: the order of fields is not a change.** Postgres hands objects back with their fields in another order, so comparing
+  their JSON text was wrong: a print job an admin had removed could come back, and two servers gave one certificate two picture
+  versions. `jsonEq` and `pictureKey` ignore the order; the test database in `tests/server-rules.spec.ts` does what Postgres does.
+- **Weak signal at the desk:** when a scan counted but its answer got lost, scanning again said “Already issued” – about a
+  runner with nothing in their hands. The phone now tells the server which codes it got no answer for, and the volunteer
+  who made that scan gets its green (`unanswered` in `scanBatch`; same volunteer, two minutes at most).
+- **Hosted: sign-ups on two servers within the same seconds** could give two runners one username, or one phone number two
+  passes. The one saved first stands (`settleSignUps`): a taken username moves to the next number *before* the runner is
+  told, a repeated phone number becomes a duplicate attempt. Same idea for a double-tapped order (`settleOrders`).
+- **Hosted: `/api/revision` uses the document version** (`docVersion`), not the per-instance counter, so open pages
+  neither miss changes nor reload for nothing.
+- **Sign-up time no longer grows with the number of runners.** Each new password was compared with every runner’s hash
+  (5 s per sign-up at 2 000 runners, and endless once all 90 000 numbers were used). Passwords are simply random now;
+  a login is always username/phone + password with the 5-tries lock.
+- **Double sign-ups:** the phone check and the save run in one step again (a message translation could slip in between:
+  same phone twice, same username for several runners).
+- **A slow translator no longer holds up a sign-up:** with an edited English registration message and no Tamil/Hindi text yet,
+  a runner waited up to 18 s while the translation services were down. Now 2.5 s at most, then English until it is there.
+- **Default desk accounts** (`volunteer1/2`, `vendor1`) are created only together with the first admin of a *local*
+  setup, never on a hosted site, and an account an admin removed stays removed. Admin → Share links lists accounts that
+  still have a default password.
+- **Staff sign-in is throttled:** 8 wrong passwords in a row for one account from one address → 5 minutes’ wait there
+  (429), plus the per-minute login limit. Counted per address, so nobody can lock an admin out from elsewhere.
+- **Default-password check** (Share links) runs on the hashing threads; it used to stop the whole server for a moment.
+- **Phone numbers:** a pasted `+91 98400 12345` became `9198400123` in the form (valid-looking, wrong). The rules live in
+  `shared/phone.ts`, used by browser and server.
+- **Windows:** the API exited silently (path check with `/` only) and the launchers called `npx`/`open`; all start now.
+- **Admin → Scan points:** the list is fetched again every few seconds, and each time a number that was just being typed in
+  “How many scan points?” was wiped (and changes made elsewhere were never followed). Now an unchanged list touches nothing.
+- **Log out on a shared phone:** news that arrived in the same moment put the saved pass back on the phone. A pass asked for
+  before the log-out is no longer written after it (`src/offlinePass.ts`, `leaving` in `RunnerHome.tsx`).
+- **Hosted: the name was in the wrong place on the certificate a runner sees on their page.** Without drawing threads
+  (Vercel) `renderPool.ts` answered with the size of the cut-out strip instead of the whole sheet, and the page places
+  the strip by that size. Downloads and prints were right. Test: `tests/certificate.spec.ts` ("hosted: …").
+- **Many tabs open on the computer running RunPass:** from about the sixth tab on, the next page never loaded: every tab,
+  also those in the background, held one or two of the browser’s six connections. Now only the tab on screen does (§5).
+- **Phone taken out of the pocket:** the page checks for news at once; the bib number could take up to 30 s to appear.
+- **Language files** are revalidated (`no-cache`, cached copy only when offline): `force-cache` kept old dictionaries.
+
 ## 3. Architecture at a glance
 
 ```
@@ -251,7 +306,10 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   │                        FirebaseDataService = stub (not connected)
 │   ├── i18n.tsx / i18nRuntime.ts   Language picker + dictionary translator
 │   ├── theme.tsx            System Light/Dark only (no in-app toggle)
-│   └── index.css            Liquid-glass design tokens/components, dark remap layer
+│   ├── textSize.tsx         “A+” text size button (normal / large / largest, kept per device)
+│   ├── certificateEngine.ts The certificate’s text engine in the browser (editor only)
+│   ├── offlinePass.ts       The runner’s own pass kept on their phone (Cache Storage, served by sw.js offline)
+│   └── index.css            Design tokens + components (bib, cloth, stitch, buttons, fields; light/dark) – see §5.1
 ├── server/                  Express 5 API (TypeScript, run with tsx)
 │   ├── index.ts             App wiring, public/auth/scan routes, admin router, static dist
 │   ├── runner.ts            Runner auth + /me, bib/QR/certificate images, push, SSE
@@ -263,10 +321,12 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 │   ├── neonDb.ts / migrate-neon-to-supabase.ts  Legacy Neon reader + one-time migration
 │   ├── translate.ts         Auto-translation (MyMemory → Google fallback)
 │   ├── print.ts / printLayout.ts / pictureCache.ts   Print jobs, label/certificate rendering
+│   ├── certificate.ts       Certificate: a runner’s details, pictures on it, routes (§5.2)
 │   ├── runnerImages.ts / barcodeImage.ts             Bib/certificate/QR pictures
 │   ├── hashPool.ts / webpush.ts / sheetBackup.ts     Password hashing (worker threads), Web Push, Sheet webhook
-│   └── fonts/               Noto Sans subset TTFs (bib/certificate rendering, SIL OFL)
-├── shared/                  Code shared by frontend+backend: types.ts, messages.ts, print.ts
+│   └── fonts/               Noto Sans subset TTFs (bib/certificate rendering, SIL OFL); certificate/ = its letters
+├── shared/                  Code shared by frontend+backend: types.ts, messages.ts, print.ts, phone.ts, runTime.ts,
+│                            certificate.ts (model, drawing, checks), certText.ts, certDrawings.ts, certSamples.ts
 ├── public/                  PWA manifests, icons, sw.js, i18n dictionaries (ta.json, hi.json)
 ├── print-agent/             Standalone agent (can run on the printer PC): polls server, prints via CUPS/USB
 ├── scripts/                 app.mjs (supervisor), phone.mjs (LAN HTTPS Vite)
@@ -296,19 +356,27 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
   (`COOKIE_SECURE=1` forces locally). Ad links normalized to absolute `https://` on save/serve.
 - **Admin bootstrap:** `ADMIN_USERNAME`/`ADMIN_PASS` (aliases `ADMIN_USER`, `ADMIN_PASSWORD`, `ADMIN_PWD`;
   values trimmed) create the named admin on first boot in both hosted and local modes, plus
-  `volunteer1/2` + `vendor1` defaults; existing passwords are never overwritten. Hosted
+  – on a local setup only – `volunteer1/2` + `vendor1` defaults once; existing passwords are never overwritten. Hosted
   (`api/index.ts`) re-runs it idempotently per request until the admin exists, so a stale warm
   instance can’t lose the account. Presence-only `[bootstrap] env check` logging (no values).
-- **Registrations list is static:** Admin loads participants/duplicates **once** (no polling) and
-  refreshes only via the **↻ Refresh** button (with a “Loaded HH:MM:SS” stamp); totals/badges reflect
-  the last load. Block/remove still update instantly in-row, then reload once. (Printer’s bib-assignment
-  subscription is separate and stays live.)
+- **Registrations list:** refreshes by itself (every 5 s and on every change, ETag-conditional); block / remove / hand-scan
+  show at once and are reconciled. Columns: name with size · age · gender and birthday, phone, QR code, login, registered at,
+  one column for each of the two main scans (time, day, volunteer), other scan points together, run time. A tap on a
+  heading sorts (quickest first; people without a value last); **Still running** shows who was checked in but has not
+  finished. **Run time** (`shared/runTime.ts`, also on the certificate and in the export): from the start of the run
+  (`eventDate` + `eventTime` in the event's time zone, `startsAt` in `GET /api/event`) to the certificate; from the
+  T-shirt when that was later or no start time is set; whole minutes, because a scan at a desk is not a finish line; no
+  value 12 h after the start without a finish. The export writes times as `2026-12-26 07:30:11` (this computer's clock),
+  which Excel can calculate with.
 - **Live updates (dynamic across pages):** every data write bumps `db.rev`. The server exposes it via
   `GET /api/revision` (ETag'd) and, locally, SSE `GET /api/events`. `MockDataService` maintains one
   shared revision feed (`subscribeEventConfig` / `subscribePublicChanges` / `subscribeVendorOrders`):
-  instant over SSE on the Mac; on Vercel (serverless cannot hold SSE) it polls `/api/revision` every
-  1.5 s and fires only on change. Register (heading/descriptions/questions/message size — typed answers
-  preserved), RunnerHome (incl. language re-render), ads, scan points, Vendor orders and Admin
+  instant over SSE on the computer running RunPass; on Vercel (serverless cannot hold SSE) it polls
+  `/api/revision` every 10 s (30 s while the tab is in the background) and fires only on change. A tab
+  holds its SSE lines only while it is on screen (`liveLine()`): browsers allow six connections to one
+  address, so with a handful of tabs open the next page used to hang. A tab or phone that comes back on
+  screen, or back online, checks at once instead of finishing the long wait. Register
+  (heading/descriptions/questions/message size — typed answers preserved), RunnerHome (incl. language re-render), ads, scan points, Vendor orders and Admin
   header/activity all refresh from this feed; Admin participants/duplicates also keep their 3 s poll.
 - **Languages:** 🌐 picker on every user-facing page; English/Tamil/Hindi. UI strings are translated
   client-side from `public/i18n/<code>.json`; backend-generated messages are rendered server-side in
@@ -326,6 +394,54 @@ runpass/                     ← GitHub repo root (kirupakarlr-source/runpass)
 - **PWA:** separate manifests for runner pages (installable, needed for iOS push) and staff pages;
   service worker in `public/sw.js` handles Web Push display.
 
+### 5.1 Design rules (UI for all ages)
+
+Used outdoors, by children and by people over 70, in three languages. Keep these when adding screens:
+
+- **One thing to do per screen**, the next step first. `/me`: QR code before check-in, bib number + QR code during the
+  run, certificate after it (bib and pass fold away). Advertisements and scratch cards always come *below* that.
+- **Registration** (`/register`) is four short steps – about you, phone, T-shirt and details, check – built from Admin’s
+  questions (`CORE_STEP` in `Register.tsx`; added questions go to step 3). Back works like the phone’s Back button
+  (`?step=`), typed answers survive a reload (sessionStorage, cleared once sent). Date of birth is day / month / year,
+  not a calendar. The confirmation shows the pass itself and signs the phone in.
+- **`/`** is a start page (register / show my pass / how it works), no longer a redirect to the form.
+- **Colour has one job each:** indigo = press, green = done, amber = already done, red = stop. Use the tokens
+  (`text-ink`, `bg-paper`, `text-ok` …), never raw Tailwind colours: they carry light and dark. `.bib-paper` stays
+  white in dark mode so codes scan.
+- **Sizes:** nothing under 13 px, body 17 px, things to press ≥ 44 px (56 px for the main action). Everything in `rem`:
+  the text-size button scales the root (`html[data-text]`). Check new screens at “largest” on a 360 px phone.
+- **Type:** Anek (Latin / Tamil / Devanagari, OFL) from npm, served by the app – no font CDN.
+- **Text:** every user-facing string needs `public/i18n/ta.json` and `hi.json`. Put changing parts into *one* template
+  string (`` {`Step ${n} of ${m}`} ``) so the pattern matches.
+- **Advertisements** show whole (never cropped), one after the other, at full width; the space keeps the tallest
+  poster’s shape so nothing jumps.
+- **No internet at the venue:** the last pass opened on a phone is kept there (one small page) and `/me` opens it.
+
+### 5.2 Certificate (Admin → Certificate)
+
+- **Model** (`shared/certificate.ts`, saved as `print.template.certificate`): a sheet (mm), its own colours (`palette`) and a
+  list of parts from bottom to top – words, drawings, pictures, lines. A colour is `#rrggbb` or `p0`…`p5` (one of the
+  palette: change it once, everything in it follows). Words may hold details in braces (`{name}`, `{bib}`, `{runtime}`,
+  `{finish}`, `{date}`, `{distance}`, `{event}`, `{place}`, `{age}`, `{gender}`); **words whose details are all unknown are left
+  out** (no "Bib number" without a number). `parseCertificate` checks everything that comes in (known kinds only,
+  numbers within limits, colours, own picture files) – the drawing code relies on that.
+- **One drawing code for everything:** `certificateBody` makes the SVG in the editor, for the runner's page, the PNG/PDF
+  download and the printer. All text is drawn as **outlines by HarfBuzz** (`shared/certText.ts`) from the same font files on
+  both sides, so nothing depends on fonts of the computer and Tamil/Hindi are joined correctly. A test compares the
+  editor with the download for every sample.
+- **Two layers for a crowd:** `isPersonal` parts (with runner details) are always drawn on top; the rest is the same for everyone
+  and drawn once (`shared` / `personal`, see `labelLayers`). Keep that rule when adding part kinds.
+- **Samples** (`shared/certSamples.ts`) are ordinary designs built for A4, lying or standing, and moved to other papers by
+  `onPaper`. **Drawings** (`shared/certDrawings.ts`) are functions of width, height and colours – no picture files. The motifs
+  come from the event: woven veshti border and mangoes of Salem, spinning wheel, hills, kolam, runners of every age.
+- **Fonts** (`server/fonts/certificate/`, plus Great Vibes): EB Garamond, Cinzel, Anek Latin/Tamil/Devanagari – all SIL OFL, served to
+  the editor by `GET /api/admin/certificate/font`. The older `Cattalague` (free for personal use only) is not used here.
+- **Routes** (admin): `GET|PUT /api/admin/certificate` (`design: null` removes it: the Printer template counts again), `POST …/picture`
+  (PNG/JPEG; `data/templates/cert-*` or private Blob; unused local ones go after a day), `GET …/picture`, `POST …/sample` (PDF/PNG
+  of a design that need not be saved). Before anything was set up, runners get the first sample.
+- **Editor** (`AdminCertificate.tsx`, `CertificateCanvas.tsx`): one pull or one bout of typing is one undo step; unsaved work is kept in
+  `sessionStorage`; a certificate from Printer → Bib & certificate can be taken over (`fromTemplate`).
+
 ## 6. Backend API
 
 Express 5 on Node (run via `tsx`, no compile step for the server). `server/index.ts` wires:
@@ -341,17 +457,21 @@ Express 5 on Node (run via `tsx`, no compile step for the server). `server/index
   immediately** — clearing the cookie alone would leave a copied JWT valid until expiry. Runner
   logout revokes the same way via the runner `sessionVersion`.
   `requireRole(...)` guards routes.
-- **Scanning (volunteer):** `POST /api/scan/:point`, `POST /api/scan/batch`, `GET /api/scan-points`.
+- **Scanning (volunteer):** `POST /api/scan/:point`, `POST /api/scan/batch`, `GET /api/scan-points`. A code is the
+  runner’s `RUN-…` code, their bib number (print numbers on) or their **full phone number** (no QR code at hand).
   Scans are never rate-limited; everything else is (`RATE_LIMIT_FORM`, login limits).
-- **Runner:** `POST /api/runner/login|logout|forgot`, `GET /api/runner/me` (QR/bib/certificate
+- **Runner:** `POST /api/runner/login|logout|forgot` (login takes the username *or* the phone number), `GET /api/runner/me` (QR/bib/certificate
   state, notifications re-rendered in the viewer’s language, scratch assignment, ad slot),
   bib/QR/certificate picture endpoints (`/api/runner/qr.png`, legacy alias `/api/runner/barcode.png`), scratch reveal + product orders (the card pulses a gentle vibration while unscratched, then for Display Products until first tapped; reduced-motion/hidden tabs respected), push subscribe,
   SSE stream for live updates. Runner login uses its own JWT cookie + per-runner `sessionVersion`.
 - **Vendor:** `GET /api/vendor/orders` — orders for their linked items, oldest first, with a
-  server-rendered WhatsApp reply text (`wa.me` link; no WhatsApp API sending).
+  server-rendered WhatsApp reply text (`wa.me` link; no WhatsApp API sending). `PATCH /api/vendor/orders/:id`
+  `{ done }` marks an own order as delivered (`doneAt`) or puts it back.
 - **Admin (`/api/admin/...`):** participants, duplicates, reg-form questions, runner-page settings,
   messages, ads, scratch cards, vendors, volunteers, scan points, share link, sheet backup,
-  printing (mounted from `server/print.ts`), census data. Passwords are bcrypt-hashed in a worker
+  printing (mounted from `server/print.ts`), census data. `PATCH /api/admin/{volunteers,vendors,admins}/:id`
+  takes `{ disabled }` or `{ password }` (a forgotten one; ends that account’s sign-ins). `PUT /api/admin/runner-page`
+  also takes `eventDate`, `eventTime`, `venue`, `mapUrl` (shown on `/`, `/register`, passes; served by `GET /api/event`). Passwords are bcrypt-hashed in a worker
   thread pool (`hashPool.ts`); runner passwords are generated 5-digit and only the hash is stored.
 - **Main file:** `data/db.json` (`DB_FILE` env), loaded fully into memory at startup.
   Schema (`Schema` in `db.ts`): `participants`, `users`, `duplicates`, `advertisements`, `messages`,
@@ -411,7 +531,9 @@ with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 ## 10. Printing
 
 - Admin → Printer designs bib-label and certificate templates (uploaded backgrounds stored in
-  `data/templates/`; name/field placement in DB print settings). Bib numbers are assigned in
+  `data/templates/`; name/field placement in DB print settings). A certificate made in Admin → Certificate (§5.2) takes the
+  place of that certificate template: it is printed as large as fits on the certificate paper chosen here, turned when
+  the paper lies the other way. Bib numbers are assigned in
   check-in order from the configured range.
 - `print-agent/agent.mjs` (runs on this Mac via the supervisor, or standalone on a printer PC)
   long-polls the server with a shared key (`data/agent.key`), claims jobs, renders raster server-side,

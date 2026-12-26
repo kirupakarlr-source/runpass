@@ -8,6 +8,7 @@ const apiPort = Number(process.env.API_PORT ?? 4000);
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), ...(lan ? [basicSsl()] : [])],
+  optimizeDeps: { exclude: ['harfbuzzjs'] }, // it loads its own .wasm file from next to it
   cacheDir: process.env.VITE_CACHE_DIR ?? 'node_modules/.vite', // phone server keeps its own cache
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),

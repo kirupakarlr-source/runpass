@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { data } from '../data/index.ts';
 import { MAX_SCAN_POINTS, type ScanPoint } from '../../shared/types.ts';
 import { Button, Card, Notice } from '../components/ui.tsx';
@@ -22,8 +22,14 @@ export function ScanPointsEditor({ points, done, onSaved }: { points: ScanPoint[
   const [busy, setBusy] = useState(false);
   const [count, setCount] = useState(String(points.length));
   const dirty = !same(draft, points);
-  // the saved list changed elsewhere (e.g. a totals box renamed) and nothing is being edited: follow it
-  useEffect(() => { if (!dirty) { setDraft(toDraft(points)); setCount(String(points.length)); } }, [points]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The saved list is fetched again every few seconds. Unchanged: leave everything alone, also a number that is just being
+  // typed. Changed elsewhere (e.g. a totals box renamed) and nothing edited here: follow it.
+  const from = useRef(points); // the saved list this draft started from
+  useEffect(() => {
+    const untouched = same(draft, from.current), changed = !same(toDraft(from.current), points);
+    from.current = points;
+    if (changed && untouched) setDraft(toDraft(points));
+  }, [points]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setCount(String(draft.length)), [draft.length]);
 
   const names = draft.map((x) => x.name.trim().toLowerCase());
@@ -89,35 +95,35 @@ export function ScanPointsEditor({ points, done, onSaved }: { points: ScanPoint[
       <Card>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
           <div className="min-w-0 flex-1 basis-80">
-            <h2 className="text-[19px] font-semibold tracking-tight text-slate-900">Scan points</h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              The places where volunteers scan passes – e.g. <b className="text-slate-700">Check-in</b>, <b className="text-slate-700">Water station</b>, <b className="text-slate-700">Check-out</b>.
+            <h2 className="text-xl font-semibold text-ink">Scan points</h2>
+            <p className="mt-1 text-sm leading-relaxed text-ink-2">
+              The places where volunteers scan passes – e.g. <b className="text-ink">Check-in</b>, <b className="text-ink">Water station</b>, <b className="text-ink">Check-out</b>.
               Each one gets its own button in the volunteers' app, its own total at the top and its own column in the list. Up to {MAX_SCAN_POINTS}.
             </p>
           </div>
           <label className="block shrink-0">
             <span className="field-label">How many scan points?</span>
             <span className="flex items-center gap-1.5">
-              <button type="button" className="btn btn-glass !h-11 !w-11 !px-0 text-lg" aria-label="One less" data-testid="points-minus" disabled={draft.length <= 1} onClick={() => setHowMany(draft.length - 1)}>−</button>
+              <button type="button" className="btn btn-outline !h-11 !w-11 !px-0 text-lg" aria-label="One less" data-testid="points-minus" disabled={draft.length <= 1} onClick={() => setHowMany(draft.length - 1)}>−</button>
               <input type="number" min={1} max={MAX_SCAN_POINTS} className="field !w-20 text-center tabular-nums" data-testid="points-count" value={count}
                 onChange={(e) => setCount(e.target.value)} onBlur={() => setHowMany(Number(count) || draft.length)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setHowMany(Number(count) || draft.length); } }} />
-              <button type="button" className="btn btn-glass !h-11 !w-11 !px-0 text-lg" aria-label="One more" data-testid="points-plus" disabled={draft.length >= MAX_SCAN_POINTS} onClick={() => setHowMany(draft.length + 1)}>+</button>
+              <button type="button" className="btn btn-outline !h-11 !w-11 !px-0 text-lg" aria-label="One more" data-testid="points-plus" disabled={draft.length >= MAX_SCAN_POINTS} onClick={() => setHowMany(draft.length + 1)}>+</button>
             </span>
           </label>
         </div>
       </Card>
 
       <Card flush>
-        <ol className="divide-y divide-slate-900/[0.06]">
+        <ol className="divide-y divide-line">
           {draft.map((x, i) => (
             <li key={x.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5" data-testid="point-row" data-point={x.id || 'new'}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-semibold tabular-nums text-white">{i + 1}</span>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold tabular-nums text-paper">{i + 1}</span>
               <div className="min-w-0 flex-1 basis-56">
                 <input className="field !h-10" value={x.name} maxLength={30} placeholder="Name, e.g. Check-in" aria-label={`Name of scan point ${i + 1}`}
                   data-testid="point-name" onChange={(e) => set(x.key, { name: e.target.value })} />
-                <p className="mt-1 truncate text-xs text-slate-400">
-                  {x.id ? <>{scansAt(x.id)} scanned{BUILT_IN_NOTE[x.id] ? <> · {BUILT_IN_NOTE[x.id]}</> : null}</> : <span className="text-brand-700">New – save to add it</span>}
+                <p className="mt-1 truncate text-xs text-ink-3">
+                  {x.id ? <>{scansAt(x.id)} scanned{BUILT_IN_NOTE[x.id] ? <> · {BUILT_IN_NOTE[x.id]}</> : null}</> : <span className="text-brand">New – save to add it</span>}
                 </p>
               </div>
               <label className="block shrink-0">
@@ -131,23 +137,23 @@ export function ScanPointsEditor({ points, done, onSaved }: { points: ScanPoint[
               <span className="flex shrink-0 items-center gap-1">
                 <button type="button" className="btn btn-ghost btn-sm !h-9 !w-9 !px-0" aria-label="Move up" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
                 <button type="button" className="btn btn-ghost btn-sm !h-9 !w-9 !px-0" aria-label="Move down" title="Move down" disabled={i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
-                <button type="button" className="btn btn-ghost btn-sm !h-9 !w-9 !px-0 !text-red-600 hover:!bg-red-50" aria-label={`Remove ${x.name || 'this scan point'}`} title="Remove"
+                <button type="button" className="btn btn-ghost btn-sm !h-9 !w-9 !px-0 !text-bad hover:!bg-bad-tint" aria-label={`Remove ${x.name || 'this scan point'}`} title="Remove"
                   data-testid="point-remove" disabled={draft.length <= 1} onClick={() => remove(x)}>✕</button>
               </span>
             </li>
           ))}
         </ol>
         <div className="border-t divider px-4 py-3 sm:px-5">
-          <Button variant="glass" data-testid="point-add" disabled={draft.length >= MAX_SCAN_POINTS} onClick={add}>+ Add a scan point</Button>
+          <Button variant="outline" data-testid="point-add" disabled={draft.length >= MAX_SCAN_POINTS} onClick={add}>+ Add a scan point</Button>
         </div>
       </Card>
 
-      <div className="glass sticky-save-bar">
+      <div className="card sticky-save-bar">
         <Button variant="brand" data-testid="points-save" onClick={save} disabled={busy || !dirty || !!problem}>{busy ? 'Saving…' : 'Save scan points'}</Button>
         {dirty && <Button variant="ghost" onClick={() => { setDraft(toDraft(points)); setMsg(null); }}>Discard changes</Button>}
-        {problem && <span className="text-sm text-red-600" data-testid="points-problem">{problem}</span>}
+        {problem && <span className="text-sm text-bad" data-testid="points-problem">{problem}</span>}
         {!problem && msg && <span data-testid="points-msg"><Notice tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Notice></span>}
-        {!problem && !msg && (dirty ? <span className="text-sm text-amber-700">Unsaved changes</span> : <span className="text-sm text-slate-400">All changes saved</span>)}
+        {!problem && !msg && (dirty ? <span className="text-sm text-warn">Unsaved changes</span> : <span className="text-sm text-ink-3">All changes saved</span>)}
       </div>
     </div>
   );

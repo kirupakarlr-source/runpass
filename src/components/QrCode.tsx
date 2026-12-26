@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import QRCode from 'qrcode';
 
-const NAME_FONT = '"Helvetica Neue", Helvetica, Arial, "Noto Sans Tamil", "Noto Sans", sans-serif';
+const NAME_FONT = '"Anek Latin Variable", "Anek Tamil Variable", "Anek Devanagari Variable", "Helvetica Neue", Helvetica, Arial, "Noto Sans Tamil", "Noto Sans", sans-serif';
 const QUIET = 2; // quiet-zone modules around the QR (scanners need the margin)
 
 /** The QR modules for a code (synchronous, from the qrcode lib). */
@@ -12,6 +12,13 @@ function qrPath(value: string): { n: number; path: string } {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (modules.data[y * n + x]) path += `M${x + QUIET} ${y + QUIET}h1v1h-1z`;
   return { n, path };
 }
+
+/** The QR code alone, as SVG text (for the pass kept on the phone, see offlinePass.ts). */
+export const qrSvg = (value: string): string => {
+  const { n, path } = qrPath(value);
+  const view = n + QUIET * 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${view} ${view}" width="100%" style="display:block;max-width:300px;margin:auto"><rect width="${view}" height="${view}" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+};
 
 /**
  * QR code for a runner's code (e.g. RUN-7K3QX9MP), with the runner's name in bold on top and the
@@ -46,19 +53,16 @@ export function QrCode({ value, name, height = 60, fontSize = 16 }: { value: str
   );
 }
 
-/** Backwards-compatible alias (older imports/callers). */
-export const Barcode = QrCode;
-
-/** Downloads the QR code as a PNG, with the name on top and the code below (name shrunk/shortened to fit). */
-export async function downloadQrPng(value: string, name = '') {
-  const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, value, { margin: QUIET, width: 560, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
+/** The QR code as a picture, with the name on top and the code below (name shrunk/shortened to fit). */
+async function qrCanvas(value: string, name = ''): Promise<HTMLCanvasElement> {
+  const qr = document.createElement('canvas');
+  await QRCode.toCanvas(qr, value, { margin: QUIET, width: 560, errorCorrectionLevel: 'M', color: { dark: '#000000', light: '#ffffff' } });
   const clean = name.trim().replace(/\s+/g, ' ');
   const strip = clean ? 84 : 0;
   const codeH = 48;
   const out = document.createElement('canvas');
-  out.width = qrCanvas.width + 80;
-  out.height = strip + qrCanvas.height + codeH;
+  out.width = qr.width + 80;
+  out.height = strip + qr.height + codeH;
   const ctx = out.getContext('2d')!;
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, out.width, out.height);
@@ -75,17 +79,23 @@ export async function downloadQrPng(value: string, name = '') {
     ctx.textBaseline = 'alphabetic';
     ctx.fillText(text, out.width / 2, strip - 12);
   }
-  ctx.drawImage(qrCanvas, 40, strip);
+  ctx.drawImage(qr, 40, strip);
   ctx.font = '600 30px ui-monospace, Menlo, Consolas, monospace';
   ctx.fillStyle = '#000000';
   ctx.textAlign = 'center';
-  ctx.fillText(value, out.width / 2, strip + qrCanvas.height + 38);
+  ctx.fillText(value, out.width / 2, strip + qr.height + 38);
+  return out;
+}
+
+/** The same picture as a file (to share it). */
+export const qrPng = async (value: string, name = '') =>
+  new Promise<Blob>((resolve, reject) => { qrCanvas(value, name).then((c) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not make the picture'))), 'image/png'), reject); });
+
+/** Downloads the QR code as a PNG named after the runner. */
+export async function downloadQrPng(value: string, name = '') {
   const a = document.createElement('a');
-  a.href = out.toDataURL('image/png');
-  const safeName = clean.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
+  a.href = (await qrCanvas(value, name)).toDataURL('image/png');
+  const safeName = name.trim().replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
   a.download = safeName ? `${safeName}-${value}.png` : `${value}-qr.png`;
   a.click();
 }
-
-/** Backwards-compatible alias. */
-export const downloadBarcodePng = downloadQrPng;

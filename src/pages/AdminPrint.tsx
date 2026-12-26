@@ -4,7 +4,7 @@ import { data } from '../data/index.ts';
 import { useSession } from '../useSession.ts';
 import type { Participant } from '../../shared/types.ts';
 import { QrCode } from '../components/QrCode.tsx';
-import { Button } from '../components/ui.tsx';
+import { Button, Splash } from '../components/ui.tsx';
 
 export default function AdminPrint() {
   const [user] = useSession('admin');
@@ -19,7 +19,7 @@ export default function AdminPrint() {
     return unsub;
   }, [user]);
 
-  if (user === undefined) return null;
+  if (user === undefined) return <Splash />;
   if (user?.role !== 'admin') return <p className="p-8 text-center">Please <Link className="underline" to="/admin">sign in as admin</Link> first.</p>;
   if (!rows) return <p className="p-8 text-center">Loading…</p>;
   return (
@@ -30,9 +30,9 @@ export default function AdminPrint() {
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 print:grid-cols-3">
         {rows.map((r) => (
-          <div key={r.id} className="break-inside-avoid rounded-lg border border-slate-300 p-2 text-center">
+          <div key={r.id} className="break-inside-avoid rounded-lg border border-line p-2 text-center">
             <div className="flex justify-center"><QrCode value={r.barcode} name={r.name} height={45} width={1.5} fontSize={12} /></div>
-            <p className="font-mono text-xs text-slate-600">{r.phone || '—'}</p>
+            <p className="font-mono text-xs text-ink-2">{r.phone || '—'}</p>
           </div>
         ))}
       </div>

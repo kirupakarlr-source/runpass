@@ -58,7 +58,7 @@ export type NotificationKind = 'registered' | 'checkin' | 'checkout' | 'duplicat
 export interface TplSnapshot { name?: string; barcode?: string; bib?: string | number; size?: string; checkinAt?: string; checkoutAt?: string; item?: number; placedAt?: string; phone?: string }
 export interface RunnerNotification { id: string; kind: NotificationKind; at: string; read?: boolean; text?: string /* rendered Admin → Messages template, frozen at send time */; tpl?: TplSnapshot }
 export const NOTIFICATION_TEXT: Record<NotificationKind, { title: string; body: string }> = {
-  registered: { title: 'Registration confirmed', body: 'Your registration is confirmed. A unique QR code has been created for you – please log in to view it.' },
+  registered: { title: 'Registration confirmed', body: 'Your registration is confirmed. A unique QR code has been created for you – show it at the T-shirt desk on race day.' },
   checkin: { title: 'Your BIB NUMBER is ready', body: 'You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter.' },
   checkout: { title: 'Your CERTIFICATE is ready', body: 'Congratulations on completing the run! Your CERTIFICATE is ready – please download and keep it as a memento of your achievement.' },
   duplicate: { title: 'Already registered', body: 'You are already registered for this event – please log in to see your QR code.' },
@@ -86,6 +86,7 @@ export interface ProductOrder {
   name: string; // buyer details pulled from the event registration
   phone: string;
   at: string; // ISO
+  doneAt?: string; // the vendor marked it as delivered
 }
 export interface VendorOrderView extends ProductOrder {
   imageUrl: string | null; // versioned URL of the ordered product image (null when the card/product is gone)
@@ -111,7 +112,12 @@ export interface RunnerView {
   bib?: number; // after check-in
   checkedInAt?: string;
   checkedOutAt?: string;
+  tshirtSize?: string;
   eventName: string;
+  eventDate?: string; // when and where the run is, as far as the admin filled it in
+  eventTime?: string;
+  venue?: string;
+  mapUrl?: string;
   notifications: (RunnerNotification & { title: string; body: string })[];
   pushKey: string; // for "Turn on notifications"
   pushOn: boolean; // this runner has at least one phone/browser subscribed
@@ -134,6 +140,10 @@ export interface RunnerPageSettings {
   regEyebrowSize?: number; // font size (px, 10–36) of that eyebrow line; unset = default eyebrow size
   regDescription?: string; // legacy single description pill (e.g. 5 Kms)
   regDescriptions?: string[]; // unlimited description pills (e.g. 5 Kms, 10 Kms, 21 Kms) — supersedes regDescription
+  eventDate?: string; // YYYY-MM-DD – shown on the welcome page, the form and the race pass
+  eventTime?: string; // HH:MM (24 h), reporting / start time
+  venue?: string; // e.g. Gandhi Stadium, Salem
+  mapUrl?: string; // https link that opens the venue in a maps app
 }
 export interface SheetBackupStatus {
   enabled: boolean;
@@ -201,6 +211,7 @@ export interface ShareStatus {
 export interface AccountWarnings {
   adminDefaultPassword: boolean; // admin still uses admin123 → no public link
   volunteersWithDefaultPassword: string[];
+  vendorsWithDefaultPassword: string[];
 }
 
 export interface User {

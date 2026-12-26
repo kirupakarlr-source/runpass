@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import pg from 'pg';
 import type { Schema } from './db.ts';
+import { DEFAULT_NUMBERING } from '../shared/print.ts';
 
 /**
  * Supabase Postgres document store (hosted mode) — replaces the old Neon store.
@@ -66,6 +68,18 @@ const TABLE_DDL = `CREATE TABLE IF NOT EXISTS runpass_state (
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
 
+/**
+ * Postgres refuses the whole document for one zero character or half an emoji in it (a text cut at its length limit can
+ * end in one) – and with it every later save of this server. Nobody can see such a character, so it is left out.
+ * JSON.stringify writes them as \u0000 / \ud83d; a backslash someone typed is doubled and stays as it is.
+ */
+const UNSTORABLE = /(?<!\\)((?:\\\\)*)\\u(?:0000|d[89a-f][0-9a-f]{2})/g;
+const storable = (json: string): string => (json.includes('\\u') ? json.replace(UNSTORABLE, '$1') : json);
+
+/** How often one save is tried again when another server was faster, and the longest pause in between. */
+const SAVE_TRIES = 20;
+const SAVE_PAUSE_MS = 120;
+
 const emptySchema = (): Schema => ({ participants: [], users: [], duplicates: [], advertisements: [] });
 
 function ensureArrays(data: Schema): Schema {
@@ -76,22 +90,14 @@ function ensureArrays(data: Schema): Schema {
   return data;
 }
 
-/** Append-only lists merged by id (used when two instances saved concurrently). */
-function mergeById<T extends { id?: string }>(current: T[], incoming: T[]): T[] {
-  const byId = new Map<string, T>();
-  for (const x of current) if (x.id) byId.set(x.id, x);
-  for (const item of incoming) if (item.id && !byId.has(item.id)) byId.set(item.id, item);
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const item of [...incoming, ...current]) {
-    if (!item.id) { out.push(item); continue; }
-    if (!seen.has(item.id)) { seen.add(item.id); out.push(byId.get(item.id) ?? item); }
-  }
-  return out;
-}
-
-const isPlainObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const jsonEq = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+type Row = Record<string, unknown>;
+const isPlainObj = (v: unknown): v is Row => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Same content? The order of the fields never counts: Postgres (jsonb) hands them back in an order of its own. */
+const jsonEq = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => jsonEq(x, b[i]));
+  return isPlainObj(a) && isPlainObj(b) && [...new Set([...Object.keys(a), ...Object.keys(b)])].every((k) => jsonEq(a[k], b[k]));
+};
 
 /**
  * Three-way merge for scalar/settings blocks (print, settings, messages): a key only WE
@@ -104,51 +110,201 @@ function mergeThreeWay(ours: unknown, theirs: unknown, base: unknown): unknown {
   if (jsonEq(ours, theirs)) return ours;
   if (jsonEq(base, ours)) return theirs; // only they changed it
   if (jsonEq(base, theirs)) return ours; // only we changed it
+  if (isPlainObj(ours) && Array.isArray(ours.parts)) return ours; // a certificate is one thing: never the paper of one and the parts of another
   if (isPlainObj(ours) && isPlainObj(theirs)) {
-    const b: Record<string, unknown> = isPlainObj(base) ? base : {};
-    const out: Record<string, unknown> = { ...theirs };
+    const b: Row = isPlainObj(base) ? base : {};
+    const out: Row = { ...theirs };
     for (const k of new Set([...Object.keys(ours), ...Object.keys(theirs)])) out[k] = mergeThreeWay(ours[k], theirs[k], b[k]);
     return out;
   }
   return ours; // both changed a scalar/array: writer wins (as before)
 }
 
+/** A runner scanned at two desks in the same moment: the scan that was saved first is the one that counts. */
+const FIRST_SAVED_WINS = new Set(['tshirtIssuedAt', 'tshirtIssuedBy', 'certificateIssuedAt', 'certificateIssuedBy', 'printNumber']);
+
+/** Lists inside a record (messages, phones to notify): everything either writer added, minus what either removed. */
+function mergeInnerList(ours: unknown[], theirs: unknown[], base: unknown): unknown[] {
+  const keyOf = (x: unknown) => (isPlainObj(x) ? String(x.id ?? x.endpoint ?? JSON.stringify(x)) : JSON.stringify(x));
+  const index = (l: unknown) => new Map((Array.isArray(l) ? l : []).map((x) => [keyOf(x), x]));
+  const [o, t, b] = [index(ours), index(theirs), index(base)];
+  const out: unknown[] = [];
+  for (const [k, x] of t) {
+    if (o.has(k)) out.push(isPlainObj(x) && isPlainObj(o.get(k)) ? mergeRecord(o.get(k) as Row, x, b.get(k) as Row | undefined) : x);
+    else if (!b.has(k)) out.push(x);
+  }
+  for (const [k, x] of o) if (!t.has(k) && !b.has(k)) out.push(x);
+  const at = (x: unknown) => (isPlainObj(x) && typeof x.at === 'string' ? x.at : '');
+  return out.sort((x, y) => at(x).localeCompare(at(y)));
+}
+
+/** One record (a runner, an account, an order …) changed by two writers: every field that either one changed is kept. */
+function mergeRecord<T extends Row>(ours: T, theirs: T, base: T | undefined): T {
+  if (jsonEq(ours, theirs)) return ours;
+  const out: Row = {};
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
+    const [o, t, was] = [ours[k], theirs[k], base?.[k]];
+    let v: unknown;
+    if (jsonEq(o, t)) v = o;
+    else if (jsonEq(was, o)) v = t; // only they changed it
+    else if (jsonEq(was, t)) v = o; // only we changed it
+    else if (FIRST_SAVED_WINS.has(k) && t !== undefined) v = t;
+    else if (k === 'stamps' && isPlainObj(o) && isPlainObj(t)) v = { ...o, ...t }; // extra scan points: first saved counts here too
+    else if (k === 'sessionVersion') v = Math.max(Number(o) || 0, Number(t) || 0); // a signed-out session never comes back
+    else if (Array.isArray(o) && Array.isArray(t)) v = mergeInnerList(o, t, was);
+    else v = mergeThreeWay(o, t, was);
+    if (v !== undefined) out[k] = v;
+  }
+  return out as T;
+}
+
 /**
- * Merge a concurrently-saved document (`theirs`) with ours (`ours`, the writer):
- * scalar/settings blocks three-way merge (see above), append-only histories are unioned by id,
- * participant patches from the other writer are applied field-wise, and tombstoned ids are
- * stripped from every list so a stale instance can never resurrect a deleted record.
+ * A list of records saved by two writers at once, matched by id. Records only one side has are kept, records both
+ * have are merged field by field. (Taking one side's copy whole lost the other side's check-in: the volunteer saw
+ * green, and the runner was never marked as checked in.) Deleted records are left out through their tombstones;
+ * `trimmed` lists (print jobs) have none: there, a record one side took away and the other did not touch stays away.
+ */
+function mergeList<T extends { id?: string }>(ours: T[] = [], theirs: T[] = [], base: T[] = [], dead: Set<string> = new Set(), trimmed = false): T[] {
+  const byId = (l: T[]) => new Map(l.filter((x) => x.id).map((x) => [x.id!, x]));
+  const [t, b] = [byId(theirs), byId(base)];
+  const takenAway = (x: T) => trimmed && !!x.id && b.has(x.id) && jsonEq(b.get(x.id), x);
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const o of ours) {
+    if (!o.id) { out.push(o); continue; }
+    if (seen.has(o.id) || dead.has(o.id)) continue;
+    seen.add(o.id);
+    const other = t.get(o.id);
+    if (!other && takenAway(o)) continue;
+    out.push(other ? (mergeRecord(o as Row, other as Row, b.get(o.id) as Row | undefined) as T) : o);
+  }
+  const noId = new Set(ours.filter((x) => !x.id).map((x) => JSON.stringify(x)));
+  for (const x of theirs) {
+    if (x.id ? seen.has(x.id) || dead.has(x.id) || takenAway(x) : noId.has(JSON.stringify(x))) continue;
+    if (x.id) seen.add(x.id);
+    out.push(x);
+  }
+  return out;
+}
+
+/**
+ * Sign-ups on two servers within the same seconds do not see each other. The one saved first stands: ours with the same
+ * phone number becomes a duplicate attempt (someone pressed Register again because no answer came), and ours with a
+ * username that is taken by now gets the next number. register() looks at the outcome before it answers the runner.
+ */
+function settleSignUps(merged: Schema, theirs: Schema, base: Schema): void {
+  const known = new Set([...(theirs.participants ?? []), ...(base.participants ?? [])].map((p) => p.id));
+  const fresh = merged.participants.filter((p) => !known.has(p.id));
+  if (!fresh.length) return;
+  const phones = new Set((theirs.participants ?? []).map((p) => p.phone).filter(Boolean));
+  const names = new Set(merged.participants.filter((p) => known.has(p.id)).map((p) => p.username));
+  const twins = new Set<string>();
+  for (const p of fresh) {
+    if (p.phone && phones.has(p.phone)) {
+      twins.add(p.id);
+      merged.duplicates.push({ id: crypto.randomUUID(), email: '', phone: p.phone, name: p.name || undefined, attemptedAt: p.submittedAt });
+      continue;
+    }
+    if (p.username && names.has(p.username)) {
+      const stem = p.username.replace(/\d+$/, '');
+      let n = 2;
+      while (names.has(`${stem}${n}`)) n++;
+      p.username = `${stem}${n}`;
+    }
+    names.add(p.username);
+  }
+  if (twins.size) merged.participants = merged.participants.filter((p) => !twins.has(p.id));
+}
+
+/** The same item ordered twice by one runner (a double tap that reached two servers) is one order. */
+function settleOrders(merged: Schema, theirs: Schema): void {
+  const key = (o: NonNullable<Schema['orders']>[number]) => `${o.participantId}|${o.cardId}|${o.product}`;
+  const saved = new Map((theirs.orders ?? []).map((o) => [key(o), o.id]));
+  merged.orders = (merged.orders ?? []).filter((o) => (saved.get(key(o)) ?? o.id) === o.id);
+}
+
+/**
+ * One runner scanned at two desks in the same moment: the scan saved first counts (FIRST_SAVED_WINS), and ours leaves
+ * nothing behind – no second line in the history, no second label to print, no second message.
+ */
+function dropLostScans(merged: Schema, theirs: Schema, base: Schema): void {
+  const known = new Set([...(theirs.transactions ?? []), ...(base.transactions ?? [])].map((x) => x.id));
+  const fresh = (merged.transactions ?? []).filter((x) => !known.has(x.id));
+  if (!fresh.length) return;
+  const runners = new Map(merged.participants.map((p) => [p.id, p]));
+  const lost = fresh.filter((x) => {
+    const p = runners.get(x.participantId), stamp = p?.stamps?.[x.point ?? ''];
+    const [at, by] = x.type === 'ENTRY' ? [p?.tshirtIssuedAt, p?.tshirtIssuedBy] : x.type === 'EXIT' ? [p?.certificateIssuedAt, p?.certificateIssuedBy] : [stamp?.at, stamp?.by];
+    return at !== undefined && (at !== x.at || by !== x.by);
+  });
+  if (!lost.length) return;
+  const ids = new Set(lost.map((x) => x.id));
+  merged.transactions = merged.transactions!.filter((x) => !ids.has(x.id));
+  merged.printJobs = (merged.printJobs ?? []).filter((j) => !ids.has(j.transactionId) || !['PENDING', 'HELD'].includes(j.status));
+  for (const x of lost) {
+    const p = runners.get(x.participantId)!, kind = x.type === 'ENTRY' ? 'checkin' : x.type === 'EXIT' ? 'checkout' : '';
+    const sent = (theirs.participants.find((t) => t.id === p.id)?.notifications ?? []).filter((n) => n.kind === kind).map((n) => n.id);
+    if (sent.length) p.notifications = p.notifications?.filter((n) => n.kind !== kind || sent.includes(n.id));
+  }
+}
+
+/**
+ * Two desks can check in two runners in the same moment and both take the same "next" bib number. The runner who was
+ * saved first keeps it; ours gets the next free one – on their page, in their message and on the label still waiting.
+ */
+function separateBibNumbers(merged: Schema, theirs: Schema): void {
+  const owner = new Map<number, string>();
+  for (const p of theirs.participants ?? []) if (p.printNumber) owner.set(p.printNumber, p.id);
+  const clash = merged.participants.filter((p) => p.printNumber && owner.has(p.printNumber) && owner.get(p.printNumber) !== p.id);
+  if (!clash.length) return;
+  const { to } = { ...DEFAULT_NUMBERING, ...merged.print?.settings?.numbering };
+  let next = merged.print?.nextNumber ?? 0;
+  for (const p of merged.participants) if (p.printNumber && p.printNumber <= to && p.printNumber >= next) next = p.printNumber + 1;
+  for (const p of clash.sort((x, y) => (x.tshirtIssuedAt ?? '').localeCompare(y.tshirtIssuedAt ?? ''))) {
+    const old = p.printNumber!;
+    if (next > to) { delete p.printNumber; continue; } // range full: they get one when the admin widens it
+    p.printNumber = next++;
+    for (const n of p.notifications ?? []) {
+      if (n.tpl?.bib === undefined || Number(n.tpl.bib) !== old) continue;
+      n.tpl = { ...n.tpl, bib: p.printNumber };
+      if (n.text) n.text = n.text.replaceAll(String(old), String(p.printNumber));
+    }
+    for (const j of merged.printJobs ?? []) {
+      if (j.participantId !== p.id || !['PENDING', 'HELD'].includes(j.status)) continue;
+      if (j.data.number === String(old)) j.data = { ...j.data, number: String(p.printNumber), ...(j.data.barcode === String(old) ? { barcode: String(p.printNumber) } : {}) };
+    }
+  }
+  merged.print = { ...merged.print, nextNumber: next };
+}
+
+/**
+ * Merge a concurrently-saved document (`theirs`) with ours (`ours`, the writer), against the last version both had
+ * (`base`): settings blocks three-way (see above), lists record by record and field by field, and tombstoned ids
+ * are stripped from every list so a stale instance can never resurrect a deleted record.
  */
 export function mergeSchemas(ours: Schema, theirs: Schema, base: Schema): Schema {
   const tomb = (k: 'users' | 'advertisements' | 'participants' | 'duplicates') =>
     new Set([...(ours.tombstones?.[k] ?? []), ...(theirs.tombstones?.[k] ?? [])]);
-  const drop = <T extends { id?: string }>(list: T[], dead: Set<string>) => list.filter((x) => !x.id || !dead.has(x.id));
+  const dead = { users: tomb('users'), advertisements: tomb('advertisements'), participants: tomb('participants'), duplicates: tomb('duplicates') };
   const merged: Schema = { ...theirs, ...ours };
   merged.tombstones = {
-    users: [...tomb('users')], advertisements: [...tomb('advertisements')],
-    participants: [...tomb('participants')], duplicates: [...tomb('duplicates')],
+    users: [...dead.users], advertisements: [...dead.advertisements],
+    participants: [...dead.participants], duplicates: [...dead.duplicates],
   };
-  merged.participants = drop(mergeById(theirs.participants ?? [], ours.participants ?? []), tomb('participants'));
-  const oursById = new Map(merged.participants.map((p) => [p.id, p]));
-  for (const tp of theirs.participants ?? []) {
-    const op = oursById.get(tp.id);
-    if (!op) continue;
-    const bp = (base.participants ?? []).find((p) => p.id === tp.id);
-    for (const [k, v] of Object.entries(tp)) {
-      if (JSON.stringify((bp as any)?.[k]) !== JSON.stringify(v) && JSON.stringify((op as any)?.[k]) === JSON.stringify((bp as any)?.[k])) {
-        (op as any)[k] = v;
-      }
-    }
-  }
-  merged.users = drop(mergeById(theirs.users ?? [], ours.users ?? []), tomb('users'));
-  merged.duplicates = drop(mergeById(theirs.duplicates ?? [], ours.duplicates ?? []), tomb('duplicates'));
-  merged.advertisements = drop(mergeById(theirs.advertisements ?? [], ours.advertisements ?? []), tomb('advertisements'));
-  merged.orders = mergeById(theirs.orders ?? [], ours.orders ?? []);
-  merged.transactions = mergeById(theirs.transactions ?? [], ours.transactions ?? []);
-  merged.printJobs = mergeById(theirs.printJobs ?? [], ours.printJobs ?? []);
+  merged.participants = mergeList(ours.participants, theirs.participants, base.participants, dead.participants);
+  merged.users = mergeList(ours.users, theirs.users, base.users, dead.users);
+  merged.duplicates = mergeList(ours.duplicates, theirs.duplicates, base.duplicates, dead.duplicates);
+  merged.advertisements = mergeList(ours.advertisements, theirs.advertisements, base.advertisements, dead.advertisements);
+  merged.orders = mergeList(ours.orders, theirs.orders, base.orders);
+  merged.transactions = mergeList(ours.transactions, theirs.transactions, base.transactions);
+  merged.printJobs = mergeList(ours.printJobs, theirs.printJobs, base.printJobs, undefined, true);
   merged.print = mergeThreeWay(ours.print, theirs.print, base.print) as Schema['print'];
   merged.settings = mergeThreeWay(ours.settings, theirs.settings, base.settings) as Schema['settings'];
   merged.messages = mergeThreeWay(ours.messages, theirs.messages, base.messages) as Schema['messages'];
+  settleSignUps(merged, theirs, base);
+  settleOrders(merged, theirs);
+  dropLostScans(merged, theirs, base);
+  separateBibNumbers(merged, theirs);
   return merged;
 }
 
@@ -226,8 +382,10 @@ export async function openPostgresDb() {
   let soon: ReturnType<typeof setTimeout> | null = null;
 
   const persist = async (): Promise<void> => {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const payload = JSON.stringify(data);
+    for (let attempt = 0; attempt < SAVE_TRIES; attempt++) {
+      let payload = JSON.stringify(data);
+      const clean = storable(payload);
+      if (clean !== payload) { adopt(JSON.parse(clean) as Schema); payload = JSON.stringify(data); }
       if (payload === persisted && attempt === 0) {
         if (version !== 0) return;
       }
@@ -245,6 +403,9 @@ export async function openPostgresDb() {
         persisted = payload;
         return;
       }
+      // Another server saved first. In a rush (many desks at once) that can happen several times in a row: step aside
+      // for a random moment, so the same servers do not keep running into each other.
+      if (attempt) await new Promise((r) => setTimeout(r, Math.random() * SAVE_PAUSE_MS));
       const current = await load();
       if (current.version === 0) {
         await pool.query(

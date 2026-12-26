@@ -1,3 +1,5 @@
+import type { CertificateDesign, CertValues } from './certificate.ts';
+
 /** Printing: settings, paper layout (all millimetres), queue jobs and the print agent. */
 
 export type PrintEvent = 'ENTRY' | 'EXIT';
@@ -249,7 +251,7 @@ export interface PrintJob {
   event: PrintEvent | 'TEST';
   template: 'entry' | 'exit' | 'calibration';
   /** What gets printed. registrationId: shown by the standard layout (when switched on); reg: always kept for templates. */
-  data: { name: string; barcode?: string; registrationId?: string; reg?: string; size?: string; phone?: string; email?: string; time?: string; number?: string };
+  data: { name: string; barcode?: string; registrationId?: string; reg?: string; size?: string; phone?: string; email?: string; time?: string; number?: string; values?: CertValues /* a certificate's details */ };
   createdAt: string;
   createdBy: string;
   printerId: string; // the printer that took it (PrinterConfig.id; older jobs: transport:address)
@@ -327,6 +329,7 @@ export interface PrintTemplate {
   useForExit: boolean; // exit labels show only {name} (and {time} / your own text) – never the barcode
   elements: TemplateElement[]; // the ENTRY label's fields
   exitElements?: TemplateElement[]; // the EXIT label's own fields – edited separately (name, time, number, your text)
+  certificate?: CertificateDesign; // made in Admin → Certificate; takes the place of exitImage + exitElements
 }
 
 export const TEMPLATE_FIELDS: { kind: TemplateFieldKind; label: string; token: string }[] = [
@@ -412,7 +415,8 @@ export interface PrintOverview {
   rev?: number;
   /** Print numbers so far: given out, still waiting (range full), and the next one. */
   numbering: { assigned: number; waiting: number; next: number | null; lowest: number | null; highest: number | null };
-  template: PrintTemplate;
+  template: PrintTemplate; // without the certificate design (it has its own page, and this is asked for every few seconds)
+  hasCertificate: boolean;
   settings: PrintSettings;
   status: PrinterStatus;
   stats: PrintStats;

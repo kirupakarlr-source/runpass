@@ -4,9 +4,10 @@ import type {
   RunnerCredentials, RunnerPageSettings, RunnerView, SheetBackupStatus,
 } from '../../shared/types.ts';
 import type { BarcodeWords, RegQuestion, ScanPoint, VolunteerActivity } from '../../shared/types.ts';
-import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate } from '../../shared/print.ts';
+import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate, TemplateImage } from '../../shared/print.ts';
+import type { CertificateDesign, CertValues } from '../../shared/certificate.ts';
 import type { MessageTemplates } from '../../shared/messages.ts';
-import type { PrinterInput, PreviewBox, RunnerPageAdmin } from './DataService.ts';
+import type { EventInfo, PrinterInput, PreviewBox, RunnerPageAdmin } from './DataService.ts';
 import { storedLanguage } from '../i18nRuntime.ts';
 
 export class ApiError extends Error {
@@ -29,7 +30,7 @@ async function api<T>(path: string, init: RequestInit = {}, okStatuses: number[]
       });
       if (!(safe && [502, 503, 504].includes(res.status) && attempt < 4)) break;
     } catch (e) {
-      if (!safe || attempt >= 4) throw new ApiError(0, 'Can’t reach RunPass – check that it is running and you are online.');
+      if (!safe || attempt >= 4) throw new ApiError(0, 'No connection. Check your internet and try again.');
     }
     await new Promise((r) => setTimeout(r, [300, 700, 1500, 3000][attempt]));
   }
@@ -57,7 +58,7 @@ async function conditionalGet<T>(path: string, force = false): Promise<T> {
       res = await fetch(path, { credentials: 'include', headers });
       if (![502, 503, 504].includes(res.status) || attempt >= 4) break;
     } catch (e) {
-      if (attempt >= 4) throw new ApiError(0, 'Can’t reach RunPass – check that it is running and you are online.');
+      if (attempt >= 4) throw new ApiError(0, 'No connection. Check your internet and try again.');
     }
     await new Promise((r) => setTimeout(r, [300, 700, 1500, 3000][attempt]));
   }
@@ -122,26 +123,45 @@ export function hostedPage(): boolean {
   return typeof window !== 'undefined' && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(window.location.hostname);
 }
 
+/**
+ * A live line (SSE) from the server – on this computer only, hosted pages never open one. It is held only while the
+ * tab is on screen: a browser allows six connections to one address, so a handful of tabs left open would use them
+ * all up and the next page would never load. Back on screen it is opened again.
+ */
+function liveLine(path: string, event: string, on: (e: MessageEvent) => void): Unsubscribe {
+  if (hostedPage() || typeof EventSource === 'undefined') return () => {};
+  let es: EventSource | null = null;
+  const sync = () => {
+    if (document.hidden) { es?.close(); es = null; return; }
+    if (es && es.readyState !== EventSource.CLOSED) return;
+    es = new EventSource(path, { withCredentials: true }); // the browser reconnects by itself; polling is the safety net
+    es.addEventListener(event, on);
+  };
+  sync();
+  document.addEventListener('visibilitychange', sync);
+  return () => { document.removeEventListener('visibilitychange', sync); es?.close(); };
+}
+
 function startLive() {
   if (liveStarted) return;
   liveStarted = true;
-  // SSE first (instant locally). On Vercel serverless, SSE cannot hold — skip EventSource
-  // entirely there (it only produced failed/aborted request noise) and rely on polling.
+  // The live line first (instant locally; its first message is the current revision, so nothing is missed in between).
+  // On Vercel serverless it cannot hold – polling alone does it there.
   const isHosted = hostedPage();
-  try {
-    const es = isHosted ? null : new EventSource('/api/events', { withCredentials: true });
-    es?.addEventListener('revision', (e: MessageEvent) => {
-      const rev = Number((e as MessageEvent).data);
-      if (Number.isFinite(rev)) notifyLive(rev);
-    });
-    if (es) es.onerror = () => { /* browser retries SSE; polling below is the safety net */ };
-  } catch { /* no EventSource: polling only */ }
+  liveLine('/api/events', 'revision', (e) => {
+    const rev = Number(e.data);
+    if (Number.isFinite(rev)) notifyLive(rev);
+  });
   // Polling safety net (also the primary mechanism on Vercel): cheap ETag checks.
   // Single-flight: never start a second poll while one is in flight (the previous version
   // raced the initial fetch against the loop and aborted requests on slow cold starts).
   let stopped = false;
   liveAbort = new AbortController();
   const steadyMs = isHosted ? 10_000 : LIVE_EVENT_MS; // hosted: gentler on serverless/DB quota (see docs/capacity.md)
+  // The phone comes out of the pocket, or is back in reach: check now, not at the end of the long wait.
+  let wake = () => {};
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  window.addEventListener('online', () => wake());
   const tick = async () => {
     let delay = steadyMs;
     while (!stopped) {
@@ -154,8 +174,11 @@ function startLive() {
       // A backgrounded tab (runner saved their QR and pocketed the phone) polls at most every
       // 30 s — with thousands of phones open this is the difference between fitting the free
       // invocation quota and blowing through it on revision polls alone.
-      const hidden = typeof document !== 'undefined' && document.hidden;
-      await new Promise((r) => setTimeout(r, hidden ? Math.max(delay, 30_000) : delay));
+      const wait = document.hidden ? Math.max(delay, 30_000) : delay;
+      await new Promise<void>((r) => {
+        const t = setTimeout(r, wait);
+        wake = () => { clearTimeout(t); r(); };
+      });
     }
   };
   void tick();
@@ -174,7 +197,7 @@ export class MockDataService implements DataService {
   }
   // ---- Runners (registration form → login → personal page) ----
   getEvent() {
-    return api<{ eventName: string }>('/api/event');
+    return api<EventInfo>('/api/event');
   }
   runnerLogin(username: string, password: string) {
     return post<{ ok: true }>('/api/runner/login', { username, password });
@@ -204,13 +227,12 @@ export class MockDataService implements DataService {
     await post('/api/runner/push', { subscription });
   }
   subscribeRunner(onChange: () => void): Unsubscribe {
-    // Hosted: no EventSource at all (serverless can't stream — it only errored/reconnected);
+    // Hosted: no live line at all (serverless can't stream — it only errored/reconnected);
     // the revision poll below drives check-in/check-out/certificate updates just as fast.
-    const es = hostedPage() ? null : new EventSource('/api/runner/stream', { withCredentials: true });
-    es?.addEventListener('update', onChange);
+    const offLine = liveLine('/api/runner/stream', 'update', onChange);
     const offRev = onRevision(() => onChange()); // hosted fallback (revision feed)
     const slow = setInterval(onChange, 60_000); // in case every live line drops unnoticed
-    return () => { es?.close(); offRev(); clearInterval(slow); };
+    return () => { offLine(); offRev(); clearInterval(slow); };
   }
   subscribeEventConfig(onChange: () => void): Unsubscribe {
     return onRevision(() => onChange());
@@ -269,8 +291,8 @@ export class MockDataService implements DataService {
   scanAt(point: string, barcode: string) {
     return post<ScanResult>(`/api/scan/${encodeURIComponent(point)}`, { barcode });
   }
-  async scanBatch(point: string, barcodes: string[]) {
-    const r = await post<{ results: BatchScanItem[] }>('/api/scan/batch', { point, barcodes });
+  async scanBatch(point: string, barcodes: string[], unanswered?: Record<string, number>) {
+    const r = await post<{ results: BatchScanItem[] }>('/api/scan/batch', { point, barcodes, unanswered });
     return r.results;
   }
   getScanPoints() {
@@ -326,6 +348,12 @@ export class MockDataService implements DataService {
   }
   getVendorOrders() {
     return api<{ orders: VendorOrderView[] }>('/api/vendor/orders');
+  }
+  async setOrderDone(id: string, done: boolean) {
+    return (await api<{ order: VendorOrderView }>(`/api/vendor/orders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ done }) })).order;
+  }
+  async setStaffPassword(kind: 'volunteers' | 'vendors' | 'admins', id: string, password: string) {
+    await api(`/api/admin/${kind}/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ password }) });
   }
   placeOrder(input: { cardId: string; product: number }) {
     return post<{ ok: true; order: ProductOrder; already?: boolean }>('/api/runner/order', input);
@@ -460,7 +488,7 @@ export class MockDataService implements DataService {
     return post<{ key: string }>('/api/admin/print/agent-key');
   }
   printPreviewUrl(template: 'entry' | 'exit' | 'calibration', layout: PaperLayout, withRegistrationId: boolean, tpl?: PrintTemplate) {
-    const t = tpl ? `&shift=1&tpl=${encodeURIComponent(JSON.stringify({ ...tpl, image: undefined, exitImage: undefined }))}` : '';
+    const t = tpl ? `&shift=1&tpl=${encodeURIComponent(JSON.stringify({ ...tpl, image: undefined, exitImage: undefined, certificate: undefined }))}` : '';
     return `/api/admin/print/preview?template=${template}&reg=${withRegistrationId ? 1 : 0}&layout=${encodeURIComponent(JSON.stringify(layout))}${t}`;
   }
   printPreviewBoxes(template: 'entry' | 'exit', layout: PaperLayout, withRegistrationId: boolean, tpl: PrintTemplate) {
@@ -488,6 +516,33 @@ export class MockDataService implements DataService {
   }
   quickSetup(opts: { bibPaper?: string; certificatePaper?: string }) {
     return post<PrintOverview>('/api/admin/print/quick-setup', opts);
+  }
+
+  // ---- Certificate ----
+  getCertificate() {
+    return api<{ design: CertificateDesign | null; earlier: CertificateDesign | null; values: CertValues }>('/api/admin/certificate');
+  }
+  saveCertificate(design: CertificateDesign) {
+    return api<{ design: CertificateDesign }>('/api/admin/certificate', { method: 'PUT', body: JSON.stringify({ design }) });
+  }
+  async uploadCertificatePicture(file: Blob, name: string) {
+    const res = await fetch('/api/admin/certificate/picture', { method: 'POST', credentials: 'include', headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(name) }, body: file });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, body?.error ?? (res.status === 413 ? 'This picture is too big' : `Upload failed (${res.status})`), body);
+    return body.image as TemplateImage;
+  }
+  certificatePictureUrl(i: TemplateImage) {
+    return `/api/admin/certificate/picture?file=${encodeURIComponent(i.file)}${i.url ? `&url=${encodeURIComponent(i.url)}` : ''}`;
+  }
+  async certificateFont(file: string) {
+    const res = await fetch(`/api/admin/certificate/font?file=${encodeURIComponent(file)}`, { credentials: 'include' });
+    if (!res.ok) throw new ApiError(res.status, 'The letters for the certificate could not be loaded');
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  async certificateSample(design: CertificateDesign, as: 'pdf' | 'png', name: string) {
+    const res = await fetch('/api/admin/certificate/sample', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ design, as, name }) });
+    if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => null))?.error ?? 'The sample could not be made');
+    return res.blob();
   }
 
 }

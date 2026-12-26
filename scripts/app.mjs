@@ -14,6 +14,12 @@ const API = Number(process.env.API_PORT ?? 4000);
 const ADMIN_URL = `http://localhost:${API}/admin`;
 const children = [];
 const log = (m) => console.log(`[runpass-app] ${new Date().toLocaleTimeString()} ${m}`);
+/** Opens the page in the default browser (macOS, Windows, Linux). Not being able to is never an error. */
+const openBrowser = (url) => {
+  if (process.env.NO_OPEN === '1') return;
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  spawn(cmd, args, { stdio: 'ignore', windowsHide: true }).on('error', () => log(`open ${url} in your browser`));
+};
 
 const inUse = (port) =>
   new Promise((resolve) => {
@@ -73,9 +79,11 @@ const running = (() => {
 })();
 if (running) {
   log(`RunPass is already running (process ${running}) – opening Admin. To restart: stop it first (Ctrl+C in its terminal, or quit the RunPass app).`);
-  if (process.env.NO_OPEN !== '1') spawn('open', [ADMIN_URL], { stdio: 'ignore' });
-  process.exit(0);
+  openBrowser(ADMIN_URL);
+  setTimeout(() => process.exit(0), 500);
+  await new Promise(() => {});
 }
+if (!fs.existsSync('.env') && fs.existsSync('.env.example')) { fs.copyFileSync('.env.example', '.env'); log('created .env from .env.example'); }
 fs.mkdirSync('data', { recursive: true });
 fs.writeFileSync(PID_FILE, String(process.pid));
 process.on('exit', () => {
@@ -83,13 +91,13 @@ process.on('exit', () => {
 });
 log('building the app…');
 try {
-  execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: root, stdio: 'inherit' });
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'error'], { cwd: root, stdio: 'inherit' });
 } catch {
   log('build failed – continuing with the previous build');
 }
 
 if (await inUse(API)) log(`another copy of the app (e.g. npm run dev) is already on :${API} – using it. Restart that one to load code changes.`);
-else start('api', path.join(root, 'node_modules/.bin/tsx'), ['server/index.ts']);
+else start('api', process.execPath, ['--import', 'tsx', 'server/index.ts']);
 start('phone', process.execPath, ['scripts/phone.mjs']); // reuses a running phone link
 start('printer', process.execPath, ['print-agent/agent.mjs']); // local print agent (steps aside if one is running)
 if (await waitFor(API, 60_000)) {
@@ -102,10 +110,10 @@ if (await waitFor(API, 60_000)) {
   if (ip) line('Phones (Wi-Fi)', `https://${ip}:5443/volunteer/login`);
   line('Any network', 'Admin → Share link → Create link');
   line('Runner login', `http://localhost:${API}/login`);
-  line('Printer', 'Admin → Printer  (print agent runs on this Mac)');
+  line('Printer', 'Admin → Printer  (print agent runs on this computer)');
   console.log('  │');
   console.log('  │  Press Ctrl+C to stop everything.');
   console.log('  └────────────────────────────────────────────────────────────────\n');
-  if (process.env.NO_OPEN !== '1') spawn('open', [ADMIN_URL], { stdio: 'ignore' });
+  openBrowser(ADMIN_URL);
 } else log('the app did not start – see the messages above');
 setInterval(() => {}, 1 << 30);

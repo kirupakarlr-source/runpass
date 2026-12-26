@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import { Button, Card, Notice } from '../components/ui.tsx';
+import { Icon } from '../components/icons.tsx';
 import { Toggle } from './AdminPrinter.tsx';
 import type { PreviewBox } from '../data/DataService.ts';
 import { LAYOUT_LIMITS, PAPER_PRESETS, TEMPLATE_MAX_BYTES, applyPreset, fromUnit, scaleElementsToPaper, toUnit, type LengthUnit, type PaperLayout, type PrintOverview, type TemplateElement } from '../../shared/print.ts';
@@ -32,10 +34,10 @@ export function BibCertificate({ o, run, onFineTune, fineLabel = null }: { o: Pr
       <Card>
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1 basis-80">
-            <h2 className="text-[19px] font-semibold tracking-tight text-slate-900">Bib & certificate</h2>
-            <p className="mt-1 text-sm leading-relaxed text-slate-500">
-              <b className="text-slate-700">Check-in</b> prints the runner's <b className="text-slate-700">bib</b> – a big number with a QR code of it, so the bib can be scanned later.{' '}
-              <b className="text-slate-700">Check-out</b> prints their <b className="text-slate-700">certificate</b> on your design, with their name on it.
+            <h2 className="text-xl font-semibold text-ink">Bib & certificate</h2>
+            <p className="mt-1 text-sm leading-relaxed text-ink-2">
+              <b className="text-ink">Check-in</b> prints the runner's <b className="text-ink">bib</b> – a big number with a QR code of it, so the bib can be scanned later.{' '}
+              <b className="text-ink">Check-out</b> prints their <b className="text-ink">certificate</b> on your design, with their name on it.
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -49,11 +51,11 @@ export function BibCertificate({ o, run, onFineTune, fineLabel = null }: { o: Pr
         </div>
 
         {on && !ready && (
-          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-brand-500/25 bg-brand-50/50 p-4" data-testid="bib-setup">
+          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-brand bg-brand-tint p-4" data-testid="bib-setup">
             <PaperSelect label="Bib paper" value={bibPaper} onChange={setBibPaper} testid="setup-bib-paper" />
             <PaperSelect label="Certificate paper" value={certPaper} onChange={setCertPaper} testid="setup-cert-paper" />
             <Button variant="brand" size="lg" data-testid="bib-setup-go" onClick={setup}>Set up bib & certificate</Button>
-            <p className="w-full text-xs text-slate-500">
+            <p className="w-full text-xs text-ink-2">
               Turns on: bib numbers ({n.from} onwards), a scannable number QR code, automatic printing at check-in and check-out. You can change everything afterwards.
             </p>
           </div>
@@ -113,6 +115,7 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
 }) {
   const t = o.template;
   const exit = kind === 'exit';
+  const made = exit && o.hasCertificate; // designed on its own page (Admin → Certificate); here only its paper is chosen
   const list = (exit ? t.exitElements : t.elements) ?? [];
   const img = exit ? t.exitImage : t.image;
   const fileRef = useRef<HTMLInputElement>(null);
@@ -165,45 +168,51 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
   return (
     <Card>
       <div className="mb-3 flex items-start gap-3">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-900 text-sm font-semibold text-white">{step}</span>
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-paper">{step}</span>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[17px] font-semibold text-slate-900">{title}</h3>
-          <p className="text-xs text-slate-500">{sub}</p>
+          <h3 className="text-lg font-semibold text-ink">{title}</h3>
+          <p className="text-xs text-ink-2">{made ? 'The certificate from the Certificate page, as large as fits on this paper' : sub}</p>
         </div>
-        <Button size="sm" variant="glass" disabled={!o.status.printers.length} onClick={() => run(() => data.testPrint(kind))} data-testid={`test-${kind}`}>Test print</Button>
+        <Button size="sm" variant="outline" disabled={!o.status.printers.length} onClick={() => run(() => data.testPrint(kind))} data-testid={`test-${kind}`}>Test print</Button>
       </div>
 
       {/* live preview – exactly what prints. Drag a field to move it, drag its corner to make it bigger / smaller. */}
       <DragPreview kind={kind} title={title} layout={layout} list={list} previewKey={previewKey}
         src={data.printPreviewUrl(kind, layout, o.settings.includeRegistrationId, tplForPreview)}
         loadBoxes={() => data.printPreviewBoxes(kind, layout, o.settings.includeRegistrationId, tplForPreview)}
-        onSave={saveList} disabled={editorDisabled} />
+        onSave={saveList} disabled={editorDisabled || made} />
+      {exit && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Link to="/admin?tab=certificate" className={`btn ${made ? 'btn-brand' : 'btn-soft'}`} data-testid="exit-certificate"><Icon name="medal" />{made ? 'Edit the certificate' : 'Choose a ready-made certificate'}</Link>
+          {!made && <p className="min-w-0 flex-1 basis-48 text-sm text-ink-2">Six designs for this run. Every word, colour and picture on them can be changed.</p>}
+        </div>
+      )}
 
       {/* what to print */}
-      <div className={`mt-4 space-y-1 ${editorDisabled ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={editorDisabled || undefined}>
+      {!made && <div className={`mt-4 space-y-1 ${editorDisabled ? 'pointer-events-none opacity-50' : ''}`} aria-disabled={editorDisabled || undefined}>
         <p className="eyebrow mb-1">Print on it</p>
         {switches.map((x) => (
           <Switch key={x.kind} on={isOn(x.kind)} label={x.label} testid={`${kind}-show-${x.kind}`} onChange={() => toggle(x.kind)} />
         ))}
-      </div>
+      </div>}
 
       {/* design image */}
-      <div className="mt-4">
+      {!made && <div className="mt-4">
         <p className="eyebrow mb-1.5">{designLabel}</p>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" data-testid={`${kind}-design-file`} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
-          className={`flex items-center gap-3 rounded-2xl border border-dashed p-3 transition ${drag ? 'border-brand-500 bg-brand-50/60' : 'border-slate-900/15 bg-white/45'}`}>
+          className={`flex items-center gap-3 rounded-2xl border border-dashed p-3 transition ${drag ? 'border-brand bg-brand-tint' : 'border-line bg-paper'}`}>
           {img
-            ? <img src={data.templateImageUrl(img.file, exit)} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-white object-cover shadow-[0_0_0_1px_rgb(15_23_42/0.08)]" />
-            : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-white/80 text-xl">🖼</span>}
-          <div className="min-w-0 flex-1 text-xs text-slate-500">
-            {img ? <><b className="block truncate text-sm text-slate-800" data-testid={`${kind}-design-name`}>{img.name}</b>{img.widthPx} × {img.heightPx} px</> : <>Drop a PNG / JPEG here{exit ? ' – your certificate, without the name' : ' – or leave plain'}</>}
+            ? <img src={data.templateImageUrl(img.file, exit)} alt="" className="h-12 w-12 shrink-0 rounded-lg bg-white object-cover" />
+            : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-paper text-xl">🖼</span>}
+          <div className="min-w-0 flex-1 text-xs text-ink-2">
+            {img ? <><b className="block truncate text-sm text-ink" data-testid={`${kind}-design-name`}>{img.name}</b>{img.widthPx} × {img.heightPx} px</> : <>Drop a PNG / JPEG here{exit ? ' – your certificate, without the name' : ' – or leave plain'}</>}
           </div>
-          <Button size="sm" variant={img ? 'glass' : 'brand'} disabled={busy} data-testid={`${kind}-design-choose`} onClick={() => fileRef.current?.click()}>{busy ? 'Uploading…' : img ? 'Replace' : 'Choose image'}</Button>
-          {img && <Button size="sm" variant="ghost" className="!text-red-600" onClick={() => { if (confirm('Remove this design?')) run(() => data.removeTemplateImage(exit)); }}>Remove</Button>}
+          <Button size="sm" variant={img ? 'outline' : 'brand'} disabled={busy} data-testid={`${kind}-design-choose`} onClick={() => fileRef.current?.click()}>{busy ? 'Uploading…' : img ? 'Replace' : 'Choose image'}</Button>
+          {img && <Button size="sm" variant="ghost" className="!text-bad" onClick={() => { if (confirm('Remove this design?')) run(() => data.removeTemplateImage(exit)); }}>Remove</Button>}
         </div>
         {err && <div className="mt-2"><Notice tone="error">{err}</Notice></div>}
-      </div>
+      </div>}
 
       {/* paper */}
       <div className="mt-4 flex flex-wrap items-end gap-3">
@@ -213,12 +222,12 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
         </div>
         <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}>
           <span className="field-label">Orientation</span>
-          <div className="segmented !p-0.5" role="radiogroup" aria-label="Orientation">
-            <button type="button" role="radio" aria-checked={!landscape} aria-current={!landscape ? 'page' : undefined} className="segment !h-10 !normal-case" data-testid={`${kind}-portrait`} onClick={() => rotate(false)}>Portrait</button>
-            <button type="button" role="radio" aria-checked={landscape} aria-current={landscape ? 'page' : undefined} className="segment !h-10 !normal-case" data-testid={`${kind}-landscape`} onClick={() => rotate(true)}>Landscape</button>
+          <div className="tabs !p-0.5" role="radiogroup" aria-label="Orientation">
+            <button type="button" role="radio" aria-checked={!landscape} aria-current={!landscape ? 'page' : undefined} className="tab !h-10 !normal-case" data-testid={`${kind}-portrait`} onClick={() => rotate(false)}>Portrait</button>
+            <button type="button" role="radio" aria-checked={landscape} aria-current={landscape ? 'page' : undefined} className="tab !h-10 !normal-case" data-testid={`${kind}-landscape`} onClick={() => rotate(true)}>Landscape</button>
           </div>
         </div>
-        <button type="button" className="mb-3 ml-auto text-sm font-medium text-brand-700 underline" data-testid={`${kind}-finetune`} onClick={onFineTune}>Fine-tune positions →</button>
+        {!made && <button type="button" className="mb-3 ml-auto text-sm font-medium text-brand underline" data-testid={`${kind}-finetune`} onClick={onFineTune}>Fine-tune positions →</button>}
       </div>
       {custom && <div className={editorDisabled ? 'pointer-events-none opacity-50' : ''}><CustomPaper kind={kind} layout={layout} onSave={(w, h, unit) => savePaperScaled({
         ...layout, unit, paperPreset: 'custom', paperWidthMm: w, paperHeightMm: h,
@@ -231,11 +240,11 @@ function LabelCard({ step, kind, title, sub, o, run, layout, switches, designLab
 function Switch({ on, onChange, label, testid }: { on: boolean; onChange: () => void; label: ReactNode; testid: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} data-testid={testid} onClick={onChange}
-      className="flex w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left transition hover:bg-white/40">
-      <span className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-500' : 'bg-slate-300'}`}>
+      className="flex w-full items-center gap-3 rounded-xl px-1 py-1.5 text-left transition hover:bg-well">
+      <span className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-ok' : 'bg-edge'}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-[1.125rem]' : 'left-0.5'}`} />
       </span>
-      <span className="text-sm font-medium text-slate-800">{label}</span>
+      <span className="text-sm font-medium text-ink">{label}</span>
     </button>
   );
 }
@@ -356,10 +365,10 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
 
   return (
     <div>
-      <div className="glass-inset grid min-h-48 place-items-center overflow-hidden p-3" onPointerDown={() => setSelected(null)}>
+      <div className="inset grid min-h-48 place-items-center overflow-hidden p-3" onPointerDown={() => setSelected(null)}>
         <div className="relative max-w-full touch-none select-none" data-testid={`bib-canvas-${kind}`} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)}>
           <img ref={imgRef} key={previewKey} data-testid={`bib-preview-${kind}`} alt={`${title} preview`} src={src} draggable={false} onLoad={() => setLoaded(src)}
-            className="block max-h-80 w-auto max-w-full rounded-md bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_6px_18px_-6px_rgb(15_23_42/0.25)]" />
+            className="block max-h-80 w-auto max-w-full rounded-md bg-white" />
           {snapped && <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-fuchsia-500" />}
           {ready && !disabled && boxes.map((b) => {
             const d = drag?.id === b.id ? drag : null;
@@ -374,40 +383,40 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
             return (
               <Fragment key={b.id}>
               {/* while dragging, the field itself travels with the finger (a piece of the picture); its old place fades */}
-              {d && <div className="pointer-events-none absolute bg-white/70" style={{ left: pct(b.x - pad + ox, W), top: pct(b.y - pad + oy, H), width: pct(b.w + 2 * pad, W), height: pct(b.h + 2 * pad, H), transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined }} />}
+              {d && <div className="pointer-events-none absolute bg-paper" style={{ left: pct(b.x - pad + ox, W), top: pct(b.y - pad + oy, H), width: pct(b.w + 2 * pad, W), height: pct(b.h + 2 * pad, H), transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined }} />}
               <div role="button" tabIndex={0} aria-label={`${LABELS[b.kind] ?? b.kind} – drag to move`} data-testid={`drag-${kind}-${b.kind}`}
                 onPointerDown={(ev) => down(ev, b, 'move')} onKeyDown={(ev) => key(ev, b)} onFocus={() => setSelected(b.id)}
-                className={`group absolute cursor-move rounded-[3px] outline-none transition-[box-shadow] ${on || d ? 'shadow-[0_0_0_1.5px_rgb(16_185_129)]' : 'hover:shadow-[0_0_0_1px_rgb(16_185_129/0.7)] shadow-[0_0_0_1px_rgb(16_185_129/0.25)]'}`}
+                className={`group absolute cursor-move rounded-[3px] outline-none transition-[box-shadow] ${on || d ? 'shadow-[0_0_0_2px_#0b7440]' : 'shadow-[0_0_0_1px_rgb(11_116_64/0.4)] hover:shadow-[0_0_0_2px_rgb(11_116_64/0.75)]'}`}
                 style={{
                   left: pct(left - pad + ox, W), top: pct(top - pad + oy, H), width: pct(w + 2 * pad, W), height: pct(h + 2 * pad, H),
                   transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined,
                   zIndex: d ? 2 : on ? 3 : 1, // selected field's handles (incl. corner) stay reachable
                 }}>
                 {d && <DragSnippet src={src} W={W} H={H} b={b} pad={pad} ox={ox} oy={oy} />}
-                <span className={`pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-emerald-600 px-1.5 py-px text-[10px] font-medium text-white ${on || d ? '' : 'hidden group-hover:block'}`}>
+                <span className={`pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-[#0b7440] px-1.5 py-px text-xs font-medium text-white ${on || d ? '' : 'hidden group-hover:block'}`}>
                   {LABELS[b.kind] ?? b.kind}{e.kind === 'barcode' ? '' : ` · ${(d ? n.fontPt : e.fontPt)} pt`}
                 </span>
                 <span onPointerDown={(ev) => down(ev, b, 'size')} data-testid={`size-${kind}-${b.kind}`} aria-hidden
-                  className={`absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-emerald-500 shadow ${on || d ? '' : 'hidden group-hover:block'}`} />
+                  className={`absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-ok shadow ${on || d ? '' : 'hidden group-hover:block'}`} />
               </div>
               </Fragment>
             );
           })}
         </div>
       </div>
-      <div className="mt-2 flex min-h-8 flex-wrap items-center gap-2 text-xs text-slate-500">
+      <div className="mt-2 flex min-h-8 flex-wrap items-center gap-2 text-xs text-ink-2">
         {sel ? (
           <>
-            <b className="text-slate-800">{LABELS[sel.kind] ?? sel.kind}</b>
+            <b className="text-ink">{LABELS[sel.kind] ?? sel.kind}</b>
             <span className="tabular-nums" data-testid={`pos-${kind}`}>{sel.xMm.toFixed(1)} × {sel.yMm.toFixed(1)} mm</span>
-            <span className="text-slate-300">·</span>
+            <span className="text-ink-3">·</span>
             <SizeField el={sel} layout={layout} onChange={(n) => onSave(list.map((x) => (x.id === sel.id ? n : x)))} testid={`size-field-${kind}`} />
-            <button type="button" className="btn btn-glass btn-sm !h-7 !px-2 !text-xs" data-testid={`centre-${kind}`}
+            <button type="button" className="btn btn-outline btn-sm !h-7 !px-2 !text-xs" data-testid={`centre-${kind}`}
               onClick={() => { const b = boxes.find((x) => x.id === sel.id); if (b) onSave(list.map((x) => (x.id === sel.id ? { ...x, align: 'center', xMm: Math.round((W / 2) * 100) / 100 } : x))); }}>
               Centre ↔
             </button>
           </>
-        ) : <span>Drag any field to move it · drag its green corner to resize · arrow keys nudge</span>}
+        ) : !disabled && <span>Drag any field to move it · drag its green corner to resize · arrow keys nudge</span>}
       </div>
     </div>
   );
@@ -466,26 +475,26 @@ function CustomPaper({ kind, layout, onSave }: { kind: string; layout: PaperLayo
   }
   const enter = (e: ReactKeyboardEvent) => e.key === 'Enter' && apply();
   return (
-    <div className="mt-3 rounded-2xl border border-slate-900/[0.07] bg-white/45 p-3" data-testid={`${kind}-custom-paper`}>
+    <div className="mt-3 rounded-2xl border border-line bg-paper p-3" data-testid={`${kind}-custom-paper`}>
       <div className="flex flex-wrap items-end gap-2">
         <label className="block w-28">
           <span className="field-label">Width</span>
-          <input className={`field tabular-nums ${badW ? '!border-red-400' : ''}`} inputMode="decimal" value={w} data-testid={`${kind}-custom-w`} onChange={(e) => setW(e.target.value)} onKeyDown={enter} />
+          <input className={`field tabular-nums ${badW ? '!border-bad' : ''}`} inputMode="decimal" value={w} data-testid={`${kind}-custom-w`} onChange={(e) => setW(e.target.value)} onKeyDown={enter} />
         </label>
-        <span className="pb-3 text-slate-400">×</span>
+        <span className="pb-3 text-ink-3">×</span>
         <label className="block w-28">
           <span className="field-label">Height</span>
-          <input className={`field tabular-nums ${badH ? '!border-red-400' : ''}`} inputMode="decimal" value={h} data-testid={`${kind}-custom-h`} onChange={(e) => setH(e.target.value)} onKeyDown={enter} />
+          <input className={`field tabular-nums ${badH ? '!border-bad' : ''}`} inputMode="decimal" value={h} data-testid={`${kind}-custom-h`} onChange={(e) => setH(e.target.value)} onKeyDown={enter} />
         </label>
-        <div className="segmented !p-0.5" role="radiogroup" aria-label="Unit">
+        <div className="tabs !p-0.5" role="radiogroup" aria-label="Unit">
           {UNITS.map((u) => (
             <button key={u} type="button" role="radio" aria-checked={unit === u} aria-current={unit === u ? 'page' : undefined} data-testid={`${kind}-custom-unit-${u}`}
-              className="segment !h-10 !px-3 !normal-case" onClick={() => setUnit(u)}>{u}</button>
+              className="tab !h-10 !px-3 !normal-case" onClick={() => setUnit(u)}>{u}</button>
           ))}
         </div>
         <Button variant="brand" className="!h-11" disabled={badW || badH || same} data-testid={`${kind}-custom-apply`} onClick={apply}>{saved ? 'Saved ✓' : 'Use this size'}</Button>
       </div>
-      <p className={`mt-2 text-xs ${badW || badH ? 'text-red-600' : 'text-slate-500'}`}>
+      <p className={`mt-2 text-xs ${badW || badH ? 'text-bad' : 'text-ink-2'}`}>
         {badW || badH
           ? `Width ${toUnit(wMin, unit)}–${toUnit(wMax, unit)} ${unit}, height ${toUnit(hMin, unit)}–${toUnit(hMax, unit)} ${unit}.`
           : <>= {wMm} × {hMm} mm{unit !== 'mm' ? '' : ` · ${toUnit(wMm, 'in')} × ${toUnit(hMm, 'in')} in`}</>}

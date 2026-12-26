@@ -10,7 +10,7 @@ const systemResolved = (): ResolvedTheme =>
 /** Point <html data-theme> (and the browser chrome theme-color) at the resolved palette. */
 export function applyResolved(resolved: ResolvedTheme) {
   document.documentElement.dataset.theme = resolved;
-  document.getElementById('theme-color')?.setAttribute('content', resolved === 'dark' ? '#020617' : '#eef2f7');
+  document.getElementById('theme-color')?.setAttribute('content', resolved === 'dark' ? '#171e5c' : '#222f8a');
 }
 
 /** A route can pin the palette (the print poster is always light); releasing it returns to the phone setting. */

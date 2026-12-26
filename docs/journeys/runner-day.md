@@ -1,20 +1,18 @@
 # Journey: runner day (`/me`)
 
-**Actors:** registered runner. **Entry:** `/login` (username + 5-digit password from registration,
-or Forgot Password with phone + DOB → new credentials; old sessions are invalidated).
+**Actors:** registered runner. **Entry:** the start page `/` → *Show my race pass*, or `/login` (phone number or username +
+5-digit password from registration; Forgot Password with phone + DOB → new credentials; old sessions are invalidated).
 
-## Timeline on `/me`
+## Timeline on `/me` (what is needed next always comes first)
 
-1. **Before check-in:** personal QR code with the runner's name on it, registration message below
-   the QR. **Save QR picture** downloads name → QR → `RUN-…-SWADESHI` code (all black-on-white),
-   filename `<Name>-<code>.png`.
-2. **First scratch card** (below the steps bar): foil reveal by finger/mouse/stylus; ≥45% scratched
-   persists the reveal. Revealed card shows the prize image/message + vendor products with
-   Cash-on-Delivery ordering (see vendor-scratch).
-3. **Check-in (volunteer scans QR):** bib number appears (unless Admin turned bib display off in
-   Reg form), check-in message below the bib picture, live via the revision feed / SSE (local).
-4. **Check-out (volunteer scans QR):** certificate picture appears (designed in Printer, name in
-   cursive), check-out message below it. Downloadable full-size.
+1. **Before check-in:** the pass – name, QR code, `RUN-…` code – with *Save picture* and *Share*, the registration message
+   below it. The pass is also kept on the phone and opens without internet.
+2. **First scratch card** (below the pass): foil reveal by finger/mouse/stylus (≥45%) or *Open it for me*; the reveal
+   persists. Revealed card shows the prize image/message + vendor products with Cash-on-Delivery ordering (see vendor-scratch).
+3. **Check-in (volunteer scans QR):** the bib number in large figures (unless Admin turned bib display off in the
+   Registration form page), check-in message below it, the QR code for the finish next – live via the revision feed / SSE (local).
+4. **Check-out (volunteer scans QR):** the certificate comes first (picture and PDF), check-out message below it; bib number
+   and pass fold away under *My bib number and race pass*.
 5. **Finish scratch card:** a second card becomes available after check-out; same reveal rules.
 6. **Notifications:** check-in/check-out messages also arrive as in-page notifications and
    optional Web Push; templates come from Admin → Messages (per-language, sized by the

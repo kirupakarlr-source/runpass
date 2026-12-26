@@ -85,6 +85,8 @@ export class FirebaseDataService implements DataService {
   async createVendor(_u: string, _p: string): Promise<VolunteerUser> { return notConnected('createVendor'); }
   async setVendorDisabled(_id: string, _d: boolean) { return notConnected('setVendorDisabled'); }
   async removeVendor(_id: string) { return notConnected('removeVendor'); }
+  async setOrderDone(_id: string, _done: boolean): Promise<VendorOrderView> { return notConnected('setOrderDone'); }
+  async setStaffPassword(_kind: 'volunteers' | 'vendors' | 'admins', _id: string, _password: string) { return notConnected('setStaffPassword'); }
   async getVendorOrders(): Promise<{ orders: VendorOrderView[] }> { return notConnected('getVendorOrders'); }
   async placeOrder(_input: { cardId: string; product: number }): Promise<{ ok: true; order: ProductOrder; already?: boolean }> { return notConnected('placeOrder'); }
   // Firebase Hosting gives a permanent public URL – no tunnel needed
@@ -140,5 +142,11 @@ export class FirebaseDataService implements DataService {
   async uploadTemplateImage(..._a: unknown[]): Promise<never> { return notConnected('uploadTemplateImage'); }
   async removeTemplateImage(): Promise<never> { return notConnected('removeTemplateImage'); }
   templateImageUrl(): string { return notConnected('templateImageUrl'); }
+  async getCertificate(): Promise<never> { return notConnected('getCertificate'); }
+  async saveCertificate(..._a: unknown[]): Promise<never> { return notConnected('saveCertificate'); }
+  async uploadCertificatePicture(..._a: unknown[]): Promise<never> { return notConnected('uploadCertificatePicture'); }
+  certificatePictureUrl(): string { return notConnected('certificatePictureUrl'); }
+  async certificateFont(..._a: unknown[]): Promise<never> { return notConnected('certificateFont'); }
+  async certificateSample(..._a: unknown[]): Promise<never> { return notConnected('certificateSample'); }
 
 }

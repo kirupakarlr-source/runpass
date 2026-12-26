@@ -28,10 +28,18 @@ const COOKIE = 'runpass_runner';
 const SECRET = `${sessionSecret}:runner`;
 const LOCK_AFTER = 5;
 const LOCK_MS = 15 * 60_000;
-const WRONG_LOGIN = 'Username or password is wrong.';
+const WRONG_LOGIN = 'That login and password don’t match. Please check them and try again.';
 const WRONG_DETAILS = "Those details don't match a registration. Check the phone number and date of birth you registered with, or ask at the help desk.";
 
 type H = (fn: (req: Request, res: Response) => Promise<unknown> | unknown) => (req: Request, res: Response, next: NextFunction) => void;
+
+/** When and where the run is (Admin → Registration form) – only what the admin filled in. */
+export const eventPlace = (s?: Partial<RunnerPageSettings>) => ({
+  ...(s?.eventDate ? { eventDate: s.eventDate } : {}),
+  ...(s?.eventTime ? { eventTime: s.eventTime } : {}),
+  ...(s?.venue ? { venue: s.venue } : {}),
+  ...(s?.mapUrl ? { mapUrl: s.mapUrl } : {}),
+});
 
 export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   const settings = (): RunnerPageSettings => ({
@@ -44,10 +52,11 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     ...(db.data.settings?.runnerPage?.regEyebrowSize ? { regEyebrowSize: db.data.settings.runnerPage.regEyebrowSize } : {}),
     ...(db.data.settings?.runnerPage?.regDescription ? { regDescription: db.data.settings.runnerPage.regDescription } : {}),
     ...(db.data.settings?.runnerPage?.regDescriptions?.length ? { regDescriptions: db.data.settings.runnerPage.regDescriptions } : {}),
+    ...eventPlace(db.data.settings?.runnerPage),
   });
   const rateKey = (req: Request): string => {
     const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0]?.trim();
-    return fwd || req.ip || req.socket.remoteAddress || 'unknown';
+    return ipKeyGenerator(fwd || req.ip || req.socket.remoteAddress || 'unknown');
   };
   const perMinute = (max: number) => rateLimit({ windowMs: 60_000, limit: max, keyGenerator: rateKey, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many tries – wait a minute and try again.' } });
   const loginLimit = perMinute(Number(process.env.RATE_LIMIT_LOGIN ?? 300));
@@ -92,10 +101,11 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   const lockMsg = (min: number) => `Too many wrong tries. Please wait ${min} minute${min === 1 ? '' : 's'} and try again.`;
 
   app.post('/api/runner/login', loginLimit, h(async (req, res) => {
-    const username = String(req.body?.username ?? '').trim().toLowerCase().slice(0, 60);
+    const typed = String(req.body?.username ?? '').trim().toLowerCase().slice(0, 60);
     const password = String(req.body?.password ?? '').trim().slice(0, 60);
-    const key = `u:${username}`;
-    const p = findByUsername(db, username);
+    // people remember their phone number better than a username: either one works (and both count towards the same lock)
+    const p = findByUsername(db, typed) ?? (indianMobile(typed) ? findByPhone(db, typed) : undefined);
+    const key = `u:${p?.username ?? (indianMobile(typed) || typed)}`;
     // a lock on the account itself is kept in the data file (survives a restart)
     const savedLock = p?.lockedUntil && Date.parse(p.lockedUntil) > Date.now() ? Math.ceil((Date.parse(p.lockedUntil) - Date.now()) / 60_000) : 0;
     const min = Math.max(lockedFor(key), savedLock);
@@ -162,7 +172,8 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     return v === 'ta' || v === 'hi' ? v : 'en';
   };
   const view = (p: Participant, lang = 'en'): RunnerView => ({
-    name: p.name, username: p.username ?? '', barcode: p.barcode, eventName: settings().eventName,
+    name: p.name, username: p.username ?? '', barcode: p.barcode, eventName: settings().eventName, ...eventPlace(db.data.settings?.runnerPage),
+    ...(p.tshirtSize ? { tshirtSize: p.tshirtSize } : {}),
     ...(p.tshirtIssuedAt ? { checkedInAt: p.tshirtIssuedAt, ...(p.printNumber && db.data.settings?.runnerPage?.bibOn !== false ? { bib: p.printNumber } : {}) } : {}),
     ...(p.certificateIssuedAt ? { checkedOutAt: p.certificateIssuedAt } : {}),
     notifications: [...(p.notifications ?? [])].reverse().map((n) => {
@@ -267,7 +278,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     if (!p.tshirtIssuedAt || !p.printNumber || db.data.settings?.runnerPage?.bibOn === false) return res.status(404).json({ error: 'Your bib number appears after check-in' });
     const s = settings();
     const o = { bib: p.printNumber, name: p.name, eventName: s.eventName, subHeading: s.subHeading };
-    await sendPicture(req, res, pictureKey('bib', 2, o), 'png', () => bibPicture(o));
+    await sendPicture(req, res, pictureKey('bib', 3, o), 'png', () => bibPicture(o));
   }));
   app.get(['/api/runner/qr.png', '/api/runner/barcode.png'], h(async (req, res) => {
     const p = needRunner(req, res);
@@ -279,7 +290,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     await sendPicture(req, res, pictureKey('qr', p.barcode, p.name), 'png', () => barcodePicture(p.barcode, p.name));
   }));
   /** The certificate designed in Printer → Bib & certificate: the uploaded picture, each field where it was placed. */
-  const certKey = (p: Participant, variant: string) => pictureKey('certificate', variant, designVersion('exit'), p.name, p.printNumber, p.certificateIssuedAt);
+  const certKey = (p: Participant, variant: string) => pictureKey('certificate', variant, designVersion('exit'), p.name, p.printNumber, p.certificateIssuedAt, p.tshirtIssuedAt, p.age, p.gender);
   const certificate = (p: Participant) => picture(certKey(p, '4k'), () => labelPicture('exit', p));
   // what the page shows: the same certificate, phone-sized (≈ 150 KB instead of a 4K picture)
   app.get('/api/runner/certificate-view.jpg', h(async (req, res) => {
@@ -441,8 +452,8 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   admin.put('/runner-page', h(async (req, res) => {
     const b = req.body ?? {};
     const cur = settings();
-    const next: { eventName: string; subHeading?: string; bibOn?: boolean; regHeading?: string; regEyebrow?: string; regEyebrowSize?: number; regDescription?: string; regDescriptions?: string[] } = {
-      eventName: cur.eventName,
+    const next: Omit<RunnerPageSettings, 'bibFrom'> = {
+      eventName: cur.eventName, ...eventPlace(cur),
       ...(cur.subHeading ? { subHeading: cur.subHeading } : {}),
       ...(cur.bibOn === false ? { bibOn: false } : {}),
       ...(cur.regHeading ? { regHeading: cur.regHeading } : {}),
@@ -462,6 +473,25 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
       if (v) next.subHeading = v; else delete next.subHeading;
     }
     if (b.bibOn !== undefined) next.bibOn = !!b.bibOn;
+    if (b.eventDate !== undefined) {
+      const v = String(b.eventDate).trim();
+      if (v && (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v)))) return res.status(400).json({ error: 'Event date: please choose a date' });
+      if (v) next.eventDate = v; else delete next.eventDate;
+    }
+    if (b.eventTime !== undefined) {
+      const v = String(b.eventTime).trim();
+      if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return res.status(400).json({ error: 'Start time: please choose a time' });
+      if (v) next.eventTime = v; else delete next.eventTime;
+    }
+    if (b.venue !== undefined) {
+      const v = String(b.venue).replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (v) next.venue = v; else delete next.venue;
+    }
+    if (b.mapUrl !== undefined) {
+      const v = String(b.mapUrl).trim();
+      if (v && (v.length > 500 || !/^https:\/\/\S+$/.test(v))) return res.status(400).json({ error: 'Map link: paste the full link from Google Maps, starting with https://' });
+      if (v) next.mapUrl = v; else delete next.mapUrl;
+    }
     if (b.regHeading !== undefined) {
       const v = String(b.regHeading).replace(/\s+/g, ' ').trim().slice(0, 60);
       if (v) next.regHeading = v; else delete next.regHeading;

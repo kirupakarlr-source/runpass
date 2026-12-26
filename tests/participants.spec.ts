@@ -118,7 +118,7 @@ test('Duplicates tab: remove entries one by one or several at once (registration
     expect((await page.request.post('/api/register', { data: { ...orig, name } })).status()).toBe(409);
   }
   await adminPage(page);
-  await page.getByRole('button', { name: /^duplicates/ }).click();
+  await page.getByRole('button', { name: /^Duplicates/ }).click();
   const dupRow = (name: string) => page.getByTestId('duplicate-row').filter({ hasText: name });
   for (const n of tries) await expect(dupRow(n)).toHaveCount(1);
 
@@ -138,7 +138,7 @@ test('Duplicates tab: remove entries one by one or several at once (registration
   await expect(dupRow(tries[1])).toHaveCount(0);
   await expect(dupRow(tries[2])).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: /^duplicates/ }).click();
+  await page.getByRole('button', { name: /^Duplicates/ }).click();
   for (const n of tries) await expect(dupRow(n)).toHaveCount(0);
 
   // the original registration is untouched

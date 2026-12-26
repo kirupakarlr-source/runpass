@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { data } from '../data/index.ts';
-import { Button, Card, Input, Notice, SectionTitle } from '../components/ui.tsx';
+import { Button, Card, Input, Notice } from '../components/ui.tsx';
 import { compressImage } from './AdminAdvertisements.tsx';
 
 type Draft = { id?: string; display: string; phone: string; active: boolean; image?: string | null; products: string[]; vendor: string };
@@ -88,17 +88,13 @@ export default function AdminScratch() {
 
   if (!loaded) return <Card>{err || 'Loading…'}</Card>;
   return (
-    <div className="space-y-5">
-      <Card>
-        <div className="border-b divider px-5 py-4">
-          <SectionTitle title="Scratch cards" sub="Each card is shown on the runner’s page (/me), right below the Registered / Bib / Certificate bar. A runner is assigned one card at random and scratches the foil to reveal its image. Upload one card image per card, up to 3 product images (shown when the runner taps “Display Products”) — type the vendor’s username once at the top of the card and every product’s Cash on Delivery button will send orders to that vendor — and the phone number shown below them. Add as many cards as you like, they stack below." />
-        </div>
-        {err && <div className="border-b divider px-4 py-2.5"><Notice tone="error">{err}</Notice></div>}
-        {saved && <div className="border-b divider px-4 py-2.5"><Notice tone="ok">Saved — runners see their scratch card on /me right away.</Notice></div>}
-
-        <div className="space-y-4 p-5 sm:p-6" data-testid="scratch-list">
+    <div className="space-y-4">
+      <p className="max-w-[75ch] text-base text-ink-2">Every runner gets one of these cards at random on their race page, and another after the finish. Scratching it shows the card image; “Display Products” then shows up to 3 products, which they can order with Cash on Delivery from the vendor you name on the card.</p>
+      {err && <Notice tone="error">{err}</Notice>}
+      {saved && <Notice tone="ok">Saved — runners see their scratch card on /me right away.</Notice>}
+        <div className="space-y-4" data-testid="scratch-list">
           {rows.length === 0 && (
-            <p className="text-sm text-slate-500">No scratch cards yet. Add one below, upload its image, and it will appear at random on runners’ pages once saved.</p>
+            <p className="text-sm text-ink-2">No scratch cards yet. Add one below, upload its image, and it will appear at random on runners’ pages once saved.</p>
           )}
           {rows.map((r, i) => (
             <Card key={keyOf(r, i)} className="p-4 sm:p-5" data-testid="scratch-row">
@@ -107,19 +103,19 @@ export default function AdminScratch() {
                   <span className="field-label">Card image {i + 1}</span>
                   {r.image ? (
                     <div className="relative">
-                      <img src={previewSrc(r.image, r.id)} alt="Card preview" data-testid="scratch-image-preview" className="h-28 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
+                      <img src={previewSrc(r.image, r.id)} alt="Card preview" data-testid="scratch-image-preview" className="h-28 w-full rounded-xl border border-line object-cover bg-white" />
                       <button type="button" aria-label="Remove image" data-testid="scratch-image-remove"
                         onClick={() => patch(i, { image: null })}
-                        className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">✕</button>
+                        className="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-[#b8231c] text-base font-bold text-white">✕</button>
                     </div>
                   ) : (
-                    <div className="grid h-28 place-items-center rounded-xl border-2 border-dashed border-slate-900/15 bg-white/40 px-3 text-center text-xs text-slate-500">
+                    <div className="grid h-28 place-items-center rounded-xl border-2 border-dashed border-line bg-paper px-3 text-center text-xs text-ink-2">
                       No image yet — upload the picture runners reveal.
                     </div>
                   )}
                   <input type="file" accept="image/*" onChange={(e) => onImage(i, e)} data-testid="scratch-image"
                     aria-label={`Upload image for card ${i + 1}`}
-                    className="mt-2 block w-full text-sm text-slate-600 file:mr-2 file:rounded-[var(--radius-control)] file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-[13px] file:font-semibold file:text-brand-700 hover:file:bg-brand-100" />
+                    className="mt-2 block w-full text-sm text-ink-2 file:mr-2 file:rounded-[var(--radius-control)] file:border-0 file:bg-brand-tint file:px-3 file:py-1 file:text-sm file:font-semibold file:text-brand hover:file:bg-brand-tint" />
                 </div>
                 <div className="min-w-[220px] flex-1">
                   <Input label="Phone number" type="tel" inputMode="tel" autoComplete="off" value={r.phone} maxLength={24}
@@ -131,21 +127,21 @@ export default function AdminScratch() {
                       placeholder="e.g. shopvendor" hint="Cash on Delivery orders for this card’s products go to this vendor." data-testid="scratch-vendor"
                       aria-label={`Vendor username for card ${i + 1}`} />
                   </div>
-                  {r.display && !r.image && <p className="mt-2 text-xs text-slate-500">Older text card: “{r.display}” — upload an image to switch this card to an image.</p>}
+                  {r.display && !r.image && <p className="mt-2 text-xs text-ink-2">Older text card: “{r.display}” — upload an image to switch this card to an image.</p>}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2 pt-6">
-                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                    <input type="checkbox" checked={r.active} onChange={(e) => patch(i, { active: e.target.checked })} className="h-5 w-5 accent-brand-600" />
+                  <label className="flex items-center gap-2 text-sm font-medium text-ink">
+                    <input type="checkbox" checked={r.active} onChange={(e) => patch(i, { active: e.target.checked })} className="h-5 w-5 accent-brand" />
                     Active
                   </label>
-                  <button type="button" className="btn btn-ghost btn-sm !text-red-600 hover:!bg-red-50" data-testid="scratch-remove"
+                  <button type="button" className="btn btn-ghost btn-sm !text-bad hover:!bg-bad-tint" data-testid="scratch-remove"
                     onClick={() => { setRows((all) => all.filter((_, j) => j !== i)); setSaved(false); }}>Remove</button>
                 </div>
               </div>
               <div className="mt-4 border-t divider pt-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <span className="text-sm font-semibold text-slate-800">Product images</span>
-                  <span className="text-xs text-slate-500">Up to 3 — shown when the runner taps “Display Products”. Cash on Delivery orders for these items go to the vendor linked above.</span>
+                  <span className="text-sm font-semibold text-ink">Product images</span>
+                  <span className="text-xs text-ink-2">Up to 3 — shown when the runner taps “Display Products”. Cash on Delivery orders for these items go to the vendor linked above.</span>
                 </div>
                 <div className="mt-3 grid grid-cols-1 gap-4 min-[560px]:grid-cols-3">
                   {[0, 1, 2].map((slot) => (
@@ -153,19 +149,19 @@ export default function AdminScratch() {
                       <span className="field-label">Product {slot + 1}</span>
                       {r.products[slot] ? (
                         <div className="relative">
-                          <img src={previewSrc(r.products[slot], r.id, slot)} alt={`Product ${slot + 1} preview`} data-testid="scratch-product-preview" className="h-24 w-full rounded-xl border border-slate-900/10 object-cover bg-white" />
+                          <img src={previewSrc(r.products[slot], r.id, slot)} alt={`Product ${slot + 1} preview`} data-testid="scratch-product-preview" className="h-24 w-full rounded-xl border border-line object-cover bg-white" />
                           <button type="button" aria-label={`Remove product ${slot + 1} image`} data-testid="scratch-product-remove"
                             onClick={() => patchProduct(i, slot, '')}
-                            className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">✕</button>
+                            className="absolute -right-2 -top-2 grid h-9 w-9 place-items-center rounded-full bg-[#b8231c] text-base font-bold text-white">✕</button>
                         </div>
                       ) : (
-                        <div className="grid h-24 place-items-center rounded-xl border-2 border-dashed border-slate-900/15 bg-white/40 px-3 text-center text-xs text-slate-500">
+                        <div className="grid h-24 place-items-center rounded-xl border-2 border-dashed border-line bg-paper px-3 text-center text-xs text-ink-2">
                           No product image yet.
                         </div>
                       )}
                       <input type="file" accept="image/*" onChange={(e) => onProductImage(i, slot, e)} data-testid="scratch-product-image"
                         aria-label={`Upload product ${slot + 1} image for card ${i + 1}`}
-                        className="mt-2 block w-full min-w-0 text-sm text-slate-600 file:mr-2 file:rounded-[var(--radius-control)] file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-[13px] file:font-semibold file:text-brand-700 hover:file:bg-brand-100" />
+                        className="mt-2 block w-full min-w-0 text-sm text-ink-2 file:mr-2 file:rounded-[var(--radius-control)] file:border-0 file:bg-brand-tint file:px-3 file:py-1 file:text-sm file:font-semibold file:text-brand hover:file:bg-brand-tint" />
                     </div>
                   ))}
                 </div>
@@ -173,13 +169,11 @@ export default function AdminScratch() {
             </Card>
           ))}
 
-          <Button variant="soft-brand" block disabled={busy} onClick={() => { setRows((all) => [...all, blank()]); setSaved(false); }} data-testid="scratch-add">
+          <Button variant="soft" block disabled={busy} onClick={() => { setRows((all) => [...all, blank()]); setSaved(false); }} data-testid="scratch-add">
             + Add scratch card
           </Button>
-          <p className="text-xs text-slate-500">Layout on the runner’s page: the card image, then the “Display Products” button revealing up to 3 product images — each with a Cash on Delivery button — orders go to the vendor linked at the top of the card — then the phone number. Each runner is assigned one active card at random (the same card on every visit, and stays revealed once scratched). Inactive cards are kept but not shown.</p>
-          <Button variant="brand" block disabled={busy} onClick={save} data-testid="scratch-save">{busy ? 'Saving…' : 'Save scratch cards'}</Button>
         </div>
-      </Card>
+      <div className="card sticky-save-bar"><Button disabled={busy} onClick={save} data-testid="scratch-save">{busy ? 'Saving…' : 'Save scratch cards'}</Button><span className="text-base text-ink-2">Cards that are not active are kept, but not shown.</span></div>
     </div>
   );
 }

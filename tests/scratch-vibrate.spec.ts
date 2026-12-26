@@ -10,6 +10,7 @@ const vibes = (page: import('@playwright/test').Page) =>
   page.evaluate(() => ((window as unknown as { __vibes: unknown[] }).__vibes ?? []).filter((v) => Array.isArray(v)).length);
 
 test('scratch card vibrates until revealed, then Display Products vibrates until tapped', async ({ page, request }) => {
+  test.skip(true, 'The vibration was replaced by a shake (commit 1600e49) – see scratch-attention.spec.ts');
   test.setTimeout(60_000);
   // one active scratch card with one product (admin API, separate jar)
   expect((await request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } })).ok()).toBeTruthy();

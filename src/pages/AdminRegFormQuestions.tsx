@@ -62,7 +62,7 @@ export default function AdminRegFormQuestions() {
 
   return (
     <div className="space-y-4 pb-20">
-      <Card className="!p-5 text-sm text-slate-600">
+      <Card className="!p-5 text-sm text-ink-2">
         <p>These are the questions on the participation registration form. Core questions (name, phone, date of birth) are always shown — logins need them. You can hide or make optional the others, change choice options, and add your own text, phone, date, number or pick-one questions. Answers are saved with each registration and counted in the Census below.</p>
       </Card>
 
@@ -80,7 +80,7 @@ export default function AdminRegFormQuestions() {
                 <div className="w-44 shrink-0">
                   <span className="field-label">Type</span>
                   {q.core ? (
-                    <span className="pill pill-off !h-11 !px-3.5 font-mono !text-[13px]" data-testid={`q-type-${i}`}>{TYPE_LABEL[q.type]}</span>
+                    <span className="pill pill-off !h-11 !px-3.5 font-mono !text-sm" data-testid={`q-type-${i}`}>{TYPE_LABEL[q.type]}</span>
                   ) : (
                     <select className="field" data-testid={`q-type-${i}`} aria-label={`Question ${i + 1} type`} value={q.type}
                       onChange={(e) => { const t = e.target.value as FormQuestionType; patch(i, { type: t, options: t === 'choice' ? (q.options?.length ? q.options : ['Option 1']) : undefined }); }}>
@@ -89,22 +89,22 @@ export default function AdminRegFormQuestions() {
                   )}
                 </div>
                 <div className="flex shrink-0 flex-col gap-2 pt-6">
-                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                  <label className="flex items-center gap-2 text-sm font-medium text-ink">
                     <input type="checkbox" checked={q.included} disabled={q.locked} data-testid={`q-included-${i}`} aria-label={`Show question ${i + 1} on the form`}
-                      onChange={(e) => patch(i, { included: e.target.checked })} className="h-5 w-5 accent-brand-600 disabled:opacity-40" />
+                      onChange={(e) => patch(i, { included: e.target.checked })} className="h-5 w-5 accent-brand disabled:opacity-40" />
                     Show on form
                   </label>
-                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                  <label className="flex items-center gap-2 text-sm font-medium text-ink">
                     <input type="checkbox" checked={q.required} disabled={q.locked} data-testid={`q-required-${i}`} aria-label={`Require question ${i + 1}`}
-                      onChange={(e) => patch(i, { required: e.target.checked })} className="h-5 w-5 accent-brand-600 disabled:opacity-40" />
+                      onChange={(e) => patch(i, { required: e.target.checked })} className="h-5 w-5 accent-brand disabled:opacity-40" />
                     Required
                   </label>
                 </div>
                 {!q.core && (
                   <div className="ml-auto flex shrink-0 items-center gap-1.5 pt-6">
-                    <button type="button" className="btn btn-glass btn-sm !px-2.5" data-testid={`q-up-${i}`} aria-label={`Move question ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-                    <button type="button" className="btn btn-glass btn-sm !px-2.5" data-testid={`q-down-${i}`} aria-label={`Move question ${i + 1} down`} disabled={i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
-                    <button type="button" className="btn btn-ghost btn-sm !text-red-600 hover:!bg-red-50" data-testid={`q-remove-${i}`} aria-label={`Remove question ${i + 1}`}
+                    <button type="button" className="btn btn-outline btn-sm !px-2.5" data-testid={`q-up-${i}`} aria-label={`Move question ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                    <button type="button" className="btn btn-outline btn-sm !px-2.5" data-testid={`q-down-${i}`} aria-label={`Move question ${i + 1} down`} disabled={i === draft.length - 1} onClick={() => move(i, 1)}>↓</button>
+                    <button type="button" className="btn btn-ghost btn-sm !text-bad hover:!bg-bad-tint" data-testid={`q-remove-${i}`} aria-label={`Remove question ${i + 1}`}
                       onClick={() => removeQ(i)}>Remove</button>
                   </div>
                 )}
@@ -116,24 +116,24 @@ export default function AdminRegFormQuestions() {
                   <div className="space-y-2">
                     {(q.options ?? []).map((o, j) => (
                       <div key={j} className="flex max-w-md items-center gap-2">
-                        <input className="field !h-10 font-mono !text-[13px]" value={o} maxLength={60} data-testid={`q-option-${i}-${j}`}
+                        <input className="field !h-10 font-mono !text-sm" value={o} maxLength={60} data-testid={`q-option-${i}-${j}`}
                           aria-label={`Option ${j + 1} of question ${i + 1}`}
                           onChange={(e) => patchOption(i, j, e.target.value)} />
                         <button type="button" aria-label={`Remove option ${j + 1}`} data-testid={`q-option-remove-${i}-${j}`}
                           disabled={(q.options ?? []).length <= 1}
                           onClick={() => removeOption(i, j)}
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white disabled:opacity-40">✕</button>
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#b8231c] text-xs font-bold text-white disabled:opacity-40">✕</button>
                       </div>
                     ))}
                   </div>
-                  <Button variant="soft-brand" size="sm" className="mt-2" data-testid={`q-add-option-${i}`} disabled={(q.options ?? []).length >= 20} onClick={() => addOption(i)}>+ Add option</Button>
+                  <Button variant="soft" size="sm" className="mt-2" data-testid={`q-add-option-${i}`} disabled={(q.options ?? []).length >= 20} onClick={() => addOption(i)}>+ Add option</Button>
                 </div>
               )}
             </Card>
           ))}
 
           <Card className="p-4 sm:p-5">
-            <p className="text-[17px] font-semibold text-slate-900">Add a question</p>
+            <p className="text-lg font-semibold text-ink">Add a question</p>
             <div className="mt-3 flex flex-wrap items-end gap-3">
               <div className="min-w-[200px] flex-1 basis-56">
                 <Input label="Question label" autoComplete="off" value={newLabel} maxLength={80} data-testid="q-new-label" placeholder="e.g. Blood group"
@@ -145,15 +145,15 @@ export default function AdminRegFormQuestions() {
                   {TYPE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </label>
-              <Button variant="soft-brand" disabled={!newLabel.trim()} data-testid="q-add-btn" onClick={addQuestion}>+ Add question</Button>
+              <Button variant="soft" disabled={!newLabel.trim()} data-testid="q-add-btn" onClick={addQuestion}>+ Add question</Button>
             </div>
           </Card>
         </div>
 
         <div className="min-w-0 lg:sticky lg:top-4">
           <p className="eyebrow mb-3">Preview · registration form</p>
-          <section className="glass pointer-events-none p-5 opacity-90" data-testid="regform-preview" aria-hidden>
-            <p className="text-sm font-semibold text-slate-800">Register for the run</p>
+          <section className="card pointer-events-none p-5 opacity-90" data-testid="regform-preview" aria-hidden>
+            <p className="text-sm font-semibold text-ink">Register for the run</p>
             <div className="mt-4 space-y-4">
               {draft.filter((q) => q.included).map((q) => (
                 <div key={q.id} className="min-w-0">
@@ -172,12 +172,12 @@ export default function AdminRegFormQuestions() {
         </div>
       </div>
 
-      <div className="glass sticky-save-bar">
+      <div className="card sticky-save-bar">
         <Button variant="brand" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save questions'}</Button>
         {dirty && <Button variant="ghost" onClick={() => { setDraft(saved); setStatus(null); }}>Discard changes</Button>}
-        {status && <span className={`text-sm ${status.ok ? 'text-brand-700' : 'text-red-600'}`} data-testid="regq-status" role="status">{status.text}</span>}
-        {!status && !dirty && <span className="text-sm text-slate-400">All changes saved</span>}
-        {!status && dirty && <span className="text-sm text-amber-700">Unsaved changes</span>}
+        {status && <span className={`text-sm ${status.ok ? 'text-brand' : 'text-bad'}`} data-testid="regq-status" role="status">{status.text}</span>}
+        {!status && !dirty && <span className="text-sm text-ink-3">All changes saved</span>}
+        {!status && dirty && <span className="text-sm text-warn">Unsaved changes</span>}
       </div>
     </div>
   );

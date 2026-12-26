@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { data } from '../data/index.ts';
 import type { ScratchView } from '../../shared/types.ts';
+import { Icon } from './icons.tsx';
 
 /** Deterministic PRNG (mulberry32) seeded from the card id — the foil's speckle pattern is stable per card. */
 function seededRandom(seedText: string) {
@@ -92,8 +93,8 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
         aria-label={done ? `Product ${i + 1} ordered` : `Order product ${i + 1} with Cash on Delivery`}
         onClick={() => placeOrder(i)}
         className={dark
-          ? `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border bg-transparent px-5 py-2 text-center text-sm font-semibold leading-tight backdrop-blur-xl backdrop-saturate-150 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${done ? 'border-emerald-300/50 text-emerald-200' : 'border-white/50 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] hover:bg-white/10'} disabled:opacity-70`
-          : `inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border bg-transparent px-2 py-1.5 text-center text-[12px] font-semibold leading-tight backdrop-blur-xl backdrop-saturate-150 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 [text-shadow:0_1px_0_rgba(255,255,255,0.55)] sm:text-[13px] ${done ? 'border-brand-500/40 text-brand-700' : 'border-white/60 text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] hover:bg-white/10'} disabled:opacity-70`}>
+          ? `btn btn-lg ${done ? '!bg-ok-tint !text-ok' : 'btn-mango'} disabled:!opacity-100`
+          : `btn btn-block !px-1.5 !text-sm ${done ? '!bg-ok-tint !text-ok' : 'btn-soft'} disabled:!opacity-100`}>
         {ordering.has(i) ? 'Placing…' : done ? 'Ordered ✓' : 'Cash on Delivery'}
       </button>
     );
@@ -313,100 +314,84 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
   // Attention shake (CSS, see index.css): the card shakes while unscratched (scratch-shake on
   // the section below); after the reveal the Display Products button shakes until first tapped.
   const phoneLink = scratch.phone ? (
-    <a href={`tel:${scratch.phone.replace(/[^+\d]/g, '')}`} className="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/60 py-1.5 pl-3 pr-3.5 font-mono text-[15px] font-semibold tabular-nums text-brand-700 shadow-[0_4px_14px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-opacity duration-500 hover:bg-white/80" data-testid="scratch-phone">
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-      </svg>
-      {scratch.phone}
+    <a href={`tel:${scratch.phone.replace(/[^+\d]/g, '')}`} className="btn btn-outline" data-testid="scratch-phone">
+      <Icon name="phone" /><span translate="no">{scratch.phone}</span>
     </a>
   ) : null;
 
   return (
-    <section className={`glass overflow-hidden !rounded-2xl p-2.5 opacity-[0.85] sm:p-3${!revealedShown ? ' scratch-shake' : ''}`} data-testid="scratch-card" aria-label="Scratch card">
-      <div className="relative h-40 w-full overflow-hidden rounded-[1.15rem] shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] sm:h-44" ref={wrapRef}
-        style={{ background: 'linear-gradient(120deg, #ecfdf3 0%, #d1fadf 35%, #e0f2fe 70%, #ede9fe 100%)' }}>
+    <section className={`card overflow-hidden p-4${!revealedShown ? ' scratch-shake' : ''}`} data-testid="scratch-card" aria-label="Scratch card">
+      <h2 className="mb-3 text-xl font-bold">{slot === 'finish' ? 'A card for finishing' : 'Your scratch card'}</h2>
+      <div className="relative h-44 w-full overflow-hidden rounded-[var(--radius-control)] bg-mango-tint sm:h-52" ref={wrapRef}>
         <div aria-hidden={!revealedShown} className="absolute inset-0">
           {scratch.imageUrl ? (
-            <img src={scratch.imageUrl} alt={scratch.display || 'Scratch prize'} data-testid="scratch-image" className="absolute inset-0 h-full w-full object-cover" />
+            <img src={scratch.imageUrl} alt={scratch.display || 'Scratch prize'} data-testid="scratch-image" className="absolute inset-0 h-full w-full object-contain" />
           ) : (
             <div className="flex h-full items-center justify-center px-6 text-center">
-              <p className="break-words text-xl font-bold leading-snug text-slate-900 sm:text-2xl" data-testid="scratch-display">{scratch.display}</p>
+              <p className="break-words text-2xl font-bold" data-testid="scratch-display">{scratch.display}</p>
             </div>
           )}
         </div>
         {!gone && (
-          <canvas ref={canvasRef} data-testid="scratch-canvas" role="img"
-            aria-label="Scratch card. Scratch with your finger, mouse or stylus to reveal your message."
-            className={`absolute inset-0 h-full w-full cursor-crosshair touch-none transition-opacity duration-500 ${fading ? 'pointer-events-none opacity-0' : ''}`}
-            onPointerDown={(e) => { if (doneRef.current) return; e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; lastPos.current = null; const p = posOf(e); scratchAt(p.x, p.y); }}
-            onPointerMove={(e) => { if (drawing.current && !doneRef.current) { const p = posOf(e); scratchAt(p.x, p.y); } }}
-            onPointerUp={() => { drawing.current = false; lastPos.current = null; sampleCleared(); }}
-            onPointerCancel={() => { drawing.current = false; lastPos.current = null; }}
-          />
-        )}
-        {!gone && (
           <>
-            {/* attention: a light band sweeps the foil + sparkles twinkle (never intercepts touch) */}
-            <span aria-hidden className="scratch-shimmer-band pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-            <span aria-hidden className="scratch-sparkle pointer-events-none absolute left-[10%] top-[16%] text-xl text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]">✦</span>
-            <span aria-hidden className="scratch-sparkle pointer-events-none absolute right-[14%] top-[30%] text-base text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]" style={{ animationDelay: '0.6s' }}>✦</span>
-            <span aria-hidden className="scratch-sparkle pointer-events-none absolute bottom-[18%] left-[38%] text-sm text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.9)]" style={{ animationDelay: '1.2s' }}>✦</span>
+            <canvas ref={canvasRef} data-testid="scratch-canvas" role="img"
+              aria-label="Scratch card. Scratch with your finger, mouse or stylus to reveal your message."
+              className={`absolute inset-0 h-full w-full cursor-crosshair touch-none transition-opacity duration-500 ${fading ? 'pointer-events-none opacity-0' : ''}`}
+              onPointerDown={(e) => { if (doneRef.current) return; e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; lastPos.current = null; const p = posOf(e); scratchAt(p.x, p.y); }}
+              onPointerMove={(e) => { if (drawing.current && !doneRef.current) { const p = posOf(e); scratchAt(p.x, p.y); } }}
+              onPointerUp={() => { drawing.current = false; lastPos.current = null; sampleCleared(); }}
+              onPointerCancel={() => { drawing.current = false; lastPos.current = null; }}
+            />
+            {/* a band of light crosses the foil now and then (never in the way of the finger) */}
+            <span aria-hidden className="scratch-shimmer-band pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
           </>
         )}
-        {/* liquid-glass light over the media area (above the foil, never intercepts touch) */}
-        <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/25 via-transparent to-black/[0.08]" />
-        <span aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'linear-gradient(115deg, transparent 32%, rgba(255,255,255,0.16) 48%, transparent 62%)' }} />
       </div>
       {revealedShown && products.length > 0 && (
-        <div className="flex justify-center pt-2.5">
+        <div className="pt-3">
           <button type="button" data-testid="scratch-display-products" aria-expanded={showProducts} aria-controls={productsId}
             onClick={() => { setShowProducts((v) => !v); setProductsOpenedOnce(true); }}
-            className={`inline-flex h-11 items-center gap-2 rounded-full border border-white/60 bg-transparent px-5 text-sm font-semibold text-slate-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),inset_0_-1px_0_rgba(15,23,42,0.05)] backdrop-blur-xl backdrop-saturate-150 transition-colors [text-shadow:0_1px_0_rgba(255,255,255,0.55)] hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600${!productsOpenedOnce ? ' scratch-btn-shake' : ''}`}>
-            Display Products
-            <svg viewBox="0 0 24 24" aria-hidden className={`h-4 w-4 transition-transform duration-300 ${showProducts ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+            className={`btn btn-brand btn-block${!productsOpenedOnce ? ' scratch-btn-shake' : ''}`}>
+            Display Products<Icon name="down" className={`h-5 w-5 transition-transform ${showProducts ? 'rotate-180' : ''}`} />
           </button>
         </div>
       )}
       {revealedShown && showProducts && products.length > 0 && (
         <>
-        <div id={productsId} data-testid="scratch-products" className={`grid gap-2.5 pt-2.5 sm:gap-3 ${products.length === 1 ? 'grid-cols-1' : products.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-          {products.map((src, i) => (
-            <div key={src} className={`min-w-0 ${products.length === 1 ? 'mx-auto w-full max-w-44' : ''}`}>
-              <button ref={(el) => { thumbRefs.current[i] = el; }} type="button" data-testid="scratch-product-open"
-                aria-label={`View product ${i + 1} full screen`} onClick={() => openViewer(i)}
-                className="group relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-2xl border border-white/60 bg-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_6px_16px_-10px_rgba(15,23,42,0.35)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600">
-                <img src={src} alt={`Product ${i + 1}`} data-testid="scratch-product-image" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none" />
-                <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/20 via-transparent to-black/[0.06]" />
-                <span aria-hidden className="absolute bottom-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-slate-900/35 text-white backdrop-blur-sm">
-                  <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></svg>
-                </span>
-              </button>
-              <div className="mt-2">{orderButton(i)}</div>
-            </div>
-          ))}
-        </div>
-        {orderError && <p role="alert" data-testid="scratch-order-error" className="pt-2 text-center text-xs font-medium text-red-600">{orderError}</p>}
+          <div id={productsId} data-testid="scratch-products" className={`grid gap-3 pt-3 ${products.length === 1 ? 'grid-cols-1' : products.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {products.map((src, i) => (
+              <div key={src} className={`min-w-0 ${products.length === 1 ? 'mx-auto w-full max-w-52' : ''}`}>
+                <button ref={(el) => { thumbRefs.current[i] = el; }} type="button" data-testid="scratch-product-open"
+                  aria-label={`View product ${i + 1} full screen`} onClick={() => openViewer(i)}
+                  className="relative block aspect-[4/3] w-full cursor-zoom-in overflow-hidden rounded-[var(--radius-control)] bg-well">
+                  <img src={src} alt={`Product ${i + 1}`} data-testid="scratch-product-image" loading="lazy" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+                  <span aria-hidden className="absolute bottom-1.5 right-1.5 grid h-7 w-7 place-items-center rounded-full bg-[#0b0f2a]/75 text-white"><Icon name="search" className="h-4 w-4" /></span>
+                </button>
+                <div className="mt-2">{orderButton(i)}</div>
+              </div>
+            ))}
+          </div>
+          {orderError && <p role="alert" data-testid="scratch-order-error" className="pt-2 text-center text-base font-semibold text-bad">{orderError}</p>}
         </>
       )}
-      <div className="flex h-11 items-center justify-center px-2 pt-2.5">
+      <div className="flex min-h-11 flex-wrap items-center justify-center gap-3 pt-3">
         {revealedShown ? phoneLink : (
-          <span className="scratch-hint-bob pointer-events-none inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold tracking-wide text-white shadow-lg" data-testid="scratch-hint">👆 Scratch here to reveal</span>
+          <>
+            <span className="text-base font-semibold" data-testid="scratch-hint">Scratch here to reveal</span>
+            <button type="button" className="chip !min-h-11 !text-base" onClick={reveal} data-testid="scratch-open">Open it for me</button>
+          </>
         )}
       </div>
 
       {viewer !== null && products[viewer] && createPortal(
         <div data-testid="product-viewer" role="dialog" aria-modal="true" aria-label={`Product ${viewer + 1} of ${products.length}`}
           className="fixed inset-0 z-50"
-          style={{ background: 'rgba(2,6,23,0.85)', backdropFilter: 'blur(10px) saturate(1.4)', WebkitBackdropFilter: 'blur(10px) saturate(1.4)', opacity: closing ? 0 : 1, transition: 'opacity 220ms ease' }}>
-          <span className="pill absolute left-4 z-10 border border-white/40 bg-slate-950/45 tabular-nums text-white backdrop-blur-xl" data-testid="product-viewer-counter"
-            style={{ top: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>{viewer + 1} / {products.length}</span>
+          style={{ background: 'rgb(11 15 42 / 0.94)', opacity: closing ? 0 : 1, transition: 'opacity 220ms ease' }}>
+          <span className="absolute left-4 z-10 rounded-full bg-white px-3 py-1 text-base font-bold tabular-nums text-[#141a3c]" data-testid="product-viewer-counter"
+            style={{ top: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>{`${viewer + 1} / ${products.length}`}</span>
           <button ref={closeBtnRef} type="button" data-testid="product-viewer-close" aria-label="Close product view" onClick={closeViewer}
-            className="absolute right-4 z-10 grid h-11 w-11 place-items-center rounded-full border border-white/50 bg-slate-950/45 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_-8px_rgba(0,0,0,0.6)] backdrop-blur-xl backdrop-saturate-150 transition hover:bg-slate-950/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            style={{ top: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+            className="absolute right-4 z-10 grid h-12 w-12 place-items-center rounded-full bg-white text-[#141a3c]"
+            style={{ top: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}><Icon name="x" className="h-6 w-6" /></button>
           <div ref={stageRef} data-testid="product-viewer-stage" className="absolute inset-0 flex items-center justify-center overflow-hidden"
             style={{ touchAction: 'none', cursor: view.scale > 1 ? (interacting ? 'grabbing' : 'grab') : 'zoom-in' }}
             onPointerDown={onViewerPointerDown} onPointerMove={onViewerPointerMove}
@@ -421,9 +406,9 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
           </div>
           <div className="absolute inset-x-0 z-10 flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}>
             {orderButton(viewer, true)}
-            {orderError && <p role="alert" data-testid="product-viewer-order-error" className="pill border border-red-300/40 bg-red-950/60 text-red-100 backdrop-blur-xl">{orderError}</p>}
+            {orderError && <p role="alert" data-testid="product-viewer-order-error" className="rounded-xl bg-white px-4 py-2 text-base font-semibold text-[#b8231c]">{orderError}</p>}
             {view.scale <= 1.05 && (
-              <p data-testid="product-viewer-hint" className="pill max-w-[92vw] whitespace-normal border border-white/40 bg-slate-950/45 text-center text-white backdrop-blur-xl">Pinch or double-tap to zoom · drag to look around · tap outside to close</p>
+              <p data-testid="product-viewer-hint" className="max-w-[92vw] text-center text-base text-white">Pinch or double-tap to zoom · drag to look around · tap outside to close</p>
             )}
           </div>
         </div>,

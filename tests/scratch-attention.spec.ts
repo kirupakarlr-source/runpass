@@ -38,6 +38,7 @@ test('scratch card shakes until revealed, then Display Products shakes until tap
   await expect(page.getByTestId('scratch-hint')).toContainText('Scratch here');
 
   // scratch the whole foil away (same sweep pattern as runner.spec)
+  await page.getByTestId('scratch-canvas').scrollIntoViewIfNeeded();
   const box = (await page.getByTestId('scratch-canvas').boundingBox())!;
   await page.mouse.move(box.x + 8, box.y + 10);
   await page.mouse.down();

@@ -1,4 +1,4 @@
-import { formFields } from './form.ts';
+import { fillDob, fillForm, formFields, nextStep } from './form.ts';
 import { test, expect, type APIRequestContext, type Browser } from '@playwright/test';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -37,14 +37,32 @@ async function adminReq(browser: Browser) {
 
 test('form checks every answer (page and server); Age fills itself from the date of birth', async ({ page, request }) => {
   await page.goto('/register');
-  await page.getByTestId('register-submit').click();
+  await page.getByTestId('register-next').click();
   const errors = page.locator('.field-error');
-  await expect(errors).toHaveCount(6); // name, phone, date of birth, size, gender, Blood Group (emergency contact is off by default)
+  await expect(errors).toHaveCount(3); // step 1: name, date of birth, gender
+  await expect(page.getByLabel('Full name')).toBeFocused(); // straight to the first thing that is missing
+  await page.getByLabel('Full name').fill('Asha');
+  await fillDob(page, '2001-02-31'); // no such day
+  await expect(page.getByTestId('age')).toHaveCount(0);
+  await expect(errors).toHaveCount(2);
+  const dob = new Date(Date.now() - (30 * 365.25 + 20) * 86_400_000).toISOString().slice(0, 10);
+  await fillDob(page, dob);
+  await expect(page.getByTestId('age')).toHaveText('Age 30');
+  await page.getByRole('radio', { name: 'Female', exact: true }).click();
+  await nextStep(page, 'contact');
+  await page.getByTestId('register-next').click();
+  await expect(errors).toHaveCount(1); // step 2: phone (emergency contact is off by default)
   await page.getByLabel('Phone number').fill('98ab40-012345678');
   await expect(page.getByLabel('Phone number')).toHaveValue('9840012345'); // digits only, 10 at most
-  const dob = new Date(Date.now() - (30 * 365.25 + 20) * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('Date of birth').fill(dob);
-  await expect(page.getByTestId('age')).toHaveValue('30');
+  // the country code is taken off, pasted or typed – cutting after ten digits made it 9198400123: a wrong number
+  await page.getByLabel('Phone number').fill('+91 98400 12345');
+  await expect(page.getByLabel('Phone number')).toHaveValue('9840012345');
+  await page.getByLabel('Phone number').fill('');
+  await page.getByLabel('Phone number').pressSequentially('+919840012345');
+  await expect(page.getByLabel('Phone number')).toHaveValue('9840012345');
+  await nextStep(page, 'kit');
+  await page.getByTestId('register-next').click();
+  await expect(errors).toHaveCount(2); // step 3: size, Blood Group
   // T-shirt: one choice only
   await page.getByRole('radio', { name: 'S', exact: true }).click();
   await page.getByRole('radio', { name: 'XXL' }).click();
@@ -89,14 +107,10 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   // through the page: credentials shown with Copy / Copy both, and the registration notice
   const d = person('Kavya');
   await page.goto('/register');
-  await page.getByLabel('Full name').fill(d.name);
-  await page.getByLabel('Phone number').fill(d.phone);
-  await page.getByLabel('Date of birth').fill(d.dob);
-  await page.getByRole('radio', { name: 'XL', exact: true }).click();
-  await page.getByRole('radio', { name: 'Female', exact: true }).click();
-  await page.getByRole('radio', { name: 'O+', exact: true }).click();
+  await fillForm(page, { ...d, tshirtSize: 'XL' }, false);
+  await expect(page.getByTestId('review-row')).toHaveCount(6); // everything once more before it is sent
   await page.getByTestId('register-submit').click();
-  await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique QR code has been created for you – please log in to view it.');
+  await expect(page.getByTestId('register-notification')).toContainText('Your registration is confirmed. A unique QR code has been created for you – show it at the T-shirt desk on race day.');
   // credentials first (top), the registration message below them
   const credBox = (await page.getByTestId('credentials').boundingBox())!;
   const noteBox = (await page.getByTestId('register-notification').boundingBox())!;
@@ -111,8 +125,8 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   await page.getByTestId('copy-password').click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(pass);
   await page.getByTestId('copy-both').click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`RunPass login\nUsername: ${user}\nPassword: ${pass}`);
-  await expect(page.getByText('Save these in your notes')).toBeVisible();
+  expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(`RunPass login\nUsername: ${user}\nPassword: ${pass}`); // (Windows' clipboard has its own line ends)
+  await expect(page.getByText('save it in your notes')).toBeVisible();
 
   // admin sees the new answers, and the export carries them
   const admin = await adminReq(page.context().browser()!);
@@ -131,7 +145,7 @@ test('login → personal page with the barcode; 5 wrong passwords lock the accou
   await page.getByLabel('Username').fill(r.username);
   await page.getByLabel('Password').fill('000000000');
   await page.getByTestId('runner-login').click();
-  await expect(page.getByTestId('login-error')).toHaveText('Username or password is wrong.');
+  await expect(page.getByTestId('login-error')).toHaveText('That login and password don’t match. Please check them and try again.');
   await page.getByLabel('Password').fill(r.password);
   await page.getByTestId('runner-login').click();
   await expect(page.getByTestId('runner-greeting')).toHaveText(`Hi, ${p.name}`); // the full name, never just the first word
@@ -165,14 +179,14 @@ test('forgot password: phone + date of birth → username and a NEW password (co
   await page.goto('/login');
   await page.getByTestId('forgot-link').click();
   await expect(page).toHaveURL(/\/forgot$/);
-  await expect(page.getByTestId('forgot-login-as-volunteer')).toBeVisible(); // bottom-most option on the page
-  await expect(page.getByTestId('forgot-login-as-volunteer')).toHaveAttribute('href', '/volunteer/login');
+  await expect(page.getByTestId('staff-volunteer')).toBeVisible(); // bottom-most option on the page
+  await expect(page.getByTestId('staff-volunteer')).toHaveAttribute('href', '/volunteer/login');
   await page.getByLabel('Phone number').fill(p.phone);
-  await page.getByLabel('Date of birth').fill('1990-01-01');
+  await fillDob(page, '1990-01-01');
   await page.getByTestId('forgot-submit').click();
   const wrongMsg = await page.getByTestId('forgot-error').textContent();
   expect(wrongMsg).toMatch(/don't match a registration/);
-  await page.getByLabel('Date of birth').fill(p.dob);
+  await fillDob(page, p.dob);
   await page.getByTestId('forgot-submit').click();
   await expect(page.getByTestId('forgot-done')).toBeVisible();
   await expect(page.getByTestId('cred-username')).toHaveText(r.username);
@@ -221,6 +235,7 @@ test('check-in by any volunteer → bib number + bib picture appear live; check-
   await expect(page.getByTestId('toast')).toContainText('You have been checked in. Your BIB NUMBER is ready – kindly collect it at the bib counter.', { timeout: 8000 });
   const bib = Number(await page.getByTestId('bib-number').textContent());
   expect(bib).toBeGreaterThanOrEqual(1001);
+  await page.getByText('Show the bib picture').click();
   await expect(page.getByTestId('bib-image')).toBeVisible();
   // after check-in: registration message stays below the barcode; the check-in message is only below the bib number
   await expect(page.getByTestId('below-barcode-message')).toContainText('A unique QR code has been created for you');
@@ -406,14 +421,14 @@ test('messages category: admin edits the runner message texts; registration, che
     expect(me.notifications[0]).toMatchObject({ kind: 'registered', body: `Welcome ${p.name}! Your barcode is *${r.barcode}*.` });
     expect(me.messageTextSize).toBe('xl');
 
-    // on the runner page the message body uses the size picked in Admin → Messages (xl = 18px)
+    // on the runner page the message body uses the size picked in Admin → Messages (xl = 22px)
     const runnerPage = await browser.newPage();
     await runnerPage.goto('/login');
     await runnerPage.getByLabel('Username').fill(r.username);
     await runnerPage.getByLabel('Password').fill(r.password);
     await runnerPage.getByTestId('runner-login').click();
     await expect(runnerPage.getByTestId('below-barcode-message')).toContainText(`Welcome ${p.name}!`);
-    expect(await runnerPage.getByTestId('below-barcode-message').locator('p').last().evaluate((el) => getComputedStyle(el).fontSize)).toBe('18px');
+    expect(await runnerPage.getByTestId('below-barcode-message').locator('p').last().evaluate((el) => getComputedStyle(el).fontSize)).toBe('22px');
     await runnerPage.close();
 
     // the same backend message renders in the runner's chosen language when asked for it
@@ -570,7 +585,7 @@ test('Reg form tab: event name, bib start; shows the Printer certificate design 
   await expect(page.getByTestId('rp-cert-preview')).toBeVisible();
   const cert = PNG.sync.read(await (await page.request.get('/api/admin/runner-page/certificate-preview.png')).body());
   expect(Math.max(cert.width, cert.height)).toBe(3840);
-  await expect(page.getByTestId('rp-edit-certificate')).toHaveAttribute('href', '/admin?tab=printer');
+  await expect(page.getByTestId('rp-edit-certificate')).toHaveAttribute('href', '/admin?tab=certificate');
   expect(await (await page.request.get('/api/event')).json()).toMatchObject({ eventName: 'Swadeshi 5K 2026' });
   // the register page always reads Swadeshi Run
   await page.goto('/register');
@@ -583,7 +598,7 @@ test('Reg form tab: event name, bib start; shows the Printer certificate design 
   expect(ok.settings).toMatchObject({ eventName: '5 km Run', bibFrom: 1001 }); // old certificate wording / logo are not kept
 
   // registration header: two admin text fields (heading + description) appear on the form,
-  // and the single advertisement banner sits between Gender and Emergency contact
+  // and the advertisement sits below the form – on every step, always the whole poster
   await page.goto('/admin?tab=reg+form');
   await page.getByTestId('rp-regHeading').fill('Karyalaya');
   await page.getByTestId('rp-regDescription').fill('10 Kms');
@@ -599,11 +614,11 @@ test('Reg form tab: event name, bib start; shows the Printer certificate design 
   await expect(page.getByTestId('ad-bar')).toBeVisible();
   await expect(page.getByTestId('ad-bar-top')).toHaveCount(0);
   await expect(page.getByTestId('ad-bar-bottom')).toHaveCount(0);
-  const genderBox = await page.getByRole('radio', { name: 'Female', exact: true }).boundingBox();
-  const adBox = await page.getByTestId('ad-bar').boundingBox();
-  expect(Math.round(adBox!.height)).toBe(368); // +15% more overall: was 320px (308px image + 6px glass rim top/bottom), now 356px image + rim
-  expect(adBox!.y).toBeGreaterThanOrEqual(genderBox!.y + genderBox!.height - 1);
-  await expect(page.locator('fieldset')).toHaveCount(0); // emergency contact is off by default
+  const nextBox = (await page.getByTestId('register-next').boundingBox())!;
+  await expect.poll(async () => { const b = (await page.getByTestId('ad-link').boundingBox())!; return Math.round((b.width / b.height) * 10) / 10; }).toBe(2); // the sample poster is 400 × 200: nothing cut off
+  const adBox = (await page.getByTestId('ad-bar').boundingBox())!;
+  expect(adBox.y).toBeGreaterThanOrEqual(nextBox.y + nextBox.height - 1); // never between the questions
+  await expect(page.getByText('Emergency contact')).toHaveCount(0); // off by default
 });
 
 test('certificate uploaded in Printer → Bib & certificate: runners get that design, with their name where the name field is placed', async ({ browser, request }) => {
@@ -712,6 +727,7 @@ test('certificate: a long name in an oversized name field shrinks to stay on the
 });
 
 test('scratch cards: admin uploads images + phone, a random card lands on /me and scratching reveals it for good', async ({ page, browser, request }) => {
+  test.setTimeout(90_000); // the whole life of a card, twice: a slow laptop needs more than 30 s
   const p = person('Scratch');
   const r = await register(request, p);
   const admin = await adminReq(browser);
@@ -779,26 +795,21 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     expect(me2.scratch.cardId).not.toBe(me.scratch.cardId);
     expect(cards.map((c: { id: string }) => c.id)).toContain(me2.scratch.cardId);
 
-    // on the page: foil canvas below the steps bar; scratching it away reveals + persists
+    // on the page: the pass first, then the card, then the advertisement; scratching the foil away reveals + persists
     await page.goto('/login');
     await page.getByLabel('Username').fill(r.username);
     await page.getByLabel('Password').fill(r.password);
     await page.getByTestId('runner-login').click();
     await expect(page.getByTestId('scratch-card')).toBeVisible();
-    expect(await page.getByTestId('scratch-card').evaluate((el) => getComputedStyle(el).opacity)).toBe('0.85');
     await expect(page.getByTestId('scratch-canvas')).toBeVisible();
-    const stepsBox = await page.getByTestId('steps').boundingBox();
     const cardBox = await page.getByTestId('scratch-card').boundingBox();
-    const greetBox = await page.getByTestId('runner-greeting').boundingBox();
-    expect(cardBox!.y).toBeLessThan(stepsBox!.y); // above the steps bar, under the header
-    expect(greetBox!.y).toBeGreaterThanOrEqual(cardBox!.y + cardBox!.height - 1);
     await expect(page.getByTestId('below-barcode-message')).toBeVisible(); // registration message below the barcode, before check-in
     const adBarBox = await page.getByTestId('ad-bar').boundingBox();
     const barcodeBox = await page.getByTestId('my-barcode').boundingBox();
-    expect(adBarBox!.y + adBarBox!.height).toBeLessThanOrEqual(barcodeBox!.y + 1); // banner just above the barcode
+    expect(barcodeBox!.y + barcodeBox!.height).toBeLessThanOrEqual(cardBox!.y + 1); // the QR code is what they need at the desk: nothing above it
+    expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(adBarBox!.y + 1);
+    await page.getByTestId('scratch-canvas').scrollIntoViewIfNeeded();
     const box = (await page.getByTestId('scratch-canvas').boundingBox())!;
-    const adLinkBox = (await page.getByTestId('ad-link').boundingBox())!;
-    expect(Math.abs(adLinkBox.height - (box.height * 1.955 + 11.46))).toBeLessThanOrEqual(2); // banner total (image + 12px rim) is 70% then 15% taller than the scratch-card height
     await page.mouse.move(box.x + 8, box.y + 10);
     await page.mouse.down();
     for (let row = 0; row < 5; row++) {
@@ -812,7 +823,7 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     await expect(page.getByTestId('scratch-image')).toBeVisible();
     await expect(page.getByTestId('scratch-phone')).toContainText(me.scratch.phone);
 
-    // Display Products: transparent glass button under the card image; products stay hidden until tapped,
+    // Display Products: a button under the card image; products stay hidden until tapped,
     // then sit in one aligned row between the card image and the phone number (uniform columns with the image)
     const displayBtn = page.getByTestId('scratch-display-products');
     await expect(displayBtn).toBeVisible({ timeout: 8000 });
@@ -892,6 +903,7 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     await page.goto('/me');
     const finishCanvas = page.getByTestId('scratch-canvas');
     await expect(finishCanvas).toBeVisible({ timeout: 8000 });
+    await finishCanvas.scrollIntoViewIfNeeded();
     await expect(page.getByTestId('scratch-card')).toHaveCount(1); // the first card has vanished — finish is the only scratch shown
     const fbox = (await finishCanvas.boundingBox())!;
     await page.mouse.move(fbox.x + 8, fbox.y + 10);

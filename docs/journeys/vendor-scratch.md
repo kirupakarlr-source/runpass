@@ -10,7 +10,7 @@
    load through the image endpoints (private-blob safe).
 2. **Assignment:** each runner gets one card at random (persisted on first assignment) on `/me`;
    after check-out a second ("finish") card is assigned the same way.
-3. **Reveal:** the runner scratches the foil (opacity 0.85 liquid-glass look). Revealing ≥45%
+3. **Reveal:** the runner scratches the foil or taps *Open it for me*. Revealing ≥45%
    persists the revealed state (`scratch`/`scratchFinish` on the participant) — it survives
    reloads and devices. Below the threshold nothing is saved.
 4. **Products & ordering:** revealed products show full-bleed images with a full-screen zoom
@@ -20,6 +20,7 @@
    oldest-first, auto-refreshed every 5s + on changes. Each order's **Respond on WhatsApp**
    opens `wa.me/<buyer>` prefilled with the Admin → Messages **Vendor reply** template rendered
    with buyer name, item, time, product image link and phone (in the vendor's UI language).
+   *Delivered* moves an order from **To deliver** to **Delivered** (kept in `doneAt`; *Not delivered yet* undoes it).
 6. Deactivating a card hides it from assignment/reveal and its products from new orders; past
    orders keep their history.
 

@@ -11,12 +11,12 @@ user-visible flows in [journeys/](journeys/).
 | Area | Pieces |
 |---|---|
 | Shell/routing | `src/App.tsx` routes, `src/useSession.ts` (portal-scoped session hook), `src/i18n.tsx` + `i18nRuntime.ts` (EN/TA/HI, persisted per device), `src/scanPoints.ts` (cached scan-point list, 5s auto-refresh) |
-| Public | `Register.tsx` (form + ads + dynamic questions), `Pass.tsx` (public pass view), `Login.tsx`/`Forgot.tsx` (runner auth) |
+| Public | `Home.tsx` (start page), `Register.tsx` (step-by-step form from Admin's questions), `Pass.tsx` (public pass view), `RunnerLogin.tsx`/`RunnerForgot.tsx` (runner auth), `NotFound.tsx` |
 | Runner | `RunnerHome.tsx` (`/me`: QR, bib, certificate, scratch cards, notifications), `QrCode.tsx` (on-screen + downloadable QR picture) |
 | Volunteer | `Volunteer.tsx` (portal home), `VolunteerScan.tsx` (camera/manual/bulk scanning), `Scanner.tsx` (zxing-WASM camera decoding) |
 | Vendor | `Vendor.tsx` (Cash-on-Delivery orders, WhatsApp replies) |
-| Admin | `Admin.tsx` (dashboard, Registrations/Duplicates, accounts), `AdminAdvertisements.tsx`, `AdminScratch.tsx`, `AdminPrinter.tsx` + `AdminBib.tsx` + `AdminTemplate.tsx` (printing), `AdminRegForm.tsx`, `AdminShare.tsx`, `AdminMessages.tsx`… |
-| Shared UI | `components/ui.tsx` (glass design system), `AdvertisementBar.tsx`, `ScratchCardView.tsx` (foil reveal), `LanguageButton` |
+| Admin | `Admin.tsx` (dashboard, Registrations/Duplicates, accounts), `AdminAdvertisements.tsx`, `AdminScratch.tsx`, `AdminPrinter.tsx` + `AdminBib.tsx` + `AdminTemplate.tsx` (printing), `AdminRegForm.tsx`, `AdminCertificate.tsx` + `components/CertificateCanvas.tsx` + `certificateEngine.ts` (certificate editor), `AdminShare.tsx`, `AdminMessages.tsx`… |
+| Shared UI | `components/ui.tsx` (buttons, cards, bib, stitch), `components/fields.tsx` (accessible form fields), `components/icons.tsx`, `AdvertisementBar.tsx`, `ScratchCardView.tsx` (foil reveal), `LanguageButton`, `textSize.tsx`. Rules: TECH_SPECS §5.1 |
 | Data layer | `data/MockDataService.ts` implements `data/DataService.ts` over the HTTP API (ETag-conditional list fetches, revision poll/SSE live feed); `data/FirebaseDataService.ts` is a stub |
 
 ### Backend (Express 5, `server/` unless noted) — "controllers"
@@ -36,6 +36,7 @@ user-visible flows in [journeys/](journeys/).
 | `server/blobImages.ts` | Hosted images: private Blob upload, presigned GETs, legacy sweep | — |
 | `server/pictureCache.ts`, `renderPool.ts` | Picture caching + worker-thread rendering | — |
 | `server/barcodeImage.ts` | Saved-QR picture (name + QR + code, HarfBuzz shaping for Indian scripts) | — |
+| `server/certificate.ts` + `shared/cert*.ts` | Certificate from Admin → Certificate: model, checks, drawing (HarfBuzz outlines, also used by the editor), samples, pictures | `/api/admin/certificate*` |
 | `server/runnerImages.ts` | Bib/certificate picture helpers (incl. PDF) | — |
 | `server/hashPool.ts`, `webpush.ts`, `sheetBackup.ts`, `adminBootstrap.ts`, `env.ts` | Password hashing workers, Web Push (VAPID), Google Sheet backup webhook, first-admin bootstrap, env loading | — |
 
@@ -76,7 +77,7 @@ steady-state reads/writes are small. See capacity.md for the cost model.
 | `orders[]` | Cash-on-Delivery orders | `id`, `participantId`, `cardId`, `product` (0–2), `vendor` (username), `name`, `phone`, `at` |
 | `printJobs[]` / `printLog[]` | Print queue + log (last 200/100 kept) | job status lifecycle (see printing journey) |
 | `settings` | Singleton config object | labels, scan points, scratch cards (`imageDataUrl`, `products[]`, `productVendors[]`), reg-form questions, runner-page settings, message templates per language, message text size, sheet backup, VAPID keys |
-| `print` | Singleton print config | `settings` (layouts, numbering, auto…) + `template` (elements/exitElements, design image refs) |
+| `print` | Singleton print config | `settings` (layouts, numbering, auto…) + `template` (elements/exitElements, design image refs, `certificate`: sheet, palette, parts) |
 | `tombstones` | Deleted ids per entity kind | prevents resurrection across instances |
 
 ### Local equivalents

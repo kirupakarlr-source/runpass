@@ -3,7 +3,6 @@ import zlib from 'node:zlib';
 import './env.ts';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import cookieParser from 'cookie-parser';
-import bcrypt from 'bcryptjs';
 import { checkPassword, hashPassword } from './hashPool.ts';
 import crypto from 'node:crypto';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
@@ -12,11 +11,12 @@ import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
 import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
 import { clearSession, identitiesFrom, loadUser, requireRole, signSession } from './auth.ts';
-import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
+import { ensureMessageTranslations, findByCode, NotSavedError, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
 import { BARCODE_PREFIX_RE, BARCODE_SUFFIX_RE, DEFAULT_BARCODE_PREFIX, DEFAULT_BOX_LABELS, DEFAULT_FORM_QUESTIONS, type AccountWarnings, type Advertisement, type BoxLabels, type RegQuestion, type Role, type VolunteerActivity, type VolunteerActivityRow, type VolunteerUser } from '../shared/types.ts';
 import { mountPrinting } from './print.ts';
-import { mountRunner, DEFAULT_RUNNER_PAGE } from './runner.ts';
+import { mountRunner, DEFAULT_RUNNER_PAGE, eventPlace } from './runner.ts';
+import { startOfRun } from './time.ts';
 import { mountVendor } from './vendor.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,7 +38,7 @@ process.on('uncaughtException', (e) => {
   console.error('[api] unexpected error – restarting:', e);
   process.exit(1); // the launcher starts the API again within a second; data on disk is safe (saved atomically)
 });
-const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'staff123'];
+const DEFAULT_PASSWORDS = ['admin123', 'volunteer123', 'vendor123', 'staff123'];
 
 export async function createApp(db: Db): Promise<express.Express> {
   // Live revision feed state (declared before the watcher below — const TDZ order matters).
@@ -62,7 +62,9 @@ const app = express();
 // db.rev bumps on every write/journal. Locally we push it over SSE (/api/events);
 // on Vercel the feed is the ETag'd /api/revision poll (serverless cannot hold SSE).
 app.get('/api/revision', (req, res) => {
-  const rev = db.rev;
+  // Hosted: several server instances answer, and each counts its own changes – only the saved document's version means
+  // the same thing on all of them (with the per-instance count, pages missed updates or reloaded for nothing).
+  const rev = (db as { docVersion?: number }).docVersion ?? db.rev;
   const etag = `"rev-${rev}"`;
   res.set({ etag, 'cache-control': 'private, no-cache' });
   if (req.headers['if-none-match'] === etag) return res.status(304).end();
@@ -127,6 +129,8 @@ app.get('/api/event', (_req, res) => {
     ...(s?.regEyebrow ? { regEyebrow: s.regEyebrow } : {}),
     ...(s?.regEyebrowSize ? { regEyebrowSize: s.regEyebrowSize } : {}),
     ...(descriptions.length ? { description: descriptions[0], descriptions } : {}),
+    ...eventPlace(s),
+    ...(startOfRun(s) ? { startsAt: startOfRun(s) } : {}),
     // the edited registration questions (only once the admin customises them; the form falls back to built-in defaults otherwise)
     ...(storedQ?.length ? { form: storedQ.filter((q) => q.included) } : {}),
     ...(db.data.settings?.messagesTextSize ? { messageTextSize: db.data.settings.messagesTextSize } : {}),
@@ -233,11 +237,31 @@ app.get('/api/scratch/:id/products/:index/image', h(async (req, res) => {
 }))
 
 // ---------- Auth ----------
-app.post('/api/auth/login', h(async (req, res) => {
-  const { username, password, portal } = req.body ?? {};
-  const u = db.data.users.find((x) => x.username === String(username ?? '').trim().toLowerCase());
+/**
+ * Guessing a staff password: 8 wrong tries in a row for one account from one place → that place waits 5 minutes.
+ * Counted per place (IP) and account, so nobody can lock the real admin out of their own dashboard from elsewhere.
+ */
+const STAFF_TRIES = 8, STAFF_WAIT_MS = 5 * 60_000;
+const staffTries = new Map<string, { n: number; until: number }>();
+const loginLimit = perMinute(Number(process.env.RATE_LIMIT_LOGIN ?? 300));
+app.post('/api/auth/login', loginLimit, h(async (req, res) => {
+  const { password, portal } = req.body ?? {};
+  const username = String(req.body?.username ?? '').trim().toLowerCase().slice(0, 60);
+  const key = `${rateKey(req)}|${username}`;
+  const tried = staffTries.get(key);
+  if (tried && tried.until > Date.now()) {
+    const min = Math.ceil((tried.until - Date.now()) / 60_000);
+    return res.status(429).json({ error: `Too many wrong tries. Please wait ${min} minute${min === 1 ? '' : 's'} and try again.` });
+  }
+  const u = db.data.users.find((x) => x.username === username);
   const ok = u && !u.disabled && (await checkPassword(String(password ?? ''), u.passwordHash));
-  if (!ok) return res.status(401).json({ error: 'Invalid username or password' });
+  if (!ok) {
+    const n = (staffTries.get(key)?.n ?? 0) + 1;
+    staffTries.set(key, n >= STAFF_TRIES ? { n: 0, until: Date.now() + STAFF_WAIT_MS } : { n, until: 0 });
+    if (staffTries.size > 20_000) staffTries.delete(staffTries.keys().next().value!);
+    return res.status(401).json({ error: 'Invalid username or password' });
+  }
+  staffTries.delete(key);
   // Correct password, wrong page: say so (only revealed after a correct password).
   if (u.role !== (portal as Role)) {
     const where = ({ volunteer: 'Volunteer login', vendor: 'Vendor login', admin: 'Admin login' } as const)[u.role];
@@ -300,10 +324,11 @@ app.post('/api/auth/password', h(async (req, res) => {
 // Up to 100000 codes per request, scanned strictly in order (bib order preserved).
 app.post('/api/scan/batch', requireRole('volunteer'), h(async (req, res) => {
   try {
-    const results = await scanBatch(db, String(req.body?.point ?? ''), req.body?.barcodes, req.user!.username);
+    const results = await scanBatch(db, String(req.body?.point ?? ''), req.body?.barcodes, req.user!.username, req.body?.unanswered);
     res.json({ results });
   } catch (e) {
     if (e instanceof ValidationError) return res.status(400).json({ error: e.message });
+    if (e instanceof NotSavedError) return res.status(503).json({ error: e.message });
     throw e;
   }
 }));
@@ -472,6 +497,17 @@ function accountRoutes(path: string, role: Role, minPassword: number) {
   admin.patch(`${path}/:id`, h(async (req, res) => {
     const u = find(String(req.params.id));
     if (!u) return res.status(404).json({ error: 'Not found' });
+    if (req.body?.password !== undefined) { // forgotten password: the admin sets a new one, every open sign-in of that account ends
+      const password = String(req.body.password);
+      if (u.id === req.user!.id) return res.status(409).json({ error: 'Use “Change my password” for your own account.' });
+      if (password.length < minPassword) return res.status(400).json({ error: `Password must be at least ${minPassword} characters` });
+      if (DEFAULT_PASSWORDS.includes(password)) return res.status(400).json({ error: 'Pick a password other than the default ones' });
+      u.passwordHash = await hashPassword(password, 10);
+      u.sessionVersion = (u.sessionVersion ?? 0) + 1;
+      await db.write();
+      console.log(`[accounts] new password for ${u.username} by ${req.user!.username}`);
+      return res.json(toAccount(u, req.user!.id));
+    }
     const disable = !!req.body?.disabled;
     if (disable) {
       const blocked = guard(req, u);
@@ -569,36 +605,38 @@ admin.put('/labels', h(async (req, res) => {
   res.json(next);
 }));
 // Share link (public, any network)
-const defaultCheck = new Map<string, boolean>(); // the page asks every 5 s – a bcrypt check takes ≈ 200 ms, so remember the answer per hash
-function accountWarnings(): AccountWarnings {
+const defaultCheck = new Map<string, Promise<boolean>>(); // one check takes ≈ 100 ms: remembered per hash, and done on the hashing threads (never holding up a scan)
+async function accountWarnings(): Promise<AccountWarnings> {
   const isDefault = (u: { passwordHash: string }, pw: string) => {
     const key = `${pw}\u0000${u.passwordHash}`;
     let v = defaultCheck.get(key);
-    if (v === undefined) {
+    if (!v) {
       if (defaultCheck.size > 500) defaultCheck.clear();
-      v = bcrypt.compareSync(pw, u.passwordHash);
+      v = checkPassword(pw, u.passwordHash).catch(() => { defaultCheck.delete(key); return false; });
       defaultCheck.set(key, v);
     }
     return v;
   };
-  return {
-    adminDefaultPassword: db.data.users.some((u) => u.role === 'admin' && isDefault(u, 'admin123')),
-    volunteersWithDefaultPassword: db.data.users
-      .filter((u) => u.role === 'volunteer' && !u.disabled && isDefault(u, 'volunteer123'))
-      .map((u) => u.username),
+  const withDefault = async (role: Role, pw: string) => {
+    const list = db.data.users.filter((u) => u.role === role && !u.disabled);
+    const hits = await Promise.all(list.map((u) => isDefault(u, pw)));
+    return list.filter((_, i) => hits[i]).map((u) => u.username);
   };
+  const [admins, volunteers, vendors] = await Promise.all([withDefault('admin', 'admin123'), withDefault('volunteer', 'volunteer123'), withDefault('vendor', 'vendor123')]);
+  return { adminDefaultPassword: admins.length > 0, volunteersWithDefaultPassword: volunteers, vendorsWithDefaultPassword: vendors };
 }
-admin.get('/share', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
-admin.post('/share/start', (req, res) => {
-  const warnings = accountWarnings();
+const shareAnswer = h(async (req, res) => { res.json({ ...shareStatus(req), warnings: await accountWarnings() }); });
+admin.get('/share', shareAnswer);
+admin.post('/share/start', h(async (req, res) => {
+  const warnings = await accountWarnings();
   if (warnings.adminDefaultPassword) {
     return res.status(409).json({ error: 'Change the admin password (admin123) before putting RunPass on the internet.', warnings, ...shareStatus(req) });
   }
   res.json({ ...shareStatus(req), warnings });
-});
-admin.post('/share/stop', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
-admin.post('/share/extend', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
-admin.put('/share/config', (req, res) => res.json({ ...shareStatus(req), warnings: accountWarnings() }));
+}));
+admin.post('/share/stop', shareAnswer);
+admin.post('/share/extend', shareAnswer);
+admin.put('/share/config', shareAnswer);
 
 // ---------- Advertisements (admin can add unlimited posters with link + display duration) ----------
 /** Poster photos must be a base64 image (the page compresses them to ≤1600px before sending). */
@@ -901,5 +939,6 @@ export async function listen(): Promise<void> {
   server.headersTimeout = 66_000;
 }
 
-const isMain = process.argv[1] && (process.argv[1].endsWith('server/index.ts') || process.argv[1].endsWith('server/index.js'));
+// started directly (npm run start:api), not imported – with / or, on Windows, \ in the path
+const isMain = /[\\/]server[\\/]index\.[jt]s$/.test(process.argv[1] ?? '');
 if (isMain) void listen();

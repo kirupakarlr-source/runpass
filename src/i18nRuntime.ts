@@ -138,7 +138,10 @@ function reconnect() {
 async function loadDict(code: LangCode): Promise<Dict> {
   const hit = dictCache.get(code);
   if (hit) return hit;
-  const res = await fetch(`/i18n/${encodeURIComponent(code)}.json`, { cache: 'force-cache' });
+  // Ask whether the file changed (a tiny "304" when it did not); without a connection, the copy kept by the browser will
+  // do. ("force-cache" alone kept showing the dictionary from someone's very first visit, so new texts stayed English.)
+  const url = `/i18n/${encodeURIComponent(code)}.json`;
+  const res = await fetch(url, { cache: 'no-cache' }).catch(() => fetch(url, { cache: 'force-cache' }));
   if (!res.ok) throw new Error(`No translations for ${code}`);
   const d = (await res.json()) as Dict;
   dictCache.set(code, d);

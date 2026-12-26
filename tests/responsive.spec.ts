@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { fillDob, nextStep } from './form.ts';
 
 // Responsive / accessibility smoke tests: main runner flows at realistic sizes.
 // No horizontal scrolling, labelled fields, 44px+ primary targets, skip link,
@@ -24,13 +25,24 @@ for (const vp of VIEWPORTS) {
     await expect(page.getByRole('radio', { name: 'Male', exact: true })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Female', exact: true })).toBeVisible();
     await expect(page.getByRole('radio', { name: 'Transgender' })).toHaveCount(0);
-    // primary submit is a comfortable touch target
-    const submit = await page.getByTestId('register-submit').boundingBox();
-    expect(submit?.height ?? 0).toBeGreaterThanOrEqual(44);
-    // every labelled field is reachable by its label
-    await expect(page.getByLabel('Full name')).toBeVisible();
-    await expect(page.getByLabel('Phone number')).toBeVisible();
-    await expect(page.getByLabel('Date of birth')).toBeVisible();
+    // everything to press is a comfortable touch target, on every step; every field is reachable by its label
+    const big = async (id: string) => expect((await page.getByTestId(id).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+    await big('register-next');
+    await expect(page.getByRole('group', { name: 'Date of birth' })).toBeVisible();
+    await page.getByLabel('Full name').fill('Venkatasubramanian Ramachandran');
+    await fillDob(page, '1958-03-14');
+    await page.getByRole('radio', { name: 'Female', exact: true }).click();
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    await nextStep(page, 'contact');
+    await page.getByLabel('Phone number').fill('9840012345');
+    await big('register-back');
+    await nextStep(page, 'kit');
+    for (const r of await page.getByRole('radio').all()) expect((await r.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await page.getByRole('radio', { name: 'XXL' }).click();
+    await page.getByRole('radio', { name: 'AB−' }).click();
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    await nextStep(page, 'check');
+    await big('register-submit');
     expect(await noHorizontalOverflow(page)).toBe(true);
     await ctx.close();
   });
@@ -55,7 +67,7 @@ test('login and forgot pages work at phone size, skip link lands on main', async
   await page.goto('/forgot');
   await expect(page.getByRole('heading', { name: 'Forgot password' })).toBeVisible();
   await expect(page.getByLabel('Phone number')).toHaveAttribute('type', 'tel');
-  await expect(page.getByLabel('Date of birth')).toHaveAttribute('type', 'date');
+  await expect(page.getByRole('group', { name: 'Date of birth' })).toBeVisible(); // day, month, year – no calendar to page back through
   await expect(page.getByTestId('ad-bar')).toBeVisible(); // banner below the submit button
   expect(await noHorizontalOverflow(page)).toBe(true);
   await ctx.close();
@@ -77,7 +89,7 @@ test('reduced motion disables transitions and animations', async ({ browser }) =
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   const page = await ctx.newPage();
   await page.goto('/register');
-  const duration = await page.getByTestId('register-submit').evaluate((el) => getComputedStyle(el).transitionDuration);
+  const duration = await page.getByTestId('register-next').evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(duration).toBe('0s');
   await ctx.close();
 });
@@ -108,7 +120,7 @@ test('dark colour scheme keeps the register page readable', async ({ browser }) 
   const page = await ctx.newPage();
   await page.goto('/register');
   await expect(page.getByRole('heading', { name: 'Register for the run' })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('2, 6, 23');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toContain('11, 15, 42');
   expect(await noHorizontalOverflow(page)).toBe(true);
   await ctx.close();
 });

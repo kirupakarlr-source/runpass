@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import { Button, Card, Notice, SectionTitle } from '../components/ui.tsx';
 import {
@@ -131,7 +132,7 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
   const img = view === 'exit' ? draft.exitImage : draft.image; // bib design / certificate design
   // Print quality: how many image pixels land on each inch of paper (300+ = sharp)
   const ppi = img ? Math.round(Math.min(img.widthPx / (layout.paperWidthMm / 25.4), img.heightPx / (layout.paperHeightMm / 25.4))) : 0;
-  const quality = ppi >= 300 ? { t: 'Sharp', c: 'pill-on' } : ppi >= 150 ? { t: 'Good', c: 'bg-sky-100/80 text-sky-800' } : { t: 'Low – may look soft', c: 'bg-amber-100/80 text-amber-800' };
+  const quality = ppi >= 300 ? { t: 'Sharp', c: 'pill-on' } : ppi >= 150 ? { t: 'Good', c: 'bg-brand-tint text-brand' } : { t: 'Low – may look soft', c: 'bg-warn-tint text-warn' };
   const landscape = layout.paperWidthMm > layout.paperHeightMm;
   const need = { w: Math.round((layout.paperWidthMm / 25.4) * 300), h: Math.round((layout.paperHeightMm / 25.4) * 300) };
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files[0]); };
@@ -148,38 +149,39 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
         </>}
       />
       {msg && <div className="mb-4"><Notice tone={msg.ok ? 'ok' : 'error'} data-testid="template-msg">{msg.text}</Notice></div>}
+      {view === 'exit' && o.hasCertificate && <div className="mb-4"><Notice tone="info">The certificate is made on its own page now, so the fields and the picture below are not used for it. <Link className="font-semibold text-brand underline underline-offset-4" to="/admin?tab=certificate">Edit the certificate</Link></Notice></div>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <div className="min-w-0 space-y-5">
           {/* image */}
           <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
-            className={`flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition ${drag ? 'border-brand-500 bg-brand-50/60' : 'border-slate-900/15 bg-white/45'}`}
+            className={`flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition ${drag ? 'border-brand bg-brand-tint' : 'border-line bg-paper'}`}
             data-testid="template-drop">
             <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" data-testid="template-file" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
             {img ? (
               <>
-                <img src={data.templateImageUrl(img.file, view === 'exit')} alt="Template" className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain shadow-[0_0_0_1px_rgb(15_23_42/0.08)]" data-testid="template-thumb" />
+                <img src={data.templateImageUrl(img.file, view === 'exit')} alt="Template" className="h-24 w-24 shrink-0 rounded-xl bg-white object-contain" data-testid="template-thumb" />
                 <div className="min-w-0 flex-1 basis-52 text-sm">
-                  <p className="truncate font-semibold text-slate-900" title={img.name} data-testid="template-name">{img.name}</p>
-                  <p className="text-xs text-slate-500" data-testid="template-px">{img.widthPx} × {img.heightPx} px · {img.bytes < 1e6 ? `${Math.max(1, Math.round(img.bytes / 1e3))} KB` : `${(img.bytes / 1e6).toFixed(1)} MB`} · {img.mime === 'image/png' ? 'PNG' : 'JPEG'}</p>
-                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <p className="truncate font-semibold text-ink" title={img.name} data-testid="template-name">{img.name}</p>
+                  <p className="text-xs text-ink-2" data-testid="template-px">{img.widthPx} × {img.heightPx} px · {img.bytes < 1e6 ? `${Math.max(1, Math.round(img.bytes / 1e3))} KB` : `${(img.bytes / 1e6).toFixed(1)} MB`} · {img.mime === 'image/png' ? 'PNG' : 'JPEG'}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-2">
                     <span className={`pill ${quality.c}`} data-testid="template-quality">{quality.t}</span>
                     {ppi} pixels per inch on this paper{ppi < 300 ? ` · for sharp prints use ${need.w} × ${need.h} px or more` : ''}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1.5">
-                  <Button size="sm" variant="glass" disabled={busy} data-testid="template-replace" onClick={() => fileRef.current?.click()}>{busy ? 'Uploading…' : 'Replace'}</Button>
-                  <Button size="sm" variant="ghost" className="!text-red-600" data-testid="template-remove"
+                  <Button size="sm" variant="outline" disabled={busy} data-testid="template-replace" onClick={() => fileRef.current?.click()}>{busy ? 'Uploading…' : 'Replace'}</Button>
+                  <Button size="sm" variant="ghost" className="!text-bad" data-testid="template-remove"
                     onClick={() => { if (confirm('Remove the template image? The fields stay.')) run(() => data.removeTemplateImage(view === 'exit')); }}>Remove</Button>
                 </div>
               </>
             ) : (
               <div className="flex w-full flex-wrap items-center gap-4">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/80 text-2xl shadow-[0_0_0_1px_rgb(15_23_42/0.06)]">🖼</span>
-                <div className="min-w-0 flex-1 basis-56 text-sm text-slate-600">
-                  <p className="font-semibold text-slate-900">Drop your design here</p>
-                  <p className="text-xs leading-relaxed text-slate-500">
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-paper text-2xl">🖼</span>
+                <div className="min-w-0 flex-1 basis-56 text-sm text-ink-2">
+                  <p className="font-semibold text-ink">Drop your design here</p>
+                  <p className="text-xs leading-relaxed text-ink-2">
                     One PNG or JPEG at a time · up to 30 MB and {TEMPLATE_MAX_PX.toLocaleString()} px a side (HD, 4K and 8K all fine).
                     For sharp prints on this paper: {need.w} × {need.h} px (300 dpi).
                   </p>
@@ -193,13 +195,13 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <span className="field-label">Orientation</span>
-              <div className="segmented !p-0.5" role="radiogroup" aria-label="Orientation">
-                <button type="button" role="radio" aria-checked={!landscape} aria-current={!landscape ? 'page' : undefined} data-testid="orient-portrait" className="segment !h-10 !normal-case" onClick={() => orient(false)}>▯ Portrait</button>
-                <button type="button" role="radio" aria-checked={landscape} aria-current={landscape ? 'page' : undefined} data-testid="orient-landscape" className="segment !h-10 !normal-case" onClick={() => orient(true)}>▭ Landscape</button>
+              <div className="tabs !p-0.5" role="radiogroup" aria-label="Orientation">
+                <button type="button" role="radio" aria-checked={!landscape} aria-current={!landscape ? 'page' : undefined} data-testid="orient-portrait" className="tab !h-10 !normal-case" onClick={() => orient(false)}>▯ Portrait</button>
+                <button type="button" role="radio" aria-checked={landscape} aria-current={landscape ? 'page' : undefined} data-testid="orient-landscape" className="tab !h-10 !normal-case" onClick={() => orient(true)}>▭ Landscape</button>
               </div>
-              <span className="mt-1 block text-xs text-slate-500" data-testid="template-paper">{toUnit(layout.paperWidthMm, unit)} × {toUnit(layout.paperHeightMm, unit)} {unit} (Paper & alignment)</span>
+              <span className="mt-1 block text-xs text-ink-2" data-testid="template-paper">{toUnit(layout.paperWidthMm, unit)} × {toUnit(layout.paperHeightMm, unit)} {unit} (Paper & alignment)</span>
               {img && img.widthPx !== img.heightPx && (img.widthPx > img.heightPx) !== landscape && (
-                <button type="button" className="mt-1 block text-left text-xs font-medium text-amber-700 underline" data-testid="orient-hint" onClick={() => orient(!landscape)}>
+                <button type="button" className="mt-1 block text-left text-xs font-medium text-warn underline" data-testid="orient-hint" onClick={() => orient(!landscape)}>
                   Your image is {img.widthPx > img.heightPx ? 'landscape' : 'portrait'} – switch to {img.widthPx > img.heightPx ? 'Landscape' : 'Portrait'}?
                 </button>
               )}
@@ -220,13 +222,13 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
           </div>
 
           {/* page alignment (the parts of Paper & alignment a template needs) */}
-          <div className="rounded-2xl border border-white/70 bg-white/45 p-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.9)]" data-testid="template-alignment">
+          <div className="rounded-2xl border border-line bg-paper p-3" data-testid="template-alignment">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <p className="eyebrow mr-auto">Page & alignment</p>
-              <div className="segmented !p-0.5" role="radiogroup" aria-label="Units">
+              <div className="tabs !p-0.5" role="radiogroup" aria-label="Units">
                 {(['mm', 'cm', 'in', 'm'] as LengthUnit[]).map((u) => (
                   <button key={u} type="button" role="radio" aria-checked={unit === u} aria-current={unit === u ? 'page' : undefined} data-testid={`tpl-unit-${u}`}
-                    className="segment !h-8 !px-3 !text-[13px] !normal-case" onClick={() => setL({ unit: u })}>{u}</button>
+                    className="tab !h-8 !px-3 !text-sm !normal-case" onClick={() => setL({ unit: u })}>{u}</button>
                 ))}
               </div>
             </div>
@@ -247,12 +249,12 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
               </div>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-xs font-medium text-slate-500">Margins</span>
+              <span className="text-xs font-medium text-ink-2">Margins</span>
               <Len label="L" mm={layout.marginLeftMm} unit={unit} testid="tpl-margin-l" onChange={(v) => setL({ marginLeftMm: v })} />
               <Len label="R" mm={layout.marginRightMm} unit={unit} testid="tpl-margin-r" onChange={(v) => setL({ marginRightMm: v })} />
               <Len label="T" mm={layout.marginTopMm} unit={unit} testid="tpl-margin-t" onChange={(v) => setL({ marginTopMm: v })} />
               <Len label="B" mm={layout.marginBottomMm} unit={unit} testid="tpl-margin-b" onChange={(v) => setL({ marginBottomMm: v })} />
-              <span className="ml-2 text-xs font-medium text-slate-500" title="If the print lands a little off on the paper: + moves it right / down">Shift print</span>
+              <span className="ml-2 text-xs font-medium text-ink-2" title="If the print lands a little off on the paper: + moves it right / down">Shift print</span>
               <Len label="X" mm={layout.offsetXMm} unit={unit} testid="tpl-offset-x" onChange={(v) => setL({ offsetXMm: v })} />
               <Len label="Y" mm={layout.offsetYMm} unit={unit} testid="tpl-offset-y" onChange={(v) => setL({ offsetYMm: v })} />
             </div>
@@ -261,16 +263,16 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
           {/* fields */}
           <div>
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <div className="segmented !p-0.5" role="tablist" aria-label="Which label to edit">
+              <div className="tabs !p-0.5" role="group" aria-label="Which label to edit">
                 {(['entry', 'exit'] as const).map((v) => (
-                  <button key={v} type="button" className="segment !h-8 !px-3 !text-[13px] !normal-case" data-testid={`edit-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>
+                  <button key={v} type="button" className="tab !h-8 !px-3 !text-sm !normal-case" data-testid={`edit-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>
                     {v === 'entry' ? 'Entry label' : 'Exit label'}
                   </button>
                 ))}
               </div>
               <p className="eyebrow mr-auto" data-testid="fields-for">{view === 'entry' ? 'Entry' : 'Exit'} label · position from the top-left corner ({unit})</p>
               <Button size="sm" variant="ghost" onClick={replace} title="Put the fields back in their starting places for this paper size">Re-place for this paper</Button>
-              <Button size="sm" variant="glass" data-testid="template-add-text" onClick={addText}>＋ Your own text</Button>
+              <Button size="sm" variant="outline" data-testid="template-add-text" onClick={addText}>＋ Your own text</Button>
             </div>
             <ul className="space-y-1.5" data-testid="template-fields">
               {els.map((e) => (
@@ -278,7 +280,7 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
                   onRemove={e.kind === 'text' ? () => setList((l) => l.filter((x) => x.id !== e.id)) : undefined} />
               ))}
             </ul>
-            <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            <p className="mt-2 text-xs leading-relaxed text-ink-2">
               In your own text you can use <code>{'{name}'}</code> <code>{'{barcode}'}</code> <code>{'{regId}'}</code> <code>{'{size}'}</code> <code>{'{phone}'}</code> <code>{'{email}'}</code> <code>{'{time}'}</code>.
               Fields with no answer (e.g. no phone given) are left off. Colours print on office printers; thermal printers print black.
             </p>
@@ -287,22 +289,22 @@ export function LabelTemplate({ o, run, initialView = 'entry' }: { o: PrintOverv
 
         {/* preview */}
         <div className="min-w-0">
-          <div className="segmented mb-3" role="tablist" aria-label="Template preview">
+          <div className="tabs mb-3" role="group" aria-label="Template preview">
             {(['entry', 'exit'] as const).map((v) => (
-              <button key={v} type="button" className="segment" data-testid={`template-preview-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{v === 'entry' ? 'Entry label' : 'Exit label'}</button>
+              <button key={v} type="button" className="tab" data-testid={`template-preview-${v}`} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{v === 'entry' ? 'Entry label' : 'Exit label'}</button>
             ))}
           </div>
-          <div className="glass-inset grid max-h-[720px] place-items-center overflow-auto p-4">
+          <div className="inset grid max-h-[720px] place-items-center overflow-auto p-4">
             <img data-testid="template-preview" alt={`${view} label with template`} src={data.printPreviewUrl(view, layout, o.settings.includeRegistrationId, { ...preview, enabled: true })}
               style={{ width: layout.paperWidthMm <= 120 ? layout.paperWidthMm * 6 : '100%', maxWidth: '100%' }}
-              className="rounded-sm bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_6px_18px_-6px_rgb(15_23_42/0.25)]" />
+              className="rounded-sm bg-white" />
           </div>
-          <p className="mt-2 text-center text-xs text-slate-500">
+          <p className="mt-2 text-center text-xs text-ink-2">
             {draft.enabled ? 'Exactly what prints' : 'Preview only – switch the template on to print with it'}
             {view === 'exit' && !draft.useForExit ? ' · exit labels use the plain layout' : ''}
           </p>
           <div className="mt-3 flex justify-center">
-            <Button variant="glass" size="sm" disabled={!o.status.printers.length || dirty || !draft.enabled} title={dirty ? 'Save the template first' : undefined}
+            <Button variant="outline" size="sm" disabled={!o.status.printers.length || dirty || !draft.enabled} title={dirty ? 'Save the template first' : undefined}
               onClick={() => run(() => data.testPrint(view))}>Print a sample</Button>
           </div>
         </div>
@@ -317,7 +319,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElement; unit: LengthUnit; onChange: (p: Partial<TemplateElement>) => void; onRemove?: () => void; exitView?: boolean }) {
   const exitToo = exitView || EXIT_FIELDS.includes(e.kind);
   return (
-    <li className={`glass-inset px-2.5 py-2 ${e.enabled ? '' : 'opacity-70'}`} data-testid="template-field" data-kind={e.kind} data-id={e.id}>
+    <li className={`inset px-2.5 py-2 ${e.enabled ? '' : 'opacity-70'}`} data-testid="template-field" data-kind={e.kind} data-id={e.id}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         {e.kind === 'barcode' ? (
           // QR code: the QR and the number under it are switched on / off separately
@@ -330,17 +332,17 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
         ) : (
           <>
             <MiniSwitch on={e.enabled} testid="field-on" label="" aria={`Print ${FIELD_LABEL[e.kind]}`} onChange={(v) => onChange({ enabled: v })} />
-            <span className="w-28 truncate text-sm font-medium text-slate-800" title={exitToo ? 'Also on exit labels' : 'Entry labels only'}>
-              {FIELD_LABEL[e.kind]}{!exitToo && <span className="ml-1 text-[10px] font-normal text-slate-400">entry</span>}
+            <span className="w-28 truncate text-sm font-medium text-ink" title={exitToo ? 'Also on exit labels' : 'Entry labels only'}>
+              {FIELD_LABEL[e.kind]}{!exitToo && <span className="ml-1 text-xs font-normal text-ink-3">entry</span>}
             </span>
           </>
         )}
         <Len label="X" mm={e.xMm} unit={unit} onChange={(v) => onChange({ xMm: v })} testid="field-x" />
         <Len label="Y" mm={e.yMm} unit={unit} onChange={(v) => onChange({ yMm: v })} testid="field-y" />
-        <div className="inline-flex rounded-lg border border-slate-900/10 bg-white/70 p-0.5" role="radiogroup" aria-label="Align">
+        <div className="inline-flex rounded-lg border border-line bg-paper p-0.5" role="radiogroup" aria-label="Align">
           {(['left', 'center', 'right'] as HAlign[]).map((a) => (
             <button key={a} type="button" role="radio" aria-checked={e.align === a} title={`Align ${a}`} data-testid={`field-align-${a}`} onClick={() => onChange({ align: a })}
-              className={`grid h-7 w-7 place-items-center rounded-md text-xs ${e.align === a ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-slate-900/5'}`}>
+              className={`grid h-7 w-7 place-items-center rounded-md text-xs ${e.align === a ? 'bg-ink text-paper' : 'text-ink-2 hover:bg-brand-tint'}`}>
               {a === 'left' ? '⇤' : a === 'center' ? '↔' : '⇥'}
             </button>
           ))}
@@ -350,31 +352,31 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
             <Len label="W" mm={e.widthMm} unit={unit} onChange={(v) => onChange({ widthMm: v })} testid="field-w" />
             <Len label="H" mm={e.heightMm} unit={unit} onChange={(v) => onChange({ heightMm: v })} testid="field-h" />
             {e.showText && (
-              <label className="inline-flex items-center gap-1 text-xs text-slate-500" title="Size of the number / code under the bars (0 = automatic)">
-                <input type="number" min={0} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-[13px] tabular-nums" value={e.textPt ?? 0} data-testid="field-text-size"
+              <label className="inline-flex items-center gap-1 text-xs text-ink-2" title="Size of the number / code under the bars (0 = automatic)">
+                <input type="number" min={0} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-sm tabular-nums" value={e.textPt ?? 0} data-testid="field-text-size"
                   onChange={(ev) => onChange({ textPt: Math.min(300, Math.max(0, Number(ev.target.value) || 0)) })} aria-label="Number size (pt, 0 = automatic)" />pt
               </label>
             )}
           </>
         ) : (
           <>
-            <label className="inline-flex items-center gap-1 text-xs text-slate-500">
-              <input type="number" min={4} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-[13px] tabular-nums" value={e.fontPt} data-testid="field-size"
+            <label className="inline-flex items-center gap-1 text-xs text-ink-2">
+              <input type="number" min={4} max={300} step={1} className="field !h-8 !w-16 !rounded-lg !px-2 !text-sm tabular-nums" value={e.fontPt} data-testid="field-size"
                 onChange={(ev) => onChange({ fontPt: Math.min(300, Number(ev.target.value) || 4) })} aria-label="Font size" />pt
             </label>
             <Chip on={e.bold} onClick={() => onChange({ bold: !e.bold })} title="Bold"><b>B</b></Chip>
           </>
         )}
         {e.kind !== 'barcode' && <label className="inline-flex items-center" title="Turn this field (clockwise, around its centre)">
-          <select className="field !h-8 !w-[4.75rem] !rounded-lg !py-0 !pl-2 !pr-6 !text-[13px] !bg-[position:right_0.4rem_center]" value={e.rotate ?? 0} data-testid="field-rotate"
+          <select className="field !h-8 !w-[4.75rem] !rounded-lg !py-0 !pl-2 !pr-6 !text-sm !bg-[position:right_0.4rem_center]" value={e.rotate ?? 0} data-testid="field-rotate"
             aria-label="Rotate" onChange={(ev) => onChange({ rotate: Number(ev.target.value) as TemplateElement['rotate'] })}>
             <option value={0}>↻ 0°</option><option value={90}>↻ 90°</option><option value={180}>↻ 180°</option><option value={270}>↻ 270°</option>
           </select>
         </label>}
         <input type="color" value={e.color} onChange={(ev) => onChange({ color: ev.target.value })} aria-label="Colour" title="Colour" data-testid="field-color"
-          className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-slate-900/10 bg-white/70 p-0.5" />
+          className="h-8 w-8 shrink-0 cursor-pointer rounded-lg border border-line bg-paper p-0.5" />
         <Chip on={e.whiteBox} onClick={() => onChange({ whiteBox: !e.whiteBox })} title="White box behind it (reads on any background)">▢</Chip>
-        {onRemove && <button type="button" className="btn btn-ghost btn-sm !h-8 !px-2 !text-red-600" aria-label="Remove this text" onClick={onRemove}>✕</button>}
+        {onRemove && <button type="button" className="btn btn-ghost btn-sm !h-8 !px-2 !text-bad" aria-label="Remove this text" onClick={onRemove}>✕</button>}
       </div>
       {e.kind === 'text' && (
         <input className="field mt-1.5 !h-9 !text-sm" placeholder="e.g. Welcome {name} – size {size}" value={e.text} maxLength={300} data-testid="field-text"
@@ -387,10 +389,10 @@ function FieldRow({ e, unit, onChange, onRemove, exitView }: { e: TemplateElemen
 function MiniSwitch({ on, onChange, label, testid, aria }: { on: boolean; onChange: (v: boolean) => void; label: string; testid: string; aria?: string }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={aria ?? label} data-testid={testid} onClick={() => onChange(!on)} className="inline-flex items-center gap-2 text-left">
-      <span className={`relative inline-block h-5 w-8 shrink-0 rounded-full transition-colors ${on ? 'bg-brand-500' : 'bg-slate-300'}`}>
+      <span className={`relative inline-block h-5 w-8 shrink-0 rounded-full transition-colors ${on ? 'bg-ok' : 'bg-edge'}`}>
         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
       </span>
-      {label && <span className="text-sm font-medium text-slate-800">{label}</span>}
+      {label && <span className="text-sm font-medium text-ink">{label}</span>}
     </button>
   );
 }
@@ -398,7 +400,7 @@ function MiniSwitch({ on, onChange, label, testid, aria }: { on: boolean; onChan
 function Chip({ on, onClick, title, children }: { on: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} title={title} aria-label={title} onClick={onClick}
-      className={`grid h-8 min-w-8 place-items-center rounded-lg border px-1.5 text-xs transition ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-900/10 bg-white/70 text-slate-500 hover:text-slate-800'}`}>
+      className={`grid h-8 min-w-8 place-items-center rounded-lg border px-1.5 text-xs transition ${on ? 'border-line bg-ink text-paper' : 'border-line bg-paper text-ink-2 hover:text-ink'}`}>
       {children}
     </button>
   );
@@ -410,9 +412,9 @@ function Len({ label, mm, unit, onChange, testid }: { label: string; mm: number;
   const focused = useRef(false);
   useEffect(() => { if (!focused.current) setText(String(toUnit(mm, unit))); }, [mm, unit]);
   return (
-    <label className="inline-flex items-center gap-1 text-xs text-slate-500">
+    <label className="inline-flex items-center gap-1 text-xs text-ink-2">
       <span className="w-3 text-right font-medium">{label}</span>
-      <input type="number" step={UNIT_STEP[unit]} className="field !h-8 !w-[4.5rem] !rounded-lg !px-2 !text-[13px] tabular-nums" value={text} data-testid={testid} aria-label={`${label} (${unit})`}
+      <input type="number" step={UNIT_STEP[unit]} className="field !h-8 !w-[4.5rem] !rounded-lg !px-2 !text-sm tabular-nums" value={text} data-testid={testid} aria-label={`${label} (${unit})`}
         onFocus={() => (focused.current = true)} onBlur={() => { focused.current = false; setText(String(toUnit(mm, unit))); }}
         onChange={(ev) => { setText(ev.target.value); const v = Number(ev.target.value); if (ev.target.value !== '' && Number.isFinite(v)) onChange(Math.round(fromUnit(v, unit) * 100) / 100); }} />
     </label>

@@ -1,16 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { data } from '../data/index.ts';
 import { Button, Notice } from '../components/ui.tsx';
+import { PasswordField, TextField } from '../components/fields.tsx';
 import { AdvertisementBar } from '../components/AdvertisementBar.tsx';
 import { RunnerShell, useRunnerManifest } from '../components/runner.tsx';
 
-/** Runner login: the username and password they got after registering. */
+/** Runner login: phone number (or username) and the password they got after registering. */
 export default function RunnerLogin() {
   useRunnerManifest();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [username, setUsername] = useState(params.get('u') ?? '');
+  const { state } = useLocation(); // the phone number just typed on the form: handed over here, never in the address
+  const [username, setUsername] = useState(params.get('u') ?? (state as { u?: string } | null)?.u ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -31,31 +33,20 @@ export default function RunnerLogin() {
     }
   }
   return (
-    <RunnerShell>
-      <section className="glass p-6 sm:p-8">
-        <p className="eyebrow">Swadeshi Run · Runners</p>
-        <h1 className="mt-1 text-2xl font-semibold">Log in</h1>
-        <p className="mt-1 text-sm text-slate-500">See your QR code, your bib number after check-in and your certificate after the run.</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <label className="block">
-            <span className="field-label">Username</span>
-            <input className="field font-mono" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" required
-              value={username} onChange={(e) => setUsername(e.target.value.trim().toLowerCase())} placeholder="e.g. nir_swadeshi" aria-label="Username" />
-          </label>
-          <label className="block">
-            <span className="field-label">Password</span>
-            <input className="field font-mono" type="password" inputMode="numeric" autoComplete="current-password" required
-              value={password} onChange={(e) => setPassword(e.target.value.trim())} aria-label="Password" />
-          </label>
+    <RunnerShell hero={<><h1 className="text-3xl font-extrabold">Log in</h1><p className="mt-1.5 text-lg text-on-cloth-2">See your race pass, bib number and certificate.</p></>}>
+      <section className="card p-5 sm:p-7">
+        <form onSubmit={submit} className="space-y-5">
+          <TextField label="Phone number or username" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" required
+            value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} />
+          <PasswordField label="Password" hint="The 5 numbers you got when you registered." inputMode="numeric" autoComplete="current-password" required
+            value={password} onChange={(e) => setPassword(e.target.value.trim())} />
           {error && <Notice tone="error" data-testid="login-error">{error}</Notice>}
-          <Button variant="brand" size="lg" block disabled={busy} data-testid="runner-login">{busy ? 'Logging in…' : 'Log in'}</Button>
-          <AdvertisementBar />
+          <Button size="lg" block disabled={busy} data-testid="runner-login">{busy ? 'Logging in…' : 'Log in'}</Button>
         </form>
-        <div className="mt-4 flex items-center justify-between gap-3 text-sm">
-          <Link to="/forgot" className="font-semibold text-brand-700 underline-offset-2 hover:underline" data-testid="forgot-link">Forgot password?</Link>
-          <Link to="/register" className="text-slate-500 underline-offset-2 hover:underline">New? Register</Link>
-        </div>
+        <Link to="/forgot" className="btn btn-outline btn-block mt-3" data-testid="forgot-link">Forgot password?</Link>
+        <p className="mt-5 text-center text-base text-ink-2">Not registered yet? <Link to="/register" className="font-semibold text-brand underline underline-offset-4">Register</Link></p>
       </section>
+      <div className="mt-6"><AdvertisementBar /></div>
     </RunnerShell>
   );
 }

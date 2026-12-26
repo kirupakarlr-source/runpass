@@ -163,7 +163,7 @@ test('admin scratch cards: card and product preview thumbnails load', async ({ p
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByRole('button', { name: 'scratch cards', exact: true }).click();
+  await page.getByRole('button', { name: 'Scratch cards', exact: true }).click();
   await expect.poll(() => page.getByTestId('scratch-image-preview').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => page.getByTestId('scratch-product-preview').first().evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
 });
