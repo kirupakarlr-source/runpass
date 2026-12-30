@@ -2,17 +2,18 @@ import { test, expect } from '@playwright/test';
 import { formFields } from './form.ts';
 
 /** Extra people on one registration: each gets their OWN account (QR + username + password + /me),
- *  shares the primary's phone; success screen shows them side by side; Admin groups them. */
+ *  with their own contact phone when given; success screen shows them side by side; Admin groups them. */
 
-test('API: primary + 1 companion (second is dropped by the cap) with distinct logins/QRs sharing one phone', async ({ request }) => {
+test('API: primary + 1 companion (second is dropped by the cap) with distinct logins/QRs and own contact phone', async ({ request }) => {
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const phone = `9${id.slice(-9)}`;
+  const companionPhone = `8${id.slice(-9)}`;
   const res = await request.post('/api/register', {
     data: {
       name: `Main Person ${id}`, phone, dob: '1990-01-15', tshirtSize: 'M', gender: 'Male', emergencyName: 'Emergency', emergencyPhone: `6${id.slice(-9)}`,
       answers: { 'q-bloodgroup': 'O+' },
       companions: [
-        { name: `Extra One ${id}`, dob: '1992-03-04', tshirtSize: 'S', gender: 'Female', answers: { 'q-bloodgroup': 'A+' } },
+        { name: `Extra One ${id}`, dob: '1992-03-04', phone: companionPhone, tshirtSize: 'S', gender: 'Female', answers: { 'q-bloodgroup': 'A+' } },
         { name: `Extra Two ${id}`, dob: '2015-05-06', tshirtSize: 'L', gender: 'Male', answers: { 'q-bloodgroup': 'B+' } }, // beyond the 1-person cap: ignored
       ],
     },
@@ -38,6 +39,15 @@ test('API: primary + 1 companion (second is dropped by the cap) with distinct lo
     expect(me.barcode).toBe(c.barcode);
     await request.post('/api/runner/logout');
   }
+  // the companion's own phone is on their row, and forgot-password resolves them by it + their DOB
+  expect((await request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } })).ok()).toBeTruthy();
+  const rows = await (await request.get('/api/admin/participants')).json();
+  const compRow = rows.find((r: { barcode: string }) => r.barcode === body.companions[0].barcode);
+  expect(compRow?.phone).toBe(companionPhone);
+  await request.post('/api/auth/logout', { data: { portal: 'admin' } });
+  const compForgot = await request.post('/api/runner/forgot', { data: { phone: companionPhone, dob: '1992-03-04' } });
+  expect(compForgot.ok()).toBeTruthy();
+  expect((await compForgot.json()).username).toBe(body.companions[0].username);
   // forgot password still resolves the primary by phone + own DOB
   const forgot = await request.post('/api/runner/forgot', { data: { phone, dob: '1990-01-15' } });
   expect(forgot.ok()).toBeTruthy();
@@ -61,6 +71,7 @@ test('success screen shows primary and the one extra person side by side, each w
   await page.getByTestId('add-companion').click();
   await expect(page.getByTestId('add-companion')).toHaveCount(0); // at most ONE extra person
   await page.getByLabel('Extra person name').fill(`Family Extra ${id}`);
+  await page.getByLabel('Extra person contact phone number').fill(`8${id.slice(-9)}`);
   await page.getByTestId('dob-dd').nth(1).focus();
   await page.getByTestId('dob-dd').nth(1).pressSequentially('04');
   await page.getByTestId('dob-mm').nth(1).selectOption('03');

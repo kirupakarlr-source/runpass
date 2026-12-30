@@ -256,11 +256,13 @@ export interface RegistrationInput {
   emergencyName: string;
   emergencyPhone: string;
   answers?: Record<string, string>; // custom questions (Admin → Reg form → Questions), keyed by question id
-  /** Extra people on the same submission. Each becomes a separate runner account sharing this
-   *  phone/emergency contact (their own QR, username, password and /me page). */
+  /** Extra people on the same submission. Each becomes a separate runner account with their
+   *  own QR, username, password and /me page; they may carry their own contact phone
+   *  (unset = inherit the primary's). */
   companions?: Array<{
     name: string;
     dob: string;
+    phone?: string; // the extra person's own contact number (optional; defaults to the primary's)
     tshirtSize: string;
     gender: string;
     answers?: Record<string, string>;

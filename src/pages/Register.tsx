@@ -142,7 +142,7 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [tried, setTried] = useState(false);
-  type CompanionDraft = { name: string; dob: string; tshirtSize: string; gender: string; answers: Record<string, string> };
+  type CompanionDraft = { name: string; dob: string; phone: string; tshirtSize: string; gender: string; answers: Record<string, string> };
   const [companion, setCompanion] = useState<CompanionDraft | null>(null); // at most ONE extra person
   const [result, setResult] = useState<{ username: string; password: string; barcode: string; name: string; message?: string; messageVariants?: { en?: string; ta?: string; hi?: string }; companions?: Array<{ name: string; barcode: string; username: string; password: string }> } | 'duplicate' | null>(null);
   const [heading, setHeading] = useState('');
@@ -221,6 +221,7 @@ export default function Register() {
     const ca: Record<string, string> = {};
     if (!companion) return { p, ca };
     if (inc('name') && companion.name.trim().length < 2) p.name = 'Please enter their full name';
+    if (companion.phone.trim() && !/^[6-9]\d{9}$/.test(companion.phone.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))) p.phone = '10-digit mobile number';
     if (inc('dob') && !companion.dob) p.dob = 'Choose their date of birth';
     // No Stall Size/size choice for the extra person — they inherit the primary's answer.
     if (inc('gender') && reqd('gender') && !companion.gender) p.gender = 'Choose one';
@@ -252,7 +253,7 @@ export default function Register() {
     try {
       const r = await data.register({
         ...form, answers,
-        ...(companion ? { companions: [{ name: companion.name, dob: companion.dob, tshirtSize: companion.tshirtSize, gender: companion.gender, answers: companion.answers }] } : {}),
+        ...(companion ? { companions: [{ name: companion.name, dob: companion.dob, phone: companion.phone.trim() ? digits(companion.phone) : undefined, tshirtSize: companion.tshirtSize, gender: companion.gender, answers: companion.answers }] } : {}),
       });
       setResult(r.ok ? { username: r.username, password: r.password, barcode: r.barcode, name: form.name, message: r.message, messageVariants: r.messageVariants, companions: r.companions } : 'duplicate');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -450,7 +451,7 @@ export default function Register() {
               <p className="text-sm font-semibold text-slate-800">Extra person <span className="font-normal text-slate-500">(optional — one family member/friend)</span></p>
               {!companion && (
                 <button type="button" className="btn btn-soft-brand btn-sm shrink-0" data-testid="add-companion"
-                  onClick={() => setCompanion({ name: '', dob: '', tshirtSize: '', gender: '', answers: {} })}>+ Add 1 person</button>
+                  onClick={() => setCompanion({ name: '', dob: '', phone: '', tshirtSize: '', gender: '', answers: {} })}>+ Add 1 person</button>
               )}
             </div>
             <p className="text-xs text-slate-500">One extra person maximum. They get their <b>own QR code, username and password</b> and their own race page — shown side by side when you submit. They share this phone number.</p>
@@ -468,6 +469,11 @@ export default function Register() {
                       onChange={(e) => patchCompanion({ name: e.target.value })} placeholder="As it should appear on their certificate" />
                   </Field>
                 )}
+                <Field label="Contact phone number" error={showComp('phone')}>
+                  <input className="field font-mono tracking-wide" type="tel" inputMode="numeric" value={companion.phone} aria-invalid={!!showComp('phone')} aria-label="Extra person contact phone number"
+                    onChange={(e) => patchCompanion({ phone: digits(e.target.value) })} placeholder={form.phone ? `Same as yours (${form.phone})` : '98400 12345'} />
+                  <span className="mt-1 block text-xs text-slate-500">Leave blank to use your phone number above.</span>
+                </Field>
                 {inc('dob') && (
                   <Field label="Date of birth" error={showComp('dob')}>
                     <DatePartsField value={companion.dob} min="1906-01-01" max={today()} invalid={!!showComp('dob')} label="Extra person date of birth"
