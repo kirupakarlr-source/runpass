@@ -392,7 +392,7 @@ export function ScratchCardView({ scratch, onRevealed, slot = 'first' }: { scrat
       )}
       <div className="flex h-11 items-center justify-center px-2 pt-2.5">
         {revealedShown ? phoneLink : (
-          <span className="scratch-hint-bob pointer-events-none inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold tracking-wide text-white shadow-lg" data-testid="scratch-hint">👆 Scratch here to reveal</span>
+          <span className="scratch-hint-bob pointer-events-none inline-flex items-center gap-1.5 rounded-full bg-[#dc2328] px-3.5 py-1.5 text-xs font-bold tracking-wide text-white shadow-lg" data-testid="scratch-hint">👆 Scratch here to reveal</span>
         )}
       </div>
 

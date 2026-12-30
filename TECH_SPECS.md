@@ -390,6 +390,14 @@ the password-change warning still applies. `GET /api/admin/share` returns
 Same-Wi-Fi phone access (local mode only): `scripts/phone.mjs` runs Vite in LAN mode on `:5443`
 with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
+## 8. Brand colour
+
+The app's brand/accent colour is `#DC2328` (Tailwind `--color-brand-*` tokens + `--brand-text`/
+`--brand-soft-bg`, light & dark; dark-mode brand text uses the lighter `#ff6b6b` for contrast).
+Primary buttons, links, toggles, focus rings, progress bars, badges and the scratch-card
+attention glow all derive from it. Semantic colours are unchanged and distinct: scan results
+stay green/amber/red, errors stay red-family, warnings amber.
+
 ## 8a. Companion registrations & segmented DOB
 
 - **Extra people:** the registration form's "Extra people" section adds companion mini-forms

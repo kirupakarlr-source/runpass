@@ -61,14 +61,14 @@ export default function AdminRegFormQuestions() {
     const lim = limit ?? live?.limit ?? 0;
     const remaining = Math.max(0, lim - taken);
     const pct = lim > 0 ? Math.min(100, Math.round((taken / lim) * 100)) : 0;
-    const barColor = remaining === 0 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+    const barColor = remaining === 0 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-[#dc2328]';
     return (
       <span className="mt-1 block w-full min-w-[7rem]" data-testid="quota-bar" aria-label={`${option}: ${taken} of ${lim} registered, ${remaining} left`}>
         <span className="block h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={lim} aria-valuenow={Math.min(taken, lim)}>
           <span className={`block h-full ${barColor}`} style={{ width: `${pct}%` }} />
         </span>
         <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-slate-600" data-testid="quota-text">
-          {taken} of {lim} registered · <b className={remaining === 0 ? 'text-red-600' : 'text-emerald-700'}>{remaining} left</b>
+          {taken} of {lim} registered · <b className={remaining === 0 ? 'text-red-600' : 'text-[#dc2328]'}>{remaining} left</b>
         </span>
       </span>
     );
