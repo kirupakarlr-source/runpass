@@ -41,7 +41,7 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await expect(page.getByTestId('register-done')).toBeVisible();
   const username = (await page.getByTestId('person-primary-creds').locator('li').first().locator('span').textContent())!;
   const password = (await page.getByTestId('person-primary-creds').locator('li').nth(1).locator('span').textContent())!;
-  await page.getByTestId('person-primary-login').click();
+  await page.getByTestId('go-login').click();
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveValue(username);
   await page.getByLabel('Password').fill(password);

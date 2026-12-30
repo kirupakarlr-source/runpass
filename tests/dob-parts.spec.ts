@@ -11,9 +11,12 @@ test('DOB segmented field: type DDMMYYYY, picker syncs, age computes', async ({ 
   await expect(dd).toBeVisible();
 
   await dd.focus();
-  await dd.pressSequentially('15061995');
+  await dd.pressSequentially('15');
   await expect(dd).toHaveValue('15');
+  await mm.selectOption('06');
   await expect(mm).toHaveValue('06');
+  await expect(mm).toContainText('June');
+  await yy.pressSequentially('1995');
   await expect(yy).toHaveValue('1995');
   expect(Number(await page.getByTestId('age').inputValue())).toBeGreaterThan(25);
 
@@ -45,7 +48,10 @@ test('DOB segments are big touch targets on a phone viewport', async ({ browser 
     expect(box.height, `${id} height`).toBeGreaterThanOrEqual(44);
     expect(box.width, `${id} width`).toBeGreaterThanOrEqual(44);
   }
-  await page.getByTestId('dob-dd').pressSequentially('02022000');
+  await page.getByTestId('dob-dd').focus();
+  await page.getByTestId('dob-dd').pressSequentially('02');
+  await page.getByTestId('dob-mm').selectOption('02');
+  await page.getByTestId('dob-yyyy').pressSequentially('2000');
   await expect(page.getByTestId('dob-picker')).toHaveValue('2000-02-02');
   await ctx.close();
 });

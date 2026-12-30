@@ -59,8 +59,8 @@ html.i18n-pending { visibility: hidden; }
 }
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg-app: #020617;
-  --surface: rgb(15 23 42 / 0.55);
+  --bg-app: #0b1120;
+  --surface: #111827;
   --surface-strong: rgb(30 41 59 / 0.72);
   --surface-inset: rgb(255 255 255 / 0.08);
   --surface-field: rgb(255 255 255 / 0.08);
@@ -74,8 +74,8 @@ html.i18n-pending { visibility: hidden; }
   --border-line: rgb(255 255 255 / 0.09);
   --border-input: rgb(255 255 255 / 0.16);
   --hover-wash: rgb(255 255 255 / 0.1);
-  --brand-text: #ff6b6b;
-  --brand-soft-bg: rgb(220 35 40 / 0.16);
+  --brand-text: #38bdf8;
+  --brand-soft-bg: rgb(56 189 248 / 0.16);
   --btn-primary-bg: #f1f5f9;
   --btn-primary-text: #0f172a;
   --btn-primary-bg-hover: #e2e8f0;
@@ -490,7 +490,7 @@ body, .glass, .glass-inset, .glass-dark, .segmented, .segment, .liquid, .choice,
   [data-theme="dark"] [class~="text-slate-700"] { color: #334155 !important; }
   [data-theme="dark"] [class~="text-slate-600"] { color: #475569 !important; }
   [data-theme="dark"] [class~="text-slate-500"], [data-theme="dark"] [class~="text-slate-400"] { color: #64748b !important; }
-  [data-theme="dark"] [class~="text-brand-700"], [data-theme="dark"] [class~="text-brand-600"] { color: #ff6b6b !important; }
+  [data-theme="dark"] [class~="text-brand-700"], [data-theme="dark"] [class~="text-brand-600"] { color: #38bdf8 !important; }
   [data-theme="dark"] [class~="text-red-600"] { color: #dc2626 !important; }
   [data-theme="dark"] [class~="text-red-700"] { color: #b91c1c !important; }
   [data-theme="dark"] [class~="text-amber-700"] { color: #b45309 !important; }

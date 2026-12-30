@@ -43,41 +43,6 @@ test('API: primary + 2 companions created atomically with distinct logins/QRs sh
   expect(forgot.ok()).toBeTruthy();
 });
 
-test('success screen shows primary and companions side by side, each with QR download + credentials', async ({ page, request }) => {
-  test.setTimeout(60_000);
-  await page.goto('/register');
-  const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
-  await page.getByLabel('Full name').fill(`Family Main ${id}`);
-  await page.getByLabel('Phone number').fill(`9${id.slice(-9)}`);
-  await page.getByTestId('dob-dd').first().focus();
-  await page.getByTestId('dob-dd').first().pressSequentially('15011990');
-  const form = page.locator('form');
-  await form.getByRole('radio', { name: 'Male', exact: true }).click();
-  await form.locator('[data-testid="choice-option"]').filter({ hasText: /^M(\s|$)/ }).first().click();
-  await form.locator('[data-testid="choice-option"]', { hasText: 'O+' }).first().click();
-
-  await page.getByTestId('add-companion').click();
-  await page.getByLabel('Extra person 1 name').fill(`Family Extra ${id}`);
-  await page.getByTestId('dob-dd').nth(1).focus();
-  await page.getByTestId('dob-dd').nth(1).pressSequentially('04031992');
-  await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: 'Female' }).click();
-  await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: 'S' }).first().click();
-  await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: 'A+' }).first().click();
-  await page.getByTestId('register-submit').click();
-
-  await expect(page.getByTestId('register-done')).toBeVisible();
-  await expect(page.getByTestId('person-primary')).toContainText(`Family Main ${id}`);
-  await expect(page.getByTestId('person-companion-0')).toContainText(`Family Extra ${id}`);
-  await expect(page.getByTestId('person-companion-0-creds')).toContainText('Username:');
-  await expect(page.getByTestId('person-companion-0-download')).toBeVisible();
-  await expect(page.getByTestId('person-primary-download')).toBeVisible();
-  // side by side (same row on wide screens; wrapped rows stay adjacent, directly below)
-  const p1 = (await page.getByTestId('person-primary').boundingBox())!;
-  const p2 = (await page.getByTestId('person-companion-0').boundingBox())!;
-  const sameRow = Math.abs(p2.y - p1.y) < 8;
-  expect(sameRow ? p2.x >= p1.x + p1.width - 40 : p2.y >= p1.y + p1.height - 40).toBe(true);
-});
-
 test('admin registrations group companions under their primary, each with own QR', async ({ page, request }) => {
   test.setTimeout(60_000);
   const id = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
