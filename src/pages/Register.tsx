@@ -246,7 +246,7 @@ export default function Register() {
             className={`choice flex-1 basis-16 flex-col !py-2 ${full ? 'cursor-not-allowed opacity-45' : ''}`} onClick={() => onPick(o)}>
             <span>{o}</span>
             {quota?.limit != null && (
-              <span className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${full ? 'text-red-600' : (quota.remaining ?? 99) <= 5 ? 'text-amber-600' : 'text-[#dc2328]'}`} data-testid="choice-remaining">
+              <span className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${full ? 'text-red-600' : (quota.remaining ?? 99) <= 5 ? 'text-amber-600' : 'text-[#0000ff]'}`} data-testid="choice-remaining">
                 {full ? 'Full' : `${quota.remaining} left`}
               </span>
             )}

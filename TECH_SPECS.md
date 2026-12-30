@@ -392,8 +392,9 @@ with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
 ## 8. Brand colour
 
-The app's brand/accent colour is `#DC2328` (Tailwind `--color-brand-*` tokens + `--brand-text`/
-`--brand-soft-bg`, light & dark; dark-mode brand text uses the lighter `#ff6b6b` for contrast).
+The app's brand/accent colour is `#0000FF` (Tailwind `--color-brand-*` tokens + `--brand-text`/
+`--brand-soft-bg`, light & dark; dark-mode brand text uses the lighter `#8080ff` for contrast).
+Dark surfaces follow the organiser palette: bg `#0b1120`, surface `#111827`, text `#e2e8f0`.
 Primary buttons, links, toggles, focus rings, progress bars, badges and the scratch-card
 attention glow all derive from it. Semantic colours are unchanged and distinct: scan results
 stay green/amber/red, errors stay red-family, warnings amber.

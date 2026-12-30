@@ -42,7 +42,7 @@ export function ShareLink() {
   const blocked = s.warnings.adminDefaultPassword;
   const up = true; // the Vercel domain is always live (no tunnel to start/stop)
 
-  const dot = 'bg-brand-500 shadow-[0_0_0_5px_rgb(220_35_40/0.18)]';
+  const dot = 'bg-brand-500 shadow-[0_0_0_5px_rgb(0_0_255/0.18)]';
   return (
     <div className="space-y-4">
       <Card>

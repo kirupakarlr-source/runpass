@@ -214,7 +214,7 @@ function Bib({ me }: { me: RunnerView }) {
         <span className="pill pill-on">Checked in · {fmtDateTime(me.checkedInAt)}</span>
       </div>
       <p className="px-5 pt-1 text-sm text-slate-600">Kindly collect your bib at the bib counter.</p>
-      {me.bib && <img src={`/api/runner/bib.png?n=${me.bib}`} alt={`Bib number ${me.bib}`} loading="lazy" decoding="async" data-testid="bib-image" className="mx-auto mt-4 block w-[calc(100%-2.5rem)] max-w-[360px] rounded-2xl shadow-[0_12px_32px_-16px_rgb(3_152_85/0.6)]" />}
+      {me.bib && <img src={`/api/runner/bib.png?n=${me.bib}`} alt={`Bib number ${me.bib}`} loading="lazy" decoding="async" data-testid="bib-image" className="mx-auto mt-4 block w-[calc(100%-2.5rem)] max-w-[360px] rounded-2xl shadow-[0_12px_32px_-16px_rgb(0_0_255/0.6)]" />}
       <div className="h-5" />
     </section>
   );

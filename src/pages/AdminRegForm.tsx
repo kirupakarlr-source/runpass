@@ -136,7 +136,7 @@ function RunnerPage({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (c: Runne
             {dirty && <Button variant="ghost" onClick={() => { setD(saved); setMsg(null); }}>Discard</Button>}
           </div>
           {msg && <Notice tone={msg.ok ? 'ok' : 'error'} data-testid="rp-msg">{msg.text}</Notice>}
-          <img src={`/api/admin/runner-page/bib-preview.png?v=${v}`} alt="Bib preview" className="w-44 rounded-xl shadow-[0_12px_32px_-16px_rgb(3_152_85/0.5)]" />
+          <img src={`/api/admin/runner-page/bib-preview.png?v=${v}`} alt="Bib preview" className="w-44 rounded-xl shadow-[0_12px_32px_-16px_rgb(0_0_255/0.5)]" />
         </div>
         <div className="min-w-0 space-y-3">
           <p className="eyebrow">Certificate – as designed in Printer (sample runner)</p>

@@ -258,7 +258,7 @@ const FakeQr = ({ label }: { label: string }) => (
 function Choice({ on, onClick, title, sub, testid, children }: { on: boolean; onClick: () => void; title: string; sub: string; testid: string; children: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={on} data-testid={testid} onClick={onClick}
-      className={`flex min-w-0 flex-1 basis-40 flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${on ? 'border-brand-500 bg-brand-50/70 shadow-[0_0_0_3px_rgb(220_35_40/0.15)]' : 'border-slate-900/10 bg-white/55 hover:bg-white/80'}`}>
+      className={`flex min-w-0 flex-1 basis-40 flex-col items-center gap-2 rounded-2xl border p-3 text-center transition ${on ? 'border-brand-500 bg-brand-50/70 shadow-[0_0_0_3px_rgb(0_0_255/0.15)]' : 'border-slate-900/10 bg-white/55 hover:bg-white/80'}`}>
       <span className="grid h-[4.5rem] w-full place-items-center rounded-xl bg-white shadow-[inset_0_0_0_1px_rgb(15_23_42/0.06)]">{children}</span>
       <span className="text-sm font-semibold text-slate-900">{title}</span>
       <span className="-mt-1.5 text-xs leading-snug text-slate-500">{sub}</span>

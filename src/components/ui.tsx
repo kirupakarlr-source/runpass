@@ -91,7 +91,7 @@ export const FormattedText = ({ text }: { text: string }) => {
 /** Brand mark used on headers and login screens. */
 export const Logo = ({ dark }: { dark?: boolean }) => (
   <span className="inline-flex min-w-0 items-center gap-2.5">
-    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_12px_-2px_rgb(220_35_40/0.5)]">
+    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_12px_-2px_rgb(0_0_255/0.5)]">
       <svg viewBox="0 0 20 14" className="h-3.5 w-5" fill="white" aria-hidden>
         {[0, 2.5, 4, 6.5, 8, 10.5, 12, 14.5, 17, 18.5].map((x, i) => <rect key={i} x={x} y="0" width={i % 3 === 0 ? 1.5 : 1} height="14" />)}
       </svg>

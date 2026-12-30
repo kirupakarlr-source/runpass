@@ -377,18 +377,18 @@ function DragPreview({ kind, title, layout, list, src, previewKey, loadBoxes, on
               {d && <div className="pointer-events-none absolute bg-white/70" style={{ left: pct(b.x - pad + ox, W), top: pct(b.y - pad + oy, H), width: pct(b.w + 2 * pad, W), height: pct(b.h + 2 * pad, H), transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined }} />}
               <div role="button" tabIndex={0} aria-label={`${LABELS[b.kind] ?? b.kind} – drag to move`} data-testid={`drag-${kind}-${b.kind}`}
                 onPointerDown={(ev) => down(ev, b, 'move')} onKeyDown={(ev) => key(ev, b)} onFocus={() => setSelected(b.id)}
-                className={`group absolute cursor-move rounded-[3px] outline-none transition-[box-shadow] ${on || d ? 'shadow-[0_0_0_1.5px_rgb(220_35_40)]' : 'hover:shadow-[0_0_0_1px_rgb(220_35_40/0.7)] shadow-[0_0_0_1px_rgb(220_35_40/0.25)]'}`}
+                className={`group absolute cursor-move rounded-[3px] outline-none transition-[box-shadow] ${on || d ? 'shadow-[0_0_0_1.5px_rgb(0_0_255)]' : 'hover:shadow-[0_0_0_1px_rgb(0_0_255/0.7)] shadow-[0_0_0_1px_rgb(0_0_255/0.25)]'}`}
                 style={{
                   left: pct(left - pad + ox, W), top: pct(top - pad + oy, H), width: pct(w + 2 * pad, W), height: pct(h + 2 * pad, H),
                   transform: b.rotate ? `rotate(${b.rotate}deg)` : undefined,
                   zIndex: d ? 2 : on ? 3 : 1, // selected field's handles (incl. corner) stay reachable
                 }}>
                 {d && <DragSnippet src={src} W={W} H={H} b={b} pad={pad} ox={ox} oy={oy} />}
-                <span className={`pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-[#dc2328] px-1.5 py-px text-[10px] font-medium text-white ${on || d ? '' : 'hidden group-hover:block'}`}>
+                <span className={`pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-[#0000ff] px-1.5 py-px text-[10px] font-medium text-white ${on || d ? '' : 'hidden group-hover:block'}`}>
                   {LABELS[b.kind] ?? b.kind}{e.kind === 'barcode' ? '' : ` · ${(d ? n.fontPt : e.fontPt)} pt`}
                 </span>
                 <span onPointerDown={(ev) => down(ev, b, 'size')} data-testid={`size-${kind}-${b.kind}`} aria-hidden
-                  className={`absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-[#dc2328] shadow ${on || d ? '' : 'hidden group-hover:block'}`} />
+                  className={`absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize rounded-full border-2 border-white bg-[#0000ff] shadow ${on || d ? '' : 'hidden group-hover:block'}`} />
               </div>
               </Fragment>
             );
