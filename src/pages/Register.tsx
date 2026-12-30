@@ -95,7 +95,7 @@ function DatePartsField({ value, min, max, invalid, label, onChange }: {
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return (
     <div>
-      <div className="grid grid-cols-[72px_minmax(0,1fr)_96px] items-end gap-2" role="group" aria-label={label} data-testid="dob-parts">
+      <div className="grid grid-cols-[58px_minmax(0,1fr)_84px] items-end gap-2" role="group" aria-label={label} data-testid="dob-parts">
         <label className="block min-w-0">
           <span className="field-label">Day</span>
           <input className={boxCls} data-dob-seg="d" data-testid="dob-dd" inputMode="numeric" autoComplete="bday-day" placeholder="DD"
@@ -106,7 +106,7 @@ function DatePartsField({ value, min, max, invalid, label, onChange }: {
         </label>
         <label className="block min-w-0">
           <span className="field-label">Month</span>
-          <select className="field !h-12" data-dob-seg="m" data-testid="dob-mm" autoComplete="bday-month"
+          <select className="field !h-12 min-w-0 truncate !pl-3 !pr-7" data-dob-seg="m" data-testid="dob-mm" autoComplete="bday-month"
             aria-label="Month of birth" aria-invalid={invalid} value={draft.m}
             ref={(el) => { refs.current.m = el; }}
             onChange={(e) => onMonthChange(e.target.value)}>
@@ -341,7 +341,7 @@ export default function Register() {
             </Field>
           )}
           {inc('dob') && (
-            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-3">
+            <div className="grid grid-cols-[minmax(0,1fr)_76px] gap-3">
               <Field label={coreQ('dob')?.label ?? 'Date of birth'} error={show('dob')}>
                 <DatePartsField value={form.dob} min="1906-01-01" max={today()} invalid={!!show('dob')} label={coreQ('dob')?.label ?? 'Date of birth'}
                   onChange={(v) => set('dob', v)} />
