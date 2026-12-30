@@ -38,6 +38,28 @@ test('DOB segmented field: type DDMMYYYY, picker syncs, age computes', async ({ 
   await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement) => el.value).then((v) => expect(v).toBe('2000-01-31')); // partial edits don't commit
 });
 
+test('registration form title is editable from Admin → Reg form', async ({ page, request }) => {
+  test.setTimeout(60_000);
+  expect((await request.post('/api/auth/login', { data: { username: 'admin', password: 'admin123', portal: 'admin' } })).ok()).toBeTruthy();
+  const before = (await (await request.get('/api/admin/runner-page')).json()).settings as { regTitle?: string };
+  try {
+    expect((await request.put('/api/admin/runner-page', { data: { regTitle: 'Register for the expo' } })).ok()).toBeTruthy();
+    expect((await (await request.get('/api/event')).json()).regTitle).toBe('Register for the expo');
+    await page.goto('/register');
+    await expect(page.getByTestId('reg-title')).toHaveText('Register for the expo');
+    // admin control round-trips
+    await page.goto('/admin');
+    await page.getByLabel('Username').fill('admin');
+    await page.getByLabel('Password').fill('admin123');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await page.goto('/admin?tab=reg form');
+    await expect(page.getByTestId('rp-regTitle')).toHaveValue('Register for the expo');
+  } finally {
+    await request.put('/api/admin/runner-page', { data: { regTitle: before.regTitle ?? '' } });
+  }
+});
+
 test('DOB segments are big touch targets on a phone viewport', async ({ browser }) => {
   test.setTimeout(60_000);
   const ctx = await browser.newContext({ ...devices['Pixel 7'], permissions: [] });

@@ -146,6 +146,7 @@ export default function Register() {
   const [heading, setHeading] = useState('');
   const [eyebrowText, setEyebrowText] = useState('');
   const [eyebrowSize, setEyebrowSize] = useState(0);
+  const [formTitle, setFormTitle] = useState('');
   const [quotas, setQuotas] = useState<Record<string, ChoiceQuota>>({}); // questionId → live seat counters
   const [descriptions, setDescriptions] = useState<string[]>([]);
   const [msgTextSize, setMsgTextSize] = useState<string>('m');
@@ -155,6 +156,7 @@ export default function Register() {
     setHeading(e.heading ?? '');
     setEyebrowText(e.regEyebrow ?? '');
     setEyebrowSize(e.regEyebrowSize ?? 0);
+    setFormTitle(e.regTitle ?? '');
     setQuotas(Object.fromEntries((e.quotas ?? []).map((x) => [x.questionId, x])));
     setDescriptions(e.descriptions ?? (e.description ? [e.description] : []));
     if (e.messageTextSize) setMsgTextSize(e.messageTextSize);
@@ -318,7 +320,7 @@ export default function Register() {
     <RunnerShell>
       <section className="glass p-6 sm:p-8">
         <p className="eyebrow" data-testid="reg-heading" style={eyebrowSize ? { fontSize: eyebrowSize } : undefined}>{eyebrowText || (heading ? `${heading} · Registration` : 'Swadeshi Run · Registration')}</p>
-        <h1 className="mt-1 text-2xl font-semibold">Register for the run</h1>
+        <h1 className="mt-1 text-2xl font-semibold" data-testid="reg-title">{formTitle || 'Register for the run'}</h1>
         {descriptions.length > 0 && (
           <p className="mt-2 flex flex-wrap gap-1.5" data-testid="reg-description">
             {descriptions.map((d, i) => <span key={i} className="pill pill-on">{d}</span>)}

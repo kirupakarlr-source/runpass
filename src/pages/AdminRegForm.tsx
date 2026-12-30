@@ -39,21 +39,21 @@ export function RegForm({ rows }: { rows: Participant[] }) {
   );
 }
 
-type Draft = { eventName: string; subHeading: string; bibOn: boolean; bibFrom: string; regHeading: string; regEyebrow: string; regEyebrowSize: number; regDescriptions: string[] };
+type Draft = { eventName: string; subHeading: string; bibOn: boolean; bibFrom: string; regHeading: string; regEyebrow: string; regEyebrowSize: number; regTitle: string; regDescriptions: string[] };
 /** Event name, bib numbers; the certificate shown is the one designed in Printer → Bib & certificate. */
 function RunnerPage({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (c: RunnerPageAdmin) => void }) {
-  const toDraft = (s: RunnerPageSettings): Draft => ({ eventName: s.eventName, subHeading: s.subHeading ?? '', bibOn: s.bibOn !== false, bibFrom: String(s.bibFrom), regHeading: s.regHeading ?? '', regEyebrow: s.regEyebrow ?? '', regEyebrowSize: s.regEyebrowSize ?? 0, regDescriptions: s.regDescriptions?.length ? [...s.regDescriptions] : s.regDescription ? [s.regDescription] : [''] });
+  const toDraft = (s: RunnerPageSettings): Draft => ({ eventName: s.eventName, subHeading: s.subHeading ?? '', bibOn: s.bibOn !== false, bibFrom: String(s.bibFrom), regHeading: s.regHeading ?? '', regEyebrow: s.regEyebrow ?? '', regEyebrowSize: s.regEyebrowSize ?? 0, regTitle: s.regTitle ?? '', regDescriptions: s.regDescriptions?.length ? [...s.regDescriptions] : s.regDescription ? [s.regDescription] : [''] });
   const [d, setD] = useState<Draft>(toDraft(cfg.settings));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [v, setV] = useState(0); // refreshes the previews after saving
   const saved = toDraft(cfg.settings);
-  const dirty = d.eventName !== saved.eventName || d.subHeading !== saved.subHeading || d.bibOn !== saved.bibOn || d.bibFrom !== saved.bibFrom || d.regHeading !== saved.regHeading || d.regEyebrow !== saved.regEyebrow || d.regEyebrowSize !== saved.regEyebrowSize || JSON.stringify(d.regDescriptions) !== JSON.stringify(saved.regDescriptions);
+  const dirty = d.eventName !== saved.eventName || d.subHeading !== saved.subHeading || d.bibOn !== saved.bibOn || d.bibFrom !== saved.bibFrom || d.regHeading !== saved.regHeading || d.regEyebrow !== saved.regEyebrow || d.regEyebrowSize !== saved.regEyebrowSize || d.regTitle !== saved.regTitle || JSON.stringify(d.regDescriptions) !== JSON.stringify(saved.regDescriptions);
   const set = (k: keyof Draft, val: string) => { setD({ ...d, [k]: val }); setMsg(null); };
   async function save() {
     setBusy(true);
     try {
-      const r = await data.saveRunnerPage({ eventName: d.eventName, subHeading: d.subHeading.trim(), bibOn: d.bibOn, bibFrom: Number(d.bibFrom), regHeading: d.regHeading.trim(), regEyebrow: d.regEyebrow.trim(), regEyebrowSize: d.regEyebrowSize, regDescriptions: d.regDescriptions.map((x) => x.trim()).filter(Boolean) });
+      const r = await data.saveRunnerPage({ eventName: d.eventName, subHeading: d.subHeading.trim(), bibOn: d.bibOn, bibFrom: Number(d.bibFrom), regHeading: d.regHeading.trim(), regEyebrow: d.regEyebrow.trim(), regEyebrowSize: d.regEyebrowSize, regTitle: d.regTitle.trim(), regDescriptions: d.regDescriptions.map((x) => x.trim()).filter(Boolean) });
       onSaved(r);
       setD(toDraft(r.settings));
       setV((x) => x + 1);
@@ -84,6 +84,11 @@ function RunnerPage({ cfg, onSaved }: { cfg: RunnerPageAdmin; onSaved: (c: Runne
             <span className="field-label">Registration heading</span>
             <input className="field" maxLength={60} value={d.regHeading} placeholder="Swadeshi" onChange={(e) => set('regHeading', e.target.value)} data-testid="rp-regHeading" />
             <span className="mt-1 block text-xs text-slate-500">Shown at the top of the registration form, before “· Registration” (e.g. Swadeshi, Karyalaya).</span>
+          </label>
+          <label className="block min-w-0">
+            <span className="field-label">Form title (the big heading)</span>
+            <input className="field" maxLength={80} value={d.regTitle} placeholder="Register for the run" onChange={(e) => set('regTitle', e.target.value)} data-testid="rp-regTitle" />
+            <span className="mt-1 block text-xs text-slate-500">The large heading under the eyebrow line (e.g. “Register for the run”). Leave empty for the built-in default.</span>
           </label>
           <label className="block min-w-0">
             <span className="field-label">Eyebrow line (very top of the form)</span>

@@ -42,6 +42,7 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
     ...(db.data.settings?.runnerPage?.regHeading ? { regHeading: db.data.settings.runnerPage.regHeading } : {}),
     ...(db.data.settings?.runnerPage?.regEyebrow ? { regEyebrow: db.data.settings.runnerPage.regEyebrow } : {}),
     ...(db.data.settings?.runnerPage?.regEyebrowSize ? { regEyebrowSize: db.data.settings.runnerPage.regEyebrowSize } : {}),
+    ...(db.data.settings?.runnerPage?.regTitle ? { regTitle: db.data.settings.runnerPage.regTitle } : {}),
     ...(db.data.settings?.runnerPage?.regDescription ? { regDescription: db.data.settings.runnerPage.regDescription } : {}),
     ...(db.data.settings?.runnerPage?.regDescriptions?.length ? { regDescriptions: db.data.settings.runnerPage.regDescriptions } : {}),
   });
@@ -441,13 +442,14 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
   admin.put('/runner-page', h(async (req, res) => {
     const b = req.body ?? {};
     const cur = settings();
-    const next: { eventName: string; subHeading?: string; bibOn?: boolean; regHeading?: string; regEyebrow?: string; regEyebrowSize?: number; regDescription?: string; regDescriptions?: string[] } = {
+    const next: { eventName: string; subHeading?: string; bibOn?: boolean; regHeading?: string; regEyebrow?: string; regEyebrowSize?: number; regTitle?: string; regDescription?: string; regDescriptions?: string[] } = {
       eventName: cur.eventName,
       ...(cur.subHeading ? { subHeading: cur.subHeading } : {}),
       ...(cur.bibOn === false ? { bibOn: false } : {}),
       ...(cur.regHeading ? { regHeading: cur.regHeading } : {}),
       ...(cur.regEyebrow ? { regEyebrow: cur.regEyebrow } : {}),
       ...(cur.regEyebrowSize ? { regEyebrowSize: cur.regEyebrowSize } : {}),
+      ...(cur.regTitle ? { regTitle: cur.regTitle } : {}),
       ...(cur.regDescription ? { regDescription: cur.regDescription } : {}),
       ...(cur.regDescriptions?.length ? { regDescriptions: cur.regDescriptions } : {}),
     }; // older saves also had certificate wording / a logo: dropped
@@ -474,6 +476,10 @@ export function mountRunner(app: express.Express, admin: Router, db: Db, h: H) {
       const n = Number(b.regEyebrowSize);
       if (Number.isFinite(n) && n >= 10) next.regEyebrowSize = Math.min(36, Math.round(n));
       else delete next.regEyebrowSize; // 0 / invalid = default eyebrow size
+    }
+    if (b.regTitle !== undefined) {
+      const v = String(b.regTitle).replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (v) next.regTitle = v; else delete next.regTitle; // empty = built-in default title
     }
     if (b.regDescription !== undefined) {
       const v = String(b.regDescription).replace(/\s+/g, ' ').trim().slice(0, 80);

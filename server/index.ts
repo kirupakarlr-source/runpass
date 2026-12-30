@@ -126,6 +126,7 @@ app.get('/api/event', (_req, res) => {
     ...(s?.regHeading ? { heading: s.regHeading } : {}),
     ...(s?.regEyebrow ? { regEyebrow: s.regEyebrow } : {}),
     ...(s?.regEyebrowSize ? { regEyebrowSize: s.regEyebrowSize } : {}),
+    ...(s?.regTitle ? { regTitle: s.regTitle } : {}),
     ...(descriptions.length ? { description: descriptions[0], descriptions } : {}),
     // the edited registration questions (only once the admin customises them; the form falls back to built-in defaults otherwise)
     ...(storedQ?.length ? { form: storedQ.filter((q) => q.included) } : {}),

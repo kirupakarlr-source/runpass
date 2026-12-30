@@ -19,7 +19,7 @@ export interface DataService {
   // Public (no login)
   register(input: RegistrationInput): Promise<RegisterResult>;
   getPass(barcode: string): Promise<PublicPass | null>;
-  getEvent(): Promise<{ eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize; regEyebrow?: string; regEyebrowSize?: number; quotas?: ChoiceQuota[] }>;
+  getEvent(): Promise<{ eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize; regEyebrow?: string; regEyebrowSize?: number; regTitle?: string; quotas?: ChoiceQuota[] }>;
   /** Admin → Reg form → Questions: the registration form's questions. */
   getFormQuestions(): Promise<{ questions: RegQuestion[]; quotas?: ChoiceQuota[] }>;
   saveFormQuestions(questions: RegQuestion[]): Promise<{ questions: RegQuestion[]; quotas?: ChoiceQuota[] }>;
