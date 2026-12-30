@@ -43,7 +43,7 @@ test('form checks every answer (page and server); Age fills itself from the date
   await page.getByLabel('Phone number').fill('98ab40-012345678');
   await expect(page.getByLabel('Phone number')).toHaveValue('9840012345'); // digits only, 10 at most
   const dob = new Date(Date.now() - (30 * 365.25 + 20) * 86_400_000).toISOString().slice(0, 10);
-  await page.getByLabel('Date of birth').fill(dob);
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, dob);
   await expect(page.getByTestId('age')).toHaveValue('30');
   // T-shirt: one choice only
   await page.getByRole('radio', { name: 'S', exact: true }).click();
@@ -91,7 +91,7 @@ test('registering gives a username (first 3 letters + "_swadeshi", numbered when
   await page.goto('/register');
   await page.getByLabel('Full name').fill(d.name);
   await page.getByLabel('Phone number').fill(d.phone);
-  await page.getByLabel('Date of birth').fill(d.dob);
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, d.dob);
   await page.getByRole('radio', { name: 'XL', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
   await page.getByRole('radio', { name: 'O+', exact: true }).click();
@@ -168,11 +168,11 @@ test('forgot password: phone + date of birth → username and a NEW password (co
   await expect(page.getByTestId('forgot-login-as-volunteer')).toBeVisible(); // bottom-most option on the page
   await expect(page.getByTestId('forgot-login-as-volunteer')).toHaveAttribute('href', '/volunteer/login');
   await page.getByLabel('Phone number').fill(p.phone);
-  await page.getByLabel('Date of birth').fill('1990-01-01');
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, '1990-01-01');
   await page.getByTestId('forgot-submit').click();
   const wrongMsg = await page.getByTestId('forgot-error').textContent();
   expect(wrongMsg).toMatch(/don't match a registration/);
-  await page.getByLabel('Date of birth').fill(p.dob);
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, p.dob);
   await page.getByTestId('forgot-submit').click();
   await expect(page.getByTestId('forgot-done')).toBeVisible();
   await expect(page.getByTestId('cred-username')).toHaveText(r.username);
@@ -796,9 +796,13 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     const adBarBox = await page.getByTestId('ad-bar').boundingBox();
     const barcodeBox = await page.getByTestId('my-barcode').boundingBox();
     expect(adBarBox!.y + adBarBox!.height).toBeLessThanOrEqual(barcodeBox!.y + 1); // banner just above the barcode
+    // measure untransformed heights: the card shakes while unscratched, so boundingBox() rides the animation
+    const heights = await page.evaluate(() => ({
+      canvas: (document.querySelector('[data-testid="scratch-canvas"]') as HTMLElement).offsetHeight,
+      ad: (document.querySelector('[data-testid="ad-link"]') as HTMLElement).offsetHeight,
+    }));
     const box = (await page.getByTestId('scratch-canvas').boundingBox())!;
-    const adLinkBox = (await page.getByTestId('ad-link').boundingBox())!;
-    expect(Math.abs(adLinkBox.height - (box.height * 1.955 + 11.46))).toBeLessThanOrEqual(2); // banner total (image + 12px rim) is 70% then 15% taller than the scratch-card height
+    expect(Math.abs(heights.ad - (heights.canvas * 1.955 + 11.46))).toBeLessThanOrEqual(2); // banner total (image + 12px rim) is 70% then 15% taller than the scratch-card height (measured untransformed: the card shakes while unscratched, which shifts its bounding box)
     await page.mouse.move(box.x + 8, box.y + 10);
     await page.mouse.down();
     for (let row = 0; row < 5; row++) {
@@ -824,7 +828,7 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     expect(btnBox.y).toBeGreaterThanOrEqual(mediaBox.y + mediaBox.height - 1); // button below the card image
     expect(phoneBox.y).toBeGreaterThanOrEqual(btnBox.y + btnBox.height - 1); // phone below the button
     expect(btnBox.height).toBeGreaterThanOrEqual(44); // 44px touch target
-    await displayBtn.click();
+    await displayBtn.click({ force: true }); // shaking button is never 'stable' for a normal click
     await expect(displayBtn).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByTestId('scratch-products')).toBeVisible();
     await expect(page.getByTestId('scratch-product-image')).toHaveCount(3);
@@ -870,7 +874,7 @@ test('scratch cards: admin uploads images + phone, a random card lands on /me an
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('product-viewer')).toHaveCount(0);
 
-    await displayBtn.click();
+    await displayBtn.click({ force: true }); // shaking button is never 'stable' for a normal click
     await expect(page.getByTestId('scratch-products')).toHaveCount(0); // tapping again hides them
 
     // revealed stays revealed (server-side) on the next visit

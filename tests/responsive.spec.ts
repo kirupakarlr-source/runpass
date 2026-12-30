@@ -30,7 +30,7 @@ for (const vp of VIEWPORTS) {
     // every labelled field is reachable by its label
     await expect(page.getByLabel('Full name')).toBeVisible();
     await expect(page.getByLabel('Phone number')).toBeVisible();
-    await expect(page.getByLabel('Date of birth')).toBeVisible();
+    await expect(page.getByTestId('dob-parts')).toBeVisible();
     expect(await noHorizontalOverflow(page)).toBe(true);
     await ctx.close();
   });

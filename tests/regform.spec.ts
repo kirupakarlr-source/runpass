@@ -58,7 +58,7 @@ test('Reg form → Questions: hide Gender, add a required Blood group choice, ru
     await expect(page.getByRole('radio', { name: 'A+', exact: true })).toBeVisible();
     await page.getByLabel('Full name').fill(p.name);
     await page.getByLabel('Phone number').fill(p.phone);
-    await page.getByLabel('Date of birth').fill(p.dob);
+    await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, p.dob);
     await page.getByRole('radio', { name: 'M', exact: true }).click();
     await page.getByTestId('register-submit').click();
     await expect(page.getByText('Blood Group is required')).toBeVisible();

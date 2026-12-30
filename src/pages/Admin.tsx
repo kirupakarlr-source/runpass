@@ -359,8 +359,39 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
     // a scan point's list: only the people scanned there, most recent first
     const when = (r: Participant) => (filter === 'all' ? r.submittedAt : pointDoneAt(r, filter));
     const sorted = rows.filter((r) => filter === 'all' || when(r)).sort((a, b) => (when(b) ?? '').localeCompare(when(a) ?? ''));
-    if (!s) return sorted;
-    return sorted.filter((r) => r.name.toLowerCase().includes(s) || r.email.includes(s) || r.barcode.toLowerCase().includes(s) || (r.username ?? '').includes(s) || (digits && r.phone.includes(digits)) || (/^\d+$/.test(s) && String(r.printNumber ?? '') === s));
+    let matched = !s ? sorted : sorted.filter((r) => r.name.toLowerCase().includes(s) || r.email.includes(s) || r.barcode.toLowerCase().includes(s) || (r.username ?? '').includes(s) || (digits && r.phone.includes(digits)) || (/^\d+$/.test(s) && String(r.printNumber ?? '') === s));
+    if (s) {
+      // searching one member of a group shows the whole group (primary ± companions)
+      const keep = new Set(matched.map((r) => r.id));
+      for (const r of matched) {
+        if (r.primaryId) keep.add(r.primaryId);
+        for (const cid of r.companionIds ?? []) keep.add(cid);
+      }
+      matched = sorted.filter((r) => keep.has(r.id));
+    }
+    // Group companions directly under their primary (in a full-list view): primary first,
+    // then its companions in registration order — the QR column shows each person's own QR.
+    if (filter !== 'all') return matched;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const emitted = new Set<string>();
+    const grouped: Participant[] = [];
+    const pushRow = (r: Participant) => { if (!emitted.has(r.id)) { emitted.add(r.id); grouped.push(r); } };
+    for (const r of matched) {
+      if (r.primaryId) {
+        const primary = byId.get(r.primaryId);
+        if (primary && matched.includes(primary)) {
+          if (!emitted.has(primary.id)) {
+            pushRow(primary);
+            for (const cid of primary.companionIds ?? []) { const c = byId.get(cid); if (c && matched.includes(c)) pushRow(c); }
+          }
+          pushRow(r);
+        } else pushRow(r);
+      } else {
+        pushRow(r);
+        for (const cid of r.companionIds ?? []) { const c = byId.get(cid); if (c && matched.includes(c)) pushRow(c); }
+      }
+    }
+    return grouped;
   }, [rows, q, filter]);
 
   // Big lists (thousands of people) are shown in pages of 300 so the page stays fast.
@@ -431,8 +462,9 @@ function Registrations({ rows: polled, filter, filterLabel, labels, points, onSh
                   <Check label={`Select ${r.name || r.barcode}`} testid="select-row" checked={selected.has(r.id)}
                     onChange={(on) => setSelected((sel) => { const n = new Set(sel); if (on) n.add(r.id); else n.delete(r.id); return n; })} />
                 </td>
-                <td className="relative">
+                <td className={`relative ${r.primaryId ? 'pl-6' : ''}`}>
                   <div className="flex min-w-0 items-center gap-1.5 pr-8">
+                    {r.primaryId && <span className="pill pill-on shrink-0 !px-2 !py-0 text-[11px]" title="Extra person registered with the row above">+1</span>}
                     <span className="truncate font-semibold text-slate-900" title={r.name}>{r.name || <Blank />}</span>
                     {r.printNumber && <span className="pill pill-off shrink-0 !px-2 !py-0 font-mono text-[11px] tabular-nums" data-testid="print-number" title="Print number (only printed on labels)">#{r.printNumber}</span>}
                     {r.blockedAt && <span className="pill shrink-0 bg-red-100/90 !px-2 !py-0 text-[11px] text-red-700" data-testid="blocked-pill" title={`Blocked ${fmtDateTime(r.blockedAt)}${r.blockedBy ? ` by ${r.blockedBy}` : ''}`}>Blocked</span>}

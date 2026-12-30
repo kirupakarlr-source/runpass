@@ -390,7 +390,22 @@ the password-change warning still applies. `GET /api/admin/share` returns
 Same-Wi-Fi phone access (local mode only): `scripts/phone.mjs` runs Vite in LAN mode on `:5443`
 with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
-## 8a. Choice seat limits (Stall Size et al.)
+## 8a. Companion registrations & segmented DOB
+
+- **Extra people:** the registration form's "Extra people" section adds companion mini-forms
+  (name/DOB/size/gender + choice questions). Each companion is a **full separate participant**
+  sharing the primary's phone/emergency contact: own QR code, username, 5-digit password and
+  `/me` page (`primaryId`/`companionIds` link them; creation is one atomic synchronous block —
+  unique barcodes/usernames/passwords, phone index points at the primary so duplicate/forgot
+  semantics are unchanged). Quota checks count the whole batch. The success screen shows every
+  person side by side with their QR picture (downloadable) and credentials; Admin groups each
+  companion directly under their primary (own QR in the QR column, `+1` pill).
+- **Segmented DOB:** `DatePartsField` in `Register.tsx` — DD/MM/YYYY segments (≥48px targets);
+  tapping any segment (or 📅) opens the native date picker via a hidden real date input;
+  typing auto-advances with smart ranges. Regression tests: `tests/dob-parts.spec.ts`,
+  `tests/companions.spec.ts`.
+
+## 8b. Choice seat limits (Stall Size et al.)
 
 Any choice question (core or custom) can carry per-option seat totals (`RegQuestion.limits`:
 option → total; unset = unlimited), set in Admin → Reg form → Questions next to each option.

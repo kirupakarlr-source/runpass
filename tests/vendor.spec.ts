@@ -96,7 +96,7 @@ test('vendor flow: linked product orders with Cash on Delivery land in the vendo
       await page.mouse.move(box.x + 10, y, { steps: 20 });
     }
     await page.mouse.up();
-    await page.getByTestId('scratch-display-products').click();
+    await page.getByTestId('scratch-display-products').click({ force: true }); // shaking button: force click
     await expect(page.getByTestId('scratch-products')).toBeVisible();
     await expect(page.getByTestId('scratch-order-cod').first()).toBeVisible();
     await page.getByTestId('scratch-order-cod').first().click();

@@ -366,15 +366,17 @@ export function choiceQuotas(db: Db, questions: RegQuestion[] = regFormQuestions
 }
 
 /** Seat-limit guard run at registration time (after validation, inside register's atomic section):
- *  throws when the chosen option has no seats left. */
-export function assertQuotaAvailable(db: Db, questions: RegQuestion[], v: ReturnType<typeof validate>): void {
+ *  throws when the chosen option has no seats left. `also` counts same-batch companions against
+ *  the same limit, so a family registering together can't overbook an option. */
+export function assertQuotaAvailable(db: Db, questions: RegQuestion[], v: ReturnType<typeof validate>, also: Array<ReturnType<typeof validate>> = []): void {
   for (const q of questions) {
     if (q.type !== 'choice' || !q.limits || !q.included) continue;
-    const chosen = q.core && q.key ? String((v as unknown as Record<string, unknown>)[q.key] ?? '') : String(v.answers?.[q.label] ?? '');
+    const chosenOf = (x: ReturnType<typeof validate>) => (q.core && q.key ? String((x as unknown as Record<string, unknown>)[q.key] ?? '') : String(x.answers?.[q.label] ?? ''));
+    const chosen = chosenOf(v);
     if (!chosen) continue;
     const limit = q.limits[chosen];
     if (limit == null) continue;
-    let taken = 0;
+    let taken = also.filter((x) => chosenOf(x) === chosen).length;
     for (const p of db.data.participants) if (answerOf(p, q) === chosen) taken++;
     if (taken >= limit) throw new ValidationError(`${q.label}: "${chosen}" is full — please choose another option`);
   }
@@ -475,9 +477,9 @@ export function usernameBase(name: string): string {
   const letters = name.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
   return `${letters.slice(0, 3) || 'run'}_swadeshi`;
 }
-/** Password: a random 5-digit number, unique across all runners. */
-export async function makePassword(db: Db): Promise<string> {
-  const existing: string[] = [];
+/** Password: a random 5-digit number, unique across all runners (`extraHashes` = same-batch companions). */
+export async function makePassword(db: Db, extraHashes: string[] = []): Promise<string> {
+  const existing: string[] = [...extraHashes];
   for (const p of db.data.participants) if (p.passwordHash) existing.push(p.passwordHash);
   for (let tries = 0; tries < 200; tries++) {
     const pw = String(crypto.randomInt(10000, 100000));
@@ -584,10 +586,23 @@ export async function issueLogin(db: Db, p: Participant): Promise<string> {
 export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Promise<RegisterResult> {
   const questions = regFormQuestions(db);
   const v = validate(raw, questions);
-  assertQuotaAvailable(db, questions, v); // seat limits (per-option totals set in Admin → Questions)
-  // the password is hashed first, so the check-and-save below runs in one go (two sign-ups at once can't both pass)
-  const password = await makePassword(db);
-  const passwordHash = await hashRunnerPassword(password);
+  // Extra people on the same submission (companions): each is a full separate runner account
+  // sharing this phone/emergency contact — own QR, username, password and /me page.
+  const rawCompanions = Array.isArray(raw?.companions) ? raw.companions.slice(0, 10) : [];
+  const companionInputs = rawCompanions.map((c) => {
+    const cv = validate(
+      { ...raw, name: String(c?.name ?? ''), dob: String(c?.dob ?? ''), tshirtSize: String(c?.tshirtSize ?? ''), gender: String(c?.gender ?? ''), answers: c?.answers ?? {}, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone },
+      questions,
+    );
+    return { ...cv, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone };
+  });
+  assertQuotaAvailable(db, questions, v, companionInputs); // seat limits (per-option totals set in Admin → Questions)
+  // all passwords are hashed first, so the check-and-save below runs in one go (two sign-ups at once can't both pass)
+  const creds: Array<{ password: string; passwordHash: string }> = [];
+  for (let i = 0; i <= companionInputs.length; i++) {
+    const password = await makePassword(db, creds.map((c) => c.passwordHash));
+    creds.push({ password, passwordHash: await hashRunnerPassword(password) });
+  }
   const { participants, duplicates } = db.data;
   const ix = index(db);
   if (ix.phone.has(v.phone)) {
@@ -601,30 +616,52 @@ export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Pro
   if (ix.phone.has(v.emergencyPhone)) {
     throw new ValidationError('This phone number is already registered. If it is yours, use Forgot password to get your login.');
   }
+  // seat limits re-checked in the atomic section, counting this batch's companions against the same limits
+  assertQuotaAvailable(db, questions, v, companionInputs);
+  // auto-translate a missing Tamil/Hindi registration text first, so the success screens can switch language
+  await Promise.all([ensureTemplateTranslation(db, 'barcode', 'ta'), ensureTemplateTranslation(db, 'barcode', 'hi')]);
   const prefix = db.data.settings?.barcodePrefix || DEFAULT_BARCODE_PREFIX; // set in Admin → Reg form
   const suffix = db.data.settings?.barcodeSuffix ?? '';
-  let barcode = randomBarcode(prefix, suffix);
-  while (ix.barcode.has(barcode)) barcode = randomBarcode(prefix, suffix);
-  const now = new Date().toISOString();
-  const username = freeUsername(db, v.name);
-  const created: Participant = {
-    id: crypto.randomUUID(), barcode, ...v, submittedAt: now, username, passwordHash, sessionVersion: 1,
-    notifications: [{ id: crypto.randomUUID(), kind: 'registered', at: now }],
+  const freshBarcode = (): string => {
+    let b = randomBarcode(prefix, suffix);
+    while (ix.barcode.has(b)) b = randomBarcode(prefix, suffix);
+    return b;
   };
-  // auto-translate a missing Tamil/Hindi registration text first, so the success screen can switch language
-  await Promise.all([ensureTemplateTranslation(db, 'barcode', 'ta'), ensureTemplateTranslation(db, 'barcode', 'hi')]);
-  const welcome = renderedMessage(db, created, 'registered', lang); // Admin → Messages registration text, frozen on the notification
-  const welcomeVariants = Object.fromEntries((['en', 'ta', 'hi'] as const).map((l) => [l, renderedMessage(db, created, 'registered', l)]).filter(([, v]) => v)) as { en?: string; ta?: string; hi?: string };
-  created.notifications = [{ ...created.notifications![0], ...(welcome ? { text: welcome } : {}), tpl: templateSnapshotFor(created) }];
-  participants.push(created);
-  ix.phone.set(created.phone, created);
-  ix.barcode.set(barcode, created);
-  ix.username.set(username, created);
-  ix.id.set(created.id, created);
-  ix.len = participants.length;
-  for (const hook of onRegistered) hook(created);
-  await db.journal({ add: created }); // saved the moment it is on disk (≈ 1 ms), not after rewriting the whole file
-  return { ok: true, barcode, username, password, ...(welcome ? { message: welcome } : {}), ...(Object.keys(welcomeVariants).length ? { messageVariants: welcomeVariants } : {}) };
+  const now = new Date().toISOString();
+  // Main + companions are created in ONE synchronous block (no awaits): usernames, barcodes and
+  // the phone index stay unique across the batch even for identical names.
+  const mkParticipant = (val: ReturnType<typeof validate>, cred: { passwordHash: string }, extra: Partial<Participant> = {}): Participant => {
+    const barcode = freshBarcode();
+    const username = freeUsername(db, val.name);
+    const created: Participant = {
+      id: crypto.randomUUID(), barcode, ...val, submittedAt: now, username, passwordHash: cred.passwordHash, sessionVersion: 1,
+      notifications: [{ id: crypto.randomUUID(), kind: 'registered', at: now }], ...extra,
+    };
+    const welcome = renderedMessage(db, created, 'registered', lang); // render before indexing (reads the new row's fields)
+    created.notifications = [{ ...created.notifications![0], ...(welcome ? { text: welcome } : {}), tpl: templateSnapshotFor(created) }];
+    participants.push(created);
+    ix.barcode.set(barcode, created);
+    ix.username.set(username, created);
+    ix.id.set(created.id, created);
+    if (!ix.phone.has(created.phone)) ix.phone.set(created.phone, created); // first account on a shared phone is the phone index's owner
+    ix.len = participants.length;
+    for (const hook of onRegistered) hook(created);
+    return created;
+  };
+  const created = mkParticipant(v, creds[0]);
+  const companions = companionInputs.map((cv, i) => {
+    const c = mkParticipant(cv, creds[i + 1], { primaryId: created.id });
+    return { name: c.name, barcode: c.barcode, username: c.username!, password: creds[i + 1].password, ref: c };
+  });
+  if (companions.length) created.companionIds = companions.map((c) => c.ref.id);
+  const welcome = (created.notifications?.[0] as { text?: string } | undefined)?.text;
+  const welcomeVariants = Object.fromEntries((['en', 'ta', 'hi'] as const).map((l) => [l, renderedMessage(db, created, 'registered', l)]).filter(([, x]) => x)) as { en?: string; ta?: string; hi?: string };
+  await Promise.all([db.journal({ add: { ...created, ...(companions.length ? { companionIds: created.companionIds } : {}) } }), ...companions.map((c) => db.journal({ add: c.ref }))]);
+  return {
+    ok: true, barcode: created.barcode, username: created.username!, password: creds[0].password,
+    ...(welcome ? { message: welcome } : {}), ...(Object.keys(welcomeVariants).length ? { messageVariants: welcomeVariants } : {}),
+    ...(companions.length ? { companions: companions.map(({ name, barcode, username, password }) => ({ name, barcode, username, password })) } : {}),
+  };
 }
 
 /** A scanned code: the regular barcode (RUN-…), or – with print numbers on – the printed number (1001). */

@@ -46,6 +46,10 @@ export interface Participant {
   /** Copy of the registration in the Google Sheet (backup). */
   backedUpAt?: string;
   backupError?: string;
+  /** Extra person registered together with this one (same submission). Companions are full
+   *  separate runner accounts (own QR/username/password//me); `primaryId` points back here. */
+  primaryId?: string; // on a companion: the primary participant's id
+  companionIds?: string[]; // on a primary: its companions' ids, in order
 }
 
 export const GENDER = ['Male', 'Female'] as const;
@@ -251,6 +255,15 @@ export interface RegistrationInput {
   emergencyName: string;
   emergencyPhone: string;
   answers?: Record<string, string>; // custom questions (Admin → Reg form → Questions), keyed by question id
+  /** Extra people on the same submission. Each becomes a separate runner account sharing this
+   *  phone/emergency contact (their own QR, username, password and /me page). */
+  companions?: Array<{
+    name: string;
+    dob: string;
+    tshirtSize: string;
+    gender: string;
+    answers?: Record<string, string>;
+  }>;
 }
 
 /** One question on the registration form (Admin → Reg form → Questions). Core questions bind to the fixed fields above. */
@@ -290,7 +303,11 @@ export const DEFAULT_FORM_QUESTIONS: RegQuestion[] = [
 ];
 
 export type RegisterResult =
-  | { ok: true; barcode: string; username: string; password: string; message?: string /* rendered Admin → Messages registration text */; messageVariants?: { en?: string; ta?: string; hi?: string } /* the same text in every language, for the success screen */ }
+  | {
+      ok: true; barcode: string; username: string; password: string; message?: string /* rendered Admin → Messages registration text */; messageVariants?: { en?: string; ta?: string; hi?: string } /* the same text in every language, for the success screen */;
+      /** Extra people registered with this one — each with their OWN login + QR (shown beside the primary's). */
+      companions?: Array<{ name: string; barcode: string; username: string; password: string }>;
+    }
   | { ok: false; reason: 'duplicate'; message: 'Already registered' };
 
 export interface PublicPass {

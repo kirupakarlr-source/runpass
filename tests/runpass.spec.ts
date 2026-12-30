@@ -32,16 +32,16 @@ test('register → admin sees Name | Phone | Barcode → T-shirt scan → certif
   await page.getByLabel('Full name').fill(p.name);
   await page.getByLabel('Phone number').fill(`+${p.phone.slice(0, 2)} ${p.phone.slice(2, 6)}-${p.phone.slice(6)}`);
   await expect(page.getByLabel('Phone number')).toHaveValue(p.phone); // spaces, + and - dropped as you type
-  await page.getByLabel('Date of birth').fill(p.dob);
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, p.dob);
   await page.getByRole('radio', { name: 'L', exact: true }).click();
   await page.getByRole('radio', { name: p.gender }).click();
   await page.getByRole('radio', { name: 'O+', exact: true }).click();
   await page.getByTestId('register-submit').click();
 
   await expect(page.getByTestId('register-done')).toBeVisible();
-  const username = (await page.getByTestId('cred-username').textContent())!;
-  const password = (await page.getByTestId('cred-password').textContent())!;
-  await page.getByTestId('go-login').click();
+  const username = (await page.getByTestId('person-primary-creds').locator('li').first().locator('span').textContent())!;
+  const password = (await page.getByTestId('person-primary-creds').locator('li').nth(1).locator('span').textContent())!;
+  await page.getByTestId('person-primary-login').click();
   await expect(page).toHaveURL(/\/login/);
   await expect(page.getByRole('textbox', { name: 'Username' })).toHaveValue(username);
   await page.getByLabel('Password').fill(password);
@@ -126,7 +126,7 @@ test('duplicate phone on the form → Already registered (log in / forgot passwo
   await page.goto('/register');
   await page.getByLabel('Full name').fill('Someone Else');
   await page.getByLabel('Phone number').fill(p.phone);
-  await page.getByLabel('Date of birth').fill('2001-02-03');
+  await page.getByTestId('dob-picker').evaluate((el: HTMLInputElement, v: string) => { const s2 = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!; s2.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); }, '2001-02-03');
   await page.getByRole('radio', { name: 'M', exact: true }).click();
   await page.getByRole('radio', { name: 'Female', exact: true }).click();
   await page.getByRole('radio', { name: 'O+', exact: true }).click();
