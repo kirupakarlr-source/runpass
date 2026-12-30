@@ -95,7 +95,7 @@ function DatePartsField({ value, min, max, invalid, label, onChange }: {
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   return (
     <div>
-      <div className="grid grid-cols-[58px_minmax(0,1fr)_84px] items-end gap-2" role="group" aria-label={label} data-testid="dob-parts">
+      <div className="grid grid-cols-[52px_minmax(0,1fr)_76px] items-end gap-2" role="group" aria-label={label} data-testid="dob-parts">
         <label className="block min-w-0">
           <span className="field-label">Day</span>
           <input className={boxCls} data-dob-seg="d" data-testid="dob-dd" inputMode="numeric" autoComplete="bday-day" placeholder="DD"
@@ -106,7 +106,7 @@ function DatePartsField({ value, min, max, invalid, label, onChange }: {
         </label>
         <label className="block min-w-0">
           <span className="field-label">Month</span>
-          <select className="field !h-12 min-w-0 truncate !pl-3 !pr-7" data-dob-seg="m" data-testid="dob-mm" autoComplete="bday-month"
+          <select className="field !h-12 min-w-0 !px-2 text-left" data-dob-seg="m" data-testid="dob-mm" autoComplete="bday-month"
             aria-label="Month of birth" aria-invalid={invalid} value={draft.m}
             ref={(el) => { refs.current.m = el; }}
             onChange={(e) => onMonthChange(e.target.value)}>
