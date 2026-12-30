@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { data } from '../data/index.ts';
-import type { FormQuestionType, RegQuestion } from '../../shared/types.ts';
+import type { ChoiceQuota, FormQuestionType, RegQuestion } from '../../shared/types.ts';
 import { Button, Card, Input, Notice } from '../components/ui.tsx';
 
 const TYPE_LABEL: Record<FormQuestionType, string> = { text: 'Text', tel: 'Phone number', date: 'Date', number: 'Number', choice: 'Choice (pick one)' };
@@ -15,12 +15,18 @@ const TYPE_OPTIONS = Object.entries(TYPE_LABEL) as [FormQuestionType, string][];
 export default function AdminRegFormQuestions() {
   const [saved, setSaved] = useState<RegQuestion[] | null>(null);
   const [draft, setDraft] = useState<RegQuestion[] | null>(null);
+  const [quotas, setQuotas] = useState<Record<string, ChoiceQuota>>({}); // live taken/remaining per choice question
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<FormQuestionType>('text');
 
-  useEffect(() => { data.getFormQuestions().then((r) => { setSaved(r.questions); setDraft(r.questions); }, (e) => setStatus({ ok: false, text: e.message })); }, []);
+  useEffect(() => {
+    data.getFormQuestions().then((r) => { setSaved(r.questions); setDraft(r.questions); setQuotas(Object.fromEntries((r.quotas ?? []).map((x) => [x.questionId, x]))); }, (e) => setStatus({ ok: false, text: e.message }));
+    // keep the seat graphs audit-live while this tab is open
+    const off = data.subscribeEventConfig(() => { data.getFormQuestions().then((r) => setQuotas(Object.fromEntries((r.quotas ?? []).map((x) => [x.questionId, x]))), () => {}); });
+    return off;
+  }, []);
   if (!draft || !saved) return <Card>{status?.text ?? 'Loading…'}</Card>;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
@@ -36,6 +42,37 @@ export default function AdminRegFormQuestions() {
     return next;
   });
   const removeQ = (i: number) => setDraft((all) => all!.filter((_, j) => j !== i));
+  const patchLimit = (i: number, option: string, raw: string) => {
+    setDraft((all) => all!.map((q, j) => {
+      if (j !== i) return q;
+      const next = { ...(q.limits ?? {}) };
+      const n = Number(raw);
+      if (raw.trim() === '' || !Number.isFinite(n) || n < 0) delete next[option]; else next[option] = Math.min(1_000_000, Math.round(n));
+      return { ...q, limits: Object.keys(next).length ? next : undefined };
+    }));
+    setStatus(null);
+  };
+  /** "3 of 25 registered · 22 left" + a proportional bar (taken filled, rest empty). */
+  const quotaBar = (q: RegQuestion, option: string) => {
+    const live = quotas[q.id]?.options.find((x) => x.option === option);
+    const limit = q.limits?.[option];
+    if (limit == null && !live) return null;
+    const taken = live?.taken ?? 0;
+    const lim = limit ?? live?.limit ?? 0;
+    const remaining = Math.max(0, lim - taken);
+    const pct = lim > 0 ? Math.min(100, Math.round((taken / lim) * 100)) : 0;
+    const barColor = remaining === 0 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+    return (
+      <span className="mt-1 block w-full min-w-[7rem]" data-testid="quota-bar" aria-label={`${option}: ${taken} of ${lim} registered, ${remaining} left`}>
+        <span className="block h-1.5 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={lim} aria-valuenow={Math.min(taken, lim)}>
+          <span className={`block h-full ${barColor}`} style={{ width: `${pct}%` }} />
+        </span>
+        <span className="mt-0.5 block text-[11px] font-medium tabular-nums text-slate-600" data-testid="quota-text">
+          {taken} of {lim} registered · <b className={remaining === 0 ? 'text-red-600' : 'text-emerald-700'}>{remaining} left</b>
+        </span>
+      </span>
+    );
+  };
 
   function addQuestion() {
     const label = newLabel.trim().replace(/\s+/g, ' ');
@@ -52,6 +89,7 @@ export default function AdminRegFormQuestions() {
       const r = await data.saveFormQuestions(draft!);
       setSaved(r.questions);
       setDraft(r.questions);
+      setQuotas(Object.fromEntries((r.quotas ?? []).map((x) => [x.questionId, x])));
       setStatus({ ok: true, text: 'Saved. The registration form now shows these questions.' });
     } catch (e) {
       setStatus({ ok: false, text: (e as Error).message });
@@ -112,21 +150,30 @@ export default function AdminRegFormQuestions() {
               </div>
               {q.type === 'choice' && (
                 <div className="mt-3">
-                  <span className="field-label">Options</span>
+                  <span className="field-label">Options &amp; seats</span>
                   <div className="space-y-2">
                     {(q.options ?? []).map((o, j) => (
-                      <div key={j} className="flex max-w-md items-center gap-2">
-                        <input className="field !h-10 font-mono !text-[13px]" value={o} maxLength={60} data-testid={`q-option-${i}-${j}`}
+                      <div key={j} className="flex max-w-xl flex-wrap items-start gap-2">
+                        <input className="field !h-10 min-w-0 flex-1 font-mono !text-[13px]" value={o} maxLength={60} data-testid={`q-option-${i}-${j}`}
                           aria-label={`Option ${j + 1} of question ${i + 1}`}
                           onChange={(e) => patchOption(i, j, e.target.value)} />
+                        <label className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-slate-600">
+                          Seats
+                          <input type="number" min={0} max={1000000} placeholder="∞" value={q.limits?.[o] ?? ''} data-testid={`q-limit-${i}-${j}`}
+                            aria-label={`Total seats for ${o || `option ${j + 1}`} (blank = unlimited)`}
+                            onChange={(e) => patchLimit(i, o, e.target.value)}
+                            className="field !h-10 !w-24 !px-2 text-center font-mono !text-[13px] tabular-nums" />
+                        </label>
                         <button type="button" aria-label={`Remove option ${j + 1}`} data-testid={`q-option-remove-${i}-${j}`}
                           disabled={(q.options ?? []).length <= 1}
                           onClick={() => removeOption(i, j)}
                           className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-red-500 text-[11px] font-bold text-white disabled:opacity-40">✕</button>
+                        {quotaBar(q, o)}
                       </div>
                     ))}
                   </div>
                   <Button variant="soft-brand" size="sm" className="mt-2" data-testid={`q-add-option-${i}`} disabled={(q.options ?? []).length >= 20} onClick={() => addOption(i)}>+ Add option</Button>
+                  <p className="mt-1.5 text-xs text-slate-500">Seats = total allowed for that option (blank = unlimited). The form shows “N left” on each option, counts every registration against it, and stops at the limit.</p>
                 </div>
               )}
             </Card>

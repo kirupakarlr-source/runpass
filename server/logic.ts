@@ -332,6 +332,54 @@ export function validDob(raw: string): string {
 
 const cleanText = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
+/** The answer a participant gave to a question (core fields map to their columns). '' when none. */
+function answerOf(p: Participant, q: RegQuestion): string {
+  if (q.core && q.key) {
+    const v = (p as unknown as Record<string, unknown>)[q.key];
+    return v == null ? '' : String(v);
+  }
+  return String(p.answers?.[q.label] ?? '');
+}
+
+/** Live taken/remaining counts for every choice question that has any per-option limit set
+ *  (Admin → Reg form → Questions). Served on /api/event (public counters) and the admin API. */
+export function choiceQuotas(db: Db, questions: RegQuestion[] = regFormQuestions(db)): import('../shared/types.ts').ChoiceQuota[] {
+  const out: import('../shared/types.ts').ChoiceQuota[] = [];
+  for (const q of questions) {
+    if (q.type !== 'choice' || !q.limits) continue;
+    const opts = (q.options ?? []).map((o) => String(o).trim()).filter(Boolean);
+    const taken = new Map<string, number>();
+    for (const p of db.data.participants) {
+      const a = answerOf(p, q);
+      if (a) taken.set(a, (taken.get(a) ?? 0) + 1);
+    }
+    out.push({
+      questionId: q.id, label: q.label,
+      options: opts.map((o) => {
+        const limit = q.limits?.[o];
+        const t = taken.get(o) ?? 0;
+        return { option: o, limit: limit ?? null, taken: t, remaining: limit == null ? null : Math.max(0, limit - t) };
+      }),
+    });
+  }
+  return out;
+}
+
+/** Seat-limit guard run at registration time (after validation, inside register's atomic section):
+ *  throws when the chosen option has no seats left. */
+export function assertQuotaAvailable(db: Db, questions: RegQuestion[], v: ReturnType<typeof validate>): void {
+  for (const q of questions) {
+    if (q.type !== 'choice' || !q.limits || !q.included) continue;
+    const chosen = q.core && q.key ? String((v as unknown as Record<string, unknown>)[q.key] ?? '') : String(v.answers?.[q.label] ?? '');
+    if (!chosen) continue;
+    const limit = q.limits[chosen];
+    if (limit == null) continue;
+    let taken = 0;
+    for (const p of db.data.participants) if (answerOf(p, q) === chosen) taken++;
+    if (taken >= limit) throw new ValidationError(`${q.label}: "${chosen}" is full — please choose another option`);
+  }
+}
+
 /** The registration form's questions (Admin → Reg form → Questions), or the built-in defaults until edited. */
 export function regFormQuestions(db: Db): RegQuestion[] {
   const stored = db.data.settings?.regFormQuestions;
@@ -534,7 +582,9 @@ export async function issueLogin(db: Db, p: Participant): Promise<string> {
 }
 
 export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Promise<RegisterResult> {
-  const v = validate(raw, regFormQuestions(db));
+  const questions = regFormQuestions(db);
+  const v = validate(raw, questions);
+  assertQuotaAvailable(db, questions, v); // seat limits (per-option totals set in Admin → Questions)
   // the password is hashed first, so the check-and-save below runs in one go (two sign-ups at once can't both pass)
   const password = await makePassword(db);
   const passwordHash = await hashRunnerPassword(password);

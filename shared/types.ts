@@ -261,10 +261,18 @@ export interface RegQuestion {
   label: string;
   type: FormQuestionType;
   options?: string[]; // choice only
+  limits?: Record<string, number>; // choice only: option → total seats (''/unset = unlimited). Registrations count against it live.
   required: boolean;
   included: boolean;
   core?: boolean;
   locked?: boolean; // essential core (name/phone/dob): always included + required, for login/forgot-password
+}
+
+/** Live seat counts for one choice question: total set by the admin, how many registered, how many remain. */
+export interface ChoiceQuota {
+  questionId: string;
+  label: string;
+  options: Array<{ option: string; limit: number | null; taken: number; remaining: number | null }>;
 }
 export const DEFAULT_FORM_QUESTIONS: RegQuestion[] = [
   { id: 'name', key: 'name', label: 'Full name', type: 'text', required: true, included: true, core: true, locked: true },

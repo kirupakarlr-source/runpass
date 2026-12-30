@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { data } from '../data/index.ts';
-import { DEFAULT_FORM_QUESTIONS, NOTIFICATION_TEXT, type RegistrationInput, type RegQuestion } from '../../shared/types.ts';
+import { DEFAULT_FORM_QUESTIONS, NOTIFICATION_TEXT, type ChoiceQuota, type RegistrationInput, type RegQuestion } from '../../shared/types.ts';
 import { Button, FormattedText, MESSAGE_TEXT_SIZE_CLASS, Notice } from '../components/ui.tsx';
 import { AdvertisementBar } from '../components/AdvertisementBar.tsx';
 import { Badge, Credentials, RunnerShell, useRunnerManifest } from '../components/runner.tsx';
@@ -32,6 +32,7 @@ export default function Register() {
   const [heading, setHeading] = useState('');
   const [eyebrowText, setEyebrowText] = useState('');
   const [eyebrowSize, setEyebrowSize] = useState(0);
+  const [quotas, setQuotas] = useState<Record<string, ChoiceQuota>>({}); // questionId → live seat counters
   const [descriptions, setDescriptions] = useState<string[]>([]);
   const [msgTextSize, setMsgTextSize] = useState<string>('m');
   const [questions, setQuestions] = useState<RegQuestion[]>(DEFAULT_FORM_QUESTIONS);
@@ -40,6 +41,7 @@ export default function Register() {
     setHeading(e.heading ?? '');
     setEyebrowText(e.regEyebrow ?? '');
     setEyebrowSize(e.regEyebrowSize ?? 0);
+    setQuotas(Object.fromEntries((e.quotas ?? []).map((x) => [x.questionId, x])));
     setDescriptions(e.descriptions ?? (e.description ? [e.description] : []));
     if (e.messageTextSize) setMsgTextSize(e.messageTextSize);
     if (e.form?.length) {
@@ -51,8 +53,11 @@ export default function Register() {
   useEffect(() => {
     data.getEvent().then(applyEvent, () => {});
     // Live: heading/descriptions/questions/message-size changes in Admin appear here instantly
-    // (typed answers are kept — only the question *definitions* are swapped).
-    return data.subscribeEventConfig(() => { data.getEvent().then(applyEvent, () => {}); });
+    // (typed answers are kept — only the question *definitions* are swapped). Seat counters
+    // ride the same feed; a 30 s safety poll keeps them fresh even if a feed tick is missed.
+    const off = data.subscribeEventConfig(() => { data.getEvent().then(applyEvent, () => {}); });
+    const iv = setInterval(() => { if (!document.hidden) data.getEvent().then(applyEvent, () => {}); }, 30_000);
+    return () => { off(); clearInterval(iv); };
   }, []);
   const byKey = new Map(questions.filter((q) => q.core && q.key).map((q) => [q.key!, q]));
   const inc = (key: string) => byKey.get(key)?.included !== false;
@@ -107,16 +112,31 @@ export default function Register() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError((err as Error).message);
+      data.getEvent().then(applyEvent, () => {}); // counters may have moved (option filled) — refresh them
     } finally {
       setBusy(false);
     }
   }
 
+  const quotaOf = (q: RegQuestion, option: string) => quotas[q.id]?.options.find((x) => x.option === option);
   const choiceGroup = (q: RegQuestion, current: string, onPick: (v: string) => void) => (
     <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={q.label}>
-      {(q.options ?? []).map((o) => (
-        <button key={o} type="button" role="radio" aria-checked={current === o} className="choice flex-1 basis-16" onClick={() => onPick(o)}>{o}</button>
-      ))}
+      {(q.options ?? []).map((o) => {
+        const quota = quotaOf(q, o);
+        const full = quota?.remaining === 0;
+        return (
+          <button key={o} type="button" role="radio" aria-checked={current === o} disabled={full} data-testid="choice-option"
+            aria-label={quota?.limit != null ? `${o}: ${quota.remaining} of ${quota.limit} left` : o}
+            className={`choice flex-1 basis-16 flex-col !py-2 ${full ? 'cursor-not-allowed opacity-45' : ''}`} onClick={() => onPick(o)}>
+            <span>{o}</span>
+            {quota?.limit != null && (
+              <span className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums ${full ? 'text-red-600' : (quota.remaining ?? 99) <= 5 ? 'text-amber-600' : 'text-emerald-700'}`} data-testid="choice-remaining">
+                {full ? 'Full' : `${quota.remaining} left`}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 

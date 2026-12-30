@@ -12,7 +12,7 @@ import { openPostgresDb, postgresEnabled } from './postgresDb.ts';
 import { ensureBootstrapAdmin } from './adminBootstrap.ts';
 import { storeImage, deleteStoredImage, isHostedImage, decodeDataUrl, migrateImagesToBlob, presignedGetUrl, pathnameOfBlobUrl } from './blobImages.ts';
 import { clearSession, identitiesFrom, loadUser, requireRole, signSession } from './auth.ts';
-import { ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
+import { choiceQuotas, ensureMessageTranslations, findByCode, normBarcode, scanAt, scanBatch, scanPoints, setScanPoints, register, ValidationError, assetVersion, messageTemplates, regFormQuestions } from './logic.ts';
 import { DEFAULT_TEMPLATES, type MessageTemplates, type TemplateVariants } from '../shared/messages.ts';
 import { BARCODE_PREFIX_RE, BARCODE_SUFFIX_RE, DEFAULT_BARCODE_PREFIX, DEFAULT_BOX_LABELS, DEFAULT_FORM_QUESTIONS, type AccountWarnings, type Advertisement, type BoxLabels, type RegQuestion, type Role, type VolunteerActivity, type VolunteerActivityRow, type VolunteerUser } from '../shared/types.ts';
 import { mountPrinting } from './print.ts';
@@ -130,6 +130,8 @@ app.get('/api/event', (_req, res) => {
     // the edited registration questions (only once the admin customises them; the form falls back to built-in defaults otherwise)
     ...(storedQ?.length ? { form: storedQ.filter((q) => q.included) } : {}),
     ...(db.data.settings?.messagesTextSize ? { messageTextSize: db.data.settings.messagesTextSize } : {}),
+    // live seat counters for choice questions with admin-set limits (public, read-only numbers)
+    ...(() => { const quotas = choiceQuotas(db); return quotas.length ? { quotas } : {}; })(),
   });
 });
 /** Active advertisements for the public ad bars (registration form + runner account – no admin login needed).
@@ -723,7 +725,7 @@ admin.put('/scratch', h(async (req, res) => {
 
 // ---------- Registration form questions (Admin → Reg form → Questions) ----------
 const CORE_QKEYS = ['name', 'phone', 'dob', 'tshirtSize', 'gender', 'emergencyName', 'emergencyPhone'];
-admin.get('/reg-form/questions', (_req, res) => res.json({ questions: regFormQuestions(db) }));
+admin.get('/reg-form/questions', (_req, res) => res.json({ questions: regFormQuestions(db), quotas: choiceQuotas(db) }));
 admin.put('/reg-form/questions', h(async (req, res) => {
   const raw = req.body?.questions;
   if (!Array.isArray(raw) || raw.length > 60) return res.status(400).json({ error: 'Questions: a list of up to 60 questions' });
@@ -731,7 +733,7 @@ admin.put('/reg-form/questions', h(async (req, res) => {
   const seenIds = new Set<string>();
   const seenLabels = new Set<string>();
   const questions: RegQuestion[] = [];
-  for (const x of raw as { id?: unknown; key?: unknown; label?: unknown; type?: unknown; options?: unknown; required?: unknown; included?: unknown }[]) {
+  for (const x of raw as { id?: unknown; key?: unknown; label?: unknown; type?: unknown; options?: unknown; limits?: unknown; required?: unknown; included?: unknown }[]) {
     const label = String(x?.label ?? '').trim().replace(/\s+/g, ' ').slice(0, 80);
     if (!label) return res.status(400).json({ error: 'Every question needs a label' });
     const lk = label.toLowerCase();
@@ -751,6 +753,18 @@ admin.put('/reg-form/questions', h(async (req, res) => {
       if (options.length > 20) return res.status(400).json({ error: `${label}: up to 20 options` });
       if (!options.length) options = def?.options ? [...def.options] : [];
     }
+    // per-option seat limits (choice only): option → whole number 0..1,000,000; unset = unlimited
+    let limits: Record<string, number> | undefined;
+    if (type === 'choice' && x?.limits && typeof x.limits === 'object' && !Array.isArray(x.limits)) {
+      limits = {};
+      for (const [k, v] of Object.entries(x.limits as Record<string, unknown>)) {
+        const key = String(k).trim();
+        if (!key || !(options ?? []).includes(key)) continue;
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= 0 && n <= 1_000_000) limits[key] = n;
+      }
+      if (!Object.keys(limits).length) limits = undefined;
+    }
     let id = coreKey ?? (typeof x?.id === 'string' && /^q-[a-z0-9-]+$/.test(x.id) && !seenIds.has(x.id) ? x.id : `q-${crypto.randomUUID().slice(0, 8)}`);
     if (seenIds.has(id)) return res.status(400).json({ error: `Duplicate question "${label}"` });
     seenIds.add(id);
@@ -758,6 +772,7 @@ admin.put('/reg-form/questions', h(async (req, res) => {
     questions.push({
       id, ...(coreKey ? { key: coreKey } : {}), label, type,
       ...(options ? { options } : {}),
+      ...(limits ? { limits } : {}),
       required: locked ? true : x?.required !== false,
       included: locked ? true : x?.included !== false,
       ...(coreKey ? { core: true } : {}), ...(locked ? { locked: true } : {}),
@@ -767,7 +782,7 @@ admin.put('/reg-form/questions', h(async (req, res) => {
   for (const q of questions) if (q.included && q.type === 'choice' && !q.options?.length) return res.status(400).json({ error: `${q.label}: add at least one option` });
   db.data.settings = { ...db.data.settings, regFormQuestions: questions };
   await db.write();
-  res.json({ questions });
+  res.json({ questions, quotas: choiceQuotas(db) });
 }));
 
 // ---------- Runner messages (Admin → Messages: the texts runners receive) ----------

@@ -390,6 +390,20 @@ the password-change warning still applies. `GET /api/admin/share` returns
 Same-Wi-Fi phone access (local mode only): `scripts/phone.mjs` runs Vite in LAN mode on `:5443`
 with a self-signed HTTPS cert (camera access), proxying `/api` to `:4000`.
 
+## 8a. Choice seat limits (Stall Size et al.)
+
+Any choice question (core or custom) can carry per-option seat totals (`RegQuestion.limits`:
+option → total; unset = unlimited), set in Admin → Reg form → Questions next to each option.
+- **Public counters:** `GET /api/event` returns `quotas` (per option: limit/taken/remaining);
+  choice buttons on `/register` show "N left" (amber ≤5, greyed + "Full" and disabled at 0)
+  and refresh live via the event feed + a 30 s safety poll.
+- **Admin audit graph:** the Questions editor shows each limited option's progress bar with
+  "X of L registered · R left" (green <80%, amber ≥80%, red when full), refreshed live.
+- **Enforcement:** `assertQuotaAvailable` runs inside `register`'s atomic section (after
+  validation, before the duplicate check) — a full option rejects with
+  "<question>: \"<option>\" is full". Counts are derived from live registrations, so removals
+  free seats automatically. Regression tests: `tests/choice-limits.spec.ts`.
+
 ## 9. Messages, languages, and auto-translation
 
 - Templates live in Admin → Messages, per language (`shared/messages.ts`): registration, check-in,

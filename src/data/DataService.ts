@@ -2,7 +2,7 @@ import type {
   Advertisement, BatchScanItem, DuplicateLog, MessageTextSize, Participant, ProductOrder, PublicPass, RegisterResult, RegistrationInput, Role, ScanResult, SessionUser, VolunteerUser, VolunteerActivity, ShareStatus, AccountWarnings, BoxLabels, VendorOrderView,
   RunnerCredentials, RunnerPageSettings, RunnerView, ScratchCard, ScratchView, SheetBackupStatus,
 } from '../../shared/types.ts';
-import type { BarcodeWords, RegQuestion, ScanPoint } from '../../shared/types.ts';
+import type { BarcodeWords, ChoiceQuota, RegQuestion, ScanPoint } from '../../shared/types.ts';
 import type { PaperLayout, PrintOverview, PrintSettings, PrintTemplate, PrinterConfig } from '../../shared/print.ts';
 import type { MessageTemplates } from '../../shared/messages.ts';
 export type PrinterInput = Pick<PrinterConfig, 'transport' | 'address' | 'name' | 'role'>;
@@ -19,10 +19,10 @@ export interface DataService {
   // Public (no login)
   register(input: RegistrationInput): Promise<RegisterResult>;
   getPass(barcode: string): Promise<PublicPass | null>;
-  getEvent(): Promise<{ eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize; regEyebrow?: string; regEyebrowSize?: number }>;
+  getEvent(): Promise<{ eventName: string; heading?: string; description?: string; descriptions?: string[]; form?: RegQuestion[]; messageTextSize?: MessageTextSize; regEyebrow?: string; regEyebrowSize?: number; quotas?: ChoiceQuota[] }>;
   /** Admin → Reg form → Questions: the registration form's questions. */
-  getFormQuestions(): Promise<{ questions: RegQuestion[] }>;
-  saveFormQuestions(questions: RegQuestion[]): Promise<{ questions: RegQuestion[] }>;
+  getFormQuestions(): Promise<{ questions: RegQuestion[]; quotas?: ChoiceQuota[] }>;
+  saveFormQuestions(questions: RegQuestion[]): Promise<{ questions: RegQuestion[]; quotas?: ChoiceQuota[] }>;
 
   // Runners – their own login (username + password given after the registration form)
   runnerLogin(username: string, password: string): Promise<{ ok: true }>;
