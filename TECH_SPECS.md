@@ -402,8 +402,9 @@ stay green/amber/red, errors stay red-family, warnings amber.
 ## 8a. Companion registrations & segmented DOB
 
 - **Extra people (max ONE):** the form's "Extra person" section mirrors the primary's core +
-  custom questions for the companion (shared phone/emergency contact). `POST /api/register`
-  accepts at most one entry in `companions[]`; each companion is a **full separate participant**
+  custom questions for the companion **except Stall Size/size**, which the companion inherits
+  from the primary (no separate choice, no extra seat consumed; shared phone/emergency contact).
+  `POST /api/register` accepts at most one entry in `companions[]`; each companion is a **full separate participant**
   sharing the primary's phone/emergency contact — own QR code, username, 5-digit password and
   `/me` page (`primaryId`/`companionIds` link them; creation is one atomic synchronous block —
   unique barcodes/usernames/passwords, phone index points at the primary so duplicate/forgot

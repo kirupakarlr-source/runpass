@@ -222,7 +222,7 @@ export default function Register() {
     if (!companion) return { p, ca };
     if (inc('name') && companion.name.trim().length < 2) p.name = 'Please enter their full name';
     if (inc('dob') && !companion.dob) p.dob = 'Choose their date of birth';
-    if (inc('tshirtSize') && reqd('tshirtSize') && !companion.tshirtSize) p.tshirtSize = 'Choose a size';
+    // No Stall Size/size choice for the extra person — they inherit the primary's answer.
     if (inc('gender') && reqd('gender') && !companion.gender) p.gender = 'Choose one';
     for (const q of questions) {
       if (q.core || !q.included) continue;
@@ -472,11 +472,6 @@ export default function Register() {
                   <Field label="Date of birth" error={showComp('dob')}>
                     <DatePartsField value={companion.dob} min="1906-01-01" max={today()} invalid={!!showComp('dob')} label="Extra person date of birth"
                       onChange={(v) => patchCompanion({ dob: v })} />
-                  </Field>
-                )}
-                {inc('tshirtSize') && coreQ('tshirtSize') && (
-                  <Field label={coreQ('tshirtSize')!.label} error={showComp('tshirtSize')}>
-                    {choiceGroup(coreQ('tshirtSize')!, companion.tshirtSize, (v) => patchCompanion({ tshirtSize: v }))}
                   </Field>
                 )}
                 {inc('gender') && coreQ('gender') && (

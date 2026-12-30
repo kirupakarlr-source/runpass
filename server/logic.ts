@@ -350,6 +350,7 @@ export function choiceQuotas(db: Db, questions: RegQuestion[] = regFormQuestions
     const opts = (q.options ?? []).map((o) => String(o).trim()).filter(Boolean);
     const taken = new Map<string, number>();
     for (const p of db.data.participants) {
+      if (q.core && p.primaryId) continue; // companions don't consume core-choice seats (Stall Size)
       const a = answerOf(p, q);
       if (a) taken.set(a, (taken.get(a) ?? 0) + 1);
     }
@@ -376,8 +377,10 @@ export function assertQuotaAvailable(db: Db, questions: RegQuestion[], v: Return
     if (!chosen) continue;
     const limit = q.limits[chosen];
     if (limit == null) continue;
-    let taken = also.filter((x) => chosenOf(x) === chosen).length;
-    for (const p of db.data.participants) if (answerOf(p, q) === chosen) taken++;
+    // Companions inherit the primary's core choice (Stall Size) without consuming a seat;
+    // their own custom-question answers DO count.
+    let taken = also.filter((x) => !q.core && chosenOf(x) === chosen).length;
+    for (const p of db.data.participants) if (answerOf(p, q) === chosen && !(q.core && p.primaryId)) taken++;
     if (taken >= limit) throw new ValidationError(`${q.label}: "${chosen}" is full — please choose another option`);
   }
 }
@@ -591,10 +594,11 @@ export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Pro
   const rawCompanions = Array.isArray(raw?.companions) ? raw.companions.slice(0, 1) : []; // at most ONE extra person per registration
   const companionInputs = rawCompanions.map((c) => {
     const cv = validate(
-      { ...raw, name: String(c?.name ?? ''), dob: String(c?.dob ?? ''), tshirtSize: String(c?.tshirtSize ?? ''), gender: String(c?.gender ?? ''), answers: c?.answers ?? {}, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone },
+      { ...raw, name: String(c?.name ?? ''), dob: String(c?.dob ?? ''), tshirtSize: v.tshirtSize, gender: String(c?.gender ?? ''), answers: c?.answers ?? {}, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone },
       questions,
     );
-    return { ...cv, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone };
+    // The extra person shares the primary's Stall Size/size answer (no separate seat consumed).
+    return { ...cv, tshirtSize: v.tshirtSize, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone };
   });
   assertQuotaAvailable(db, questions, v, companionInputs); // seat limits (per-option totals set in Admin → Questions)
   // all passwords are hashed first, so the check-and-save below runs in one go (two sign-ups at once can't both pass)

@@ -66,7 +66,6 @@ test('success screen shows primary and the one extra person side by side, each w
   await page.getByTestId('dob-mm').nth(1).selectOption('03');
   await page.getByTestId('dob-yyyy').nth(1).pressSequentially('1992');
   await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: 'Female' }).click();
-  await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: /^S$/ }).first().click();
   await page.locator('[data-testid="companion-0"] [data-testid="choice-option"]', { hasText: 'A+' }).first().click();
   await page.getByTestId('register-submit').click();
 
