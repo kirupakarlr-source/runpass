@@ -142,7 +142,9 @@ export default function Register() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [tried, setTried] = useState(false);
-  const [result, setResult] = useState<{ username: string; password: string; barcode: string; name: string; message?: string; messageVariants?: { en?: string; ta?: string; hi?: string } } | 'duplicate' | null>(null);
+  type CompanionDraft = { name: string; dob: string; tshirtSize: string; gender: string; answers: Record<string, string> };
+  const [companion, setCompanion] = useState<CompanionDraft | null>(null); // at most ONE extra person
+  const [result, setResult] = useState<{ username: string; password: string; barcode: string; name: string; message?: string; messageVariants?: { en?: string; ta?: string; hi?: string }; companions?: Array<{ name: string; barcode: string; username: string; password: string }> } | 'duplicate' | null>(null);
   const [heading, setHeading] = useState('');
   const [eyebrowText, setEyebrowText] = useState('');
   const [eyebrowSize, setEyebrowSize] = useState(0);
@@ -213,20 +215,46 @@ export default function Register() {
   }, [questions, answers]);
   const showCustom = (id: string) => (tried ? customProblems[id] : undefined);
 
+  // The one extra person: same core + custom questions as the primary (phone/emergency shared).
+  const companionProblems = useMemo(() => {
+    const p: Partial<Record<keyof RegistrationInput, string>> = {};
+    const ca: Record<string, string> = {};
+    if (!companion) return { p, ca };
+    if (inc('name') && companion.name.trim().length < 2) p.name = 'Please enter their full name';
+    if (inc('dob') && !companion.dob) p.dob = 'Choose their date of birth';
+    if (inc('tshirtSize') && reqd('tshirtSize') && !companion.tshirtSize) p.tshirtSize = 'Choose a size';
+    if (inc('gender') && reqd('gender') && !companion.gender) p.gender = 'Choose one';
+    for (const q of questions) {
+      if (q.core || !q.included) continue;
+      const v = (companion.answers[q.id] ?? '').trim();
+      if (q.required && !v) ca[q.id] = `${q.label} is required`;
+      else if (v && q.type === 'tel' && !/^[6-9]\d{9}$/.test(v.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, ''))) ca[q.id] = '10-digit mobile number';
+      else if (v && q.type === 'number' && !/^-?\d+(\.\d+)?$/.test(v)) ca[q.id] = 'Enter a number';
+      else if (v && q.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) ca[q.id] = 'Choose a date';
+    }
+    return { p, ca };
+  }, [companion, questions]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showComp = (k: keyof RegistrationInput) => (tried ? companionProblems.p[k] : undefined);
+  const showCompCustom = (id: string) => (tried ? companionProblems.ca[id] : undefined);
+  const patchCompanion = (patch: Partial<CompanionDraft>) => setCompanion((c) => (c ? { ...c, ...patch } : c));
+
 
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTried(true);
     setError('');
-    if (Object.keys(problems).length || Object.keys(customProblems).length) {
+    if (Object.keys(problems).length || Object.keys(customProblems).length || Object.keys(companionProblems.p).length || Object.keys(companionProblems.ca).length) {
       document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     setBusy(true);
     try {
-      const r = await data.register({ ...form, answers });
-      setResult(r.ok ? { username: r.username, password: r.password, barcode: r.barcode, name: form.name, message: r.message, messageVariants: r.messageVariants } : 'duplicate');
+      const r = await data.register({
+        ...form, answers,
+        ...(companion ? { companions: [{ name: companion.name, dob: companion.dob, tshirtSize: companion.tshirtSize, gender: companion.gender, answers: companion.answers }] } : {}),
+      });
+      setResult(r.ok ? { username: r.username, password: r.password, barcode: r.barcode, name: form.name, message: r.message, messageVariants: r.messageVariants, companions: r.companions } : 'duplicate');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError((err as Error).message);
@@ -272,6 +300,27 @@ export default function Register() {
     );
   };
 
+  // The extra person's custom questions (ALL types, same labels/options as the primary's)
+  const companionCustomField = (q: RegQuestion) => {
+    if (!companion) return null;
+    const err = showCompCustom(q.id);
+    const val = companion.answers[q.id] ?? '';
+    const setAns = (v: string) => patchCompanion({ answers: { ...companion.answers, [q.id]: v } });
+    if (q.type === 'choice') return <Field key={q.id} label={q.label} error={err}>{choiceGroup(q, val, setAns)}</Field>;
+    if (q.type === 'date') return (
+      <Field key={q.id} label={q.label} error={err}>
+        <DatePartsField value={val.match(/^\d{4}-\d{2}-\d{2}$/) ? val : ''} min="1906-01-01" max={today()} invalid={!!err} label={q.label} onChange={setAns} />
+      </Field>
+    );
+    return (
+      <Field key={q.id} label={q.label} error={err}>
+        <input className="field" aria-label={`Extra person ${q.label}`} aria-invalid={!!err} value={val} onChange={(e) => setAns(e.target.value)}
+          type={q.type === 'number' ? 'number' : q.type === 'tel' ? 'tel' : 'text'}
+          inputMode={q.type === 'number' ? 'decimal' : q.type === 'tel' ? 'tel' : undefined} maxLength={q.type === 'text' ? 500 : undefined} />
+      </Field>
+    );
+  };
+
   if (result === 'duplicate') {
     return (
       <RunnerShell>
@@ -287,29 +336,41 @@ export default function Register() {
       </RunnerShell>
     );
   }
+  const personCard = (label: string, name: string, barcode: string, username: string, password: string, testid: string) => (
+    <div className="min-w-0 flex-1 basis-56 rounded-2xl border border-slate-900/10 bg-white/50 p-4" data-testid={testid}>
+      <p className="mb-2 text-center text-xs font-bold uppercase tracking-wide text-slate-500" data-testid={`${testid}-label`}>{label}</p>
+      <div className="flex justify-center">
+        <QrCode value={barcode} name={name} height={88} fontSize={13} />
+      </div>
+      <ol className="mx-auto mt-2 w-fit space-y-1 text-left text-[13px] leading-snug" data-testid={`${testid}-creds`}>
+        <li><b>Username:</b> <span className="font-mono font-semibold">{username}</span></li>
+        <li><b>Password:</b> <span className="font-mono font-semibold">{password}</span></li>
+      </ol>
+      <button type="button" className="btn btn-glass mt-3 min-h-11 w-full" data-testid={`${testid}-download`}
+        onClick={() => void downloadQrPng(barcode, name)}>⬇ Save QR picture</button>
+      <Link to={`/login?u=${encodeURIComponent(username)}`} className="btn btn-brand mt-2 min-h-11 w-full" data-testid={`${testid}-login`}>Log in to view QR code</Link>
+    </div>
+  );
+
   if (result) {
     const successMessage = result.messageVariants?.[lang] || result.messageVariants?.en || result.message;
+    const companions = result.companions ?? [];
     return (
       <RunnerShell>
         <section className="glass p-6 sm:p-8" data-testid="register-done">
           <Badge>✓</Badge>
-          <h1 className="text-2xl font-semibold">You're registered!</h1>
-          <p className="mb-3 mt-5 text-sm font-medium text-slate-700">Your login for your personal race page:</p>
-          <div className="flex justify-center">
-            <div className="min-w-0 rounded-2xl border border-slate-900/10 bg-white/50 p-4" data-testid="person-primary">
-              <div className="flex justify-center">
-                <QrCode value={result.barcode} name={result.name} height={88} fontSize={13} />
-              </div>
-              <ol className="mx-auto mt-2 w-fit space-y-1 text-left text-[13px] leading-snug" data-testid="person-primary-creds">
-                <li><b>Username:</b> <span className="font-mono font-semibold">{result.username}</span></li>
-                <li><b>Password:</b> <span className="font-mono font-semibold">{result.password}</span></li>
-              </ol>
-              <button type="button" className="btn btn-glass mt-3 min-h-11 w-full" data-testid="person-primary-download"
-                onClick={() => void downloadQrPng(result.barcode, result.name)}>⬇ Save QR picture</button>
-            </div>
+          <h1 className="text-2xl font-semibold">{companions.length ? "You're both registered!" : "You're registered!"}</h1>
+          <p className="mb-3 mt-2 text-sm font-medium text-slate-700">
+            {companions.length
+              ? 'Each person below has their OWN login and QR code. Save every QR picture and keep every username + password.'
+              : 'Your login for your personal race page — save your QR picture too:'}
+          </p>
+          <div className="flex flex-wrap justify-center gap-3" data-testid="registered-people">
+            {personCard('You', result.name, result.barcode, result.username, result.password, 'person-primary')}
+            {companions.map((c) => <span key={c.barcode} className="contents">{personCard('Extra person', c.name, c.barcode, c.username, c.password, 'person-companion-0')}</span>)}
           </div>
           <div className="mt-3"><Notice tone="ok" data-testid="register-notification"><span><b className="font-semibold">{NOTIFICATION_TEXT.registered.title}.</b> <span className={`notranslate whitespace-pre-wrap ${MESSAGE_TEXT_SIZE_CLASS[msgTextSize] ?? MESSAGE_TEXT_SIZE_CLASS.m}`}>{successMessage ? <FormattedText text={successMessage} /> : NOTIFICATION_TEXT.registered.body}</span></span></Notice></div>
-          <div className="mt-4"><Notice tone="warn"><span><b className="font-semibold">Save these in your notes</b> – you will need them to log in.</span></Notice></div>
+          <div className="mt-4"><Notice tone="warn"><span><b className="font-semibold">Save these in your notes</b> – you will need them to log in.{companions.length ? ' Each person above has separate credentials.' : ''}</span></Notice></div>
           <Link to={`/login?u=${encodeURIComponent(result.username)}`} className="btn btn-brand btn-lg btn-block mt-6" data-testid="go-login">Log in to view my QR code</Link>
         </section>
       </RunnerShell>
@@ -383,6 +444,50 @@ export default function Register() {
             </fieldset>
           )}
           {questions.filter((q) => !q.core && q.included).map((q) => customField(q))}
+          <fieldset className="glass-inset space-y-3 p-3.5" data-testid="companions">
+            <legend className="sr-only">Extra person</legend>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-slate-800">Extra person <span className="font-normal text-slate-500">(optional — one family member/friend)</span></p>
+              {!companion && (
+                <button type="button" className="btn btn-soft-brand btn-sm shrink-0" data-testid="add-companion"
+                  onClick={() => setCompanion({ name: '', dob: '', tshirtSize: '', gender: '', answers: {} })}>+ Add 1 person</button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">One extra person maximum. They get their <b>own QR code, username and password</b> and their own race page — shown side by side when you submit. They share this phone number.</p>
+            {companion && (
+              <div className="space-y-3 rounded-xl border border-slate-900/10 bg-white/50 p-3" data-testid="companion-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-800">Extra person</p>
+                  <button type="button" className="btn btn-ghost btn-sm !text-red-600" data-testid="companion-remove"
+                    aria-label="Remove extra person"
+                    onClick={() => setCompanion(null)}>Remove</button>
+                </div>
+                {inc('name') && (
+                  <Field label="Full name" error={showComp('name')}>
+                    <input className="field" value={companion.name} maxLength={100} aria-invalid={!!showComp('name')} aria-label="Extra person name"
+                      onChange={(e) => patchCompanion({ name: e.target.value })} placeholder="As it should appear on their certificate" />
+                  </Field>
+                )}
+                {inc('dob') && (
+                  <Field label="Date of birth" error={showComp('dob')}>
+                    <DatePartsField value={companion.dob} min="1906-01-01" max={today()} invalid={!!showComp('dob')} label="Extra person date of birth"
+                      onChange={(v) => patchCompanion({ dob: v })} />
+                  </Field>
+                )}
+                {inc('tshirtSize') && coreQ('tshirtSize') && (
+                  <Field label={coreQ('tshirtSize')!.label} error={showComp('tshirtSize')}>
+                    {choiceGroup(coreQ('tshirtSize')!, companion.tshirtSize, (v) => patchCompanion({ tshirtSize: v }))}
+                  </Field>
+                )}
+                {inc('gender') && coreQ('gender') && (
+                  <Field label={coreQ('gender')!.label} error={showComp('gender')}>
+                    {choiceGroup(coreQ('gender')!, companion.gender, (v) => patchCompanion({ gender: v }))}
+                  </Field>
+                )}
+                {questions.filter((q) => !q.core && q.included).map((q) => companionCustomField(q))}
+              </div>
+            )}
+          </fieldset>
           {error && <Notice tone="error" data-testid="register-error">{error}</Notice>}
           <Button variant="brand" size="lg" block disabled={busy} data-testid="register-submit">{busy ? 'Submitting…' : 'Submit'}</Button>
           <p className="text-center text-sm text-slate-500">Already registered? <Link to="/login" className="font-semibold text-brand-700 underline-offset-2 hover:underline">Log in</Link></p>

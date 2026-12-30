@@ -401,13 +401,15 @@ stay green/amber/red, errors stay red-family, warnings amber.
 
 ## 8a. Companion registrations & segmented DOB
 
-- **Extra people (API-supported; form UI removed at organiser request):** `POST /api/register`
-  accepts `companions[]` (name/DOB/size/gender/answers); each companion is a **full separate
-  participant** sharing the primary's phone/emergency contact — own QR code, username, 5-digit
-  password and `/me` page (`primaryId`/`companionIds` link them; creation is one atomic
-  synchronous block — unique barcodes/usernames/passwords, phone index points at the primary so
-  duplicate/forgot semantics are unchanged). Quota checks count the whole batch (per person).
-  Admin groups each companion directly under their primary (own QR in the QR column, `+1` pill).
+- **Extra people (max ONE):** the form's "Extra person" section mirrors the primary's core +
+  custom questions for the companion (shared phone/emergency contact). `POST /api/register`
+  accepts at most one entry in `companions[]`; each companion is a **full separate participant**
+  sharing the primary's phone/emergency contact — own QR code, username, 5-digit password and
+  `/me` page (`primaryId`/`companionIds` link them; creation is one atomic synchronous block —
+  unique barcodes/usernames/passwords, phone index points at the primary so duplicate/forgot
+  semantics are unchanged). Quota checks count the whole batch (per person). The success screen
+  shows both QRs side by side (each downloadable); Admin groups the companion directly under
+  their primary (own QR in the QR column, `+1` pill).
 - **Segmented DOB:** `DatePartsField` in `Register.tsx` mirrors the reference layout — labelled
   Day (typed) · Month (named dropdown) · Year (typed) boxes (≥48px targets) with a full-width
   "📅 Choose from calendar" button opening the native date picker via a hidden real date input;

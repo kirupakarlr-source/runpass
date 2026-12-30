@@ -588,7 +588,7 @@ export async function register(db: Db, raw: RegistrationInput, lang = 'en'): Pro
   const v = validate(raw, questions);
   // Extra people on the same submission (companions): each is a full separate runner account
   // sharing this phone/emergency contact — own QR, username, password and /me page.
-  const rawCompanions = Array.isArray(raw?.companions) ? raw.companions.slice(0, 10) : [];
+  const rawCompanions = Array.isArray(raw?.companions) ? raw.companions.slice(0, 1) : []; // at most ONE extra person per registration
   const companionInputs = rawCompanions.map((c) => {
     const cv = validate(
       { ...raw, name: String(c?.name ?? ''), dob: String(c?.dob ?? ''), tshirtSize: String(c?.tshirtSize ?? ''), gender: String(c?.gender ?? ''), answers: c?.answers ?? {}, phone: v.phone, emergencyName: v.emergencyName, emergencyPhone: v.emergencyPhone },
